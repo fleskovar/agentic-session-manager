@@ -1,0 +1,10 @@
+
+# APM dependencies
+apm_modules/
+.lpm-apm/
+.apm-local/
+.claude/
+.lpm/
+.lpm-apm/
+apm_modules/
+.mcp.json
