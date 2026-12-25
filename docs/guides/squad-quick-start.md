@@ -98,6 +98,8 @@ identity: RS-2
 provider: { command: [agent, provider, lpm] }
 idle_timeout: 8h
 ticket_timeout: 60m
+max_cost: 40     # US dollars, then this worker stops
+max_turns: 3     # then the ticket waits for you
 escalate: { to: RS-4, kind: agent, support_ticket: true }
 ```
 
@@ -109,6 +111,8 @@ identity: RS-3
 provider: { command: [agent, provider, lpm] }
 idle_timeout: 8h
 ticket_timeout: 60m
+max_cost: 40     # US dollars, then this worker stops
+max_turns: 3     # then the ticket waits for you
 escalate: { to: RS-4, kind: agent, support_ticket: true }
 ```
 
@@ -217,6 +221,8 @@ provider: { command: [agent, provider, lpm] }
 commit: false
 idle_timeout: 8h
 ticket_timeout: 30m
+max_cost: 40
+max_turns: 3     # two rounds of corrections, then the feature waits for you
 escalate: { to: RS-1, kind: person }   # you
 ```
 
@@ -345,7 +351,7 @@ For a different ticket, use `--status ready` and the id of its developer.
 ## Limits that you must know
 
 - **The rules are not a sandbox.** An agent runs shell commands with your rights. The rules prevent mistakes, not an attack. Use a separate computer or a container for work without supervision, and protect the branch `main` on GitHub.
-- **No limit for corrections.** The lead can request changes without an end. Look at `agent stats` and set a spending limit at your model provider.
+- **`max_cost` is not exact.** The worker reads the cost between two tickets, so the last session can go above it. It counts one run of one worker, and a restart starts at 0 again. Also set a spending limit at your model provider.
 - **A review without a result closes the feature.** The worker closes a reviewed feature when the lead finishes and there is no correction ticket. The guardrail `published` finds a merge that the lead forgot. It does not find a lead that did not look at the commits.
 - **One computer.** The guide assumes that all workers use the same board folder.
 - **A stopped process.** If a worker process is killed, its ticket stays `in_progress` or `in_review`. Run `lpm move <id> --status ready`, or `--status to_review` for a review.
@@ -357,6 +363,7 @@ For a different ticket, use `--status ready` and the id of its developer.
 | --- | --- |
 | `The project folder has uncommitted changes` | The worktree is not clean. Run `git -C ../<project>-worktrees/dev-1 status`. |
 | A developer gets no ticket | The ticket needs the status `ready`, the correct assignee, no flag, and finished dependencies. A feature that this one depends on can wait for its review. |
+| A ticket has the flag `help`, and its comment names `max_turns` | Agents took it 3 times. Write your decision in the ticket, then run `lpm flag clear <id>` and `lpm move <id> --status ready`. For a feature, use `--status to_review`. |
 | The lead gets no review | The feature needs the lead as its assignee, and each ticket in it must be done. |
 | The lead cannot push | The rule compares the text of the command. The command must start with `git push origin feature/`. |
 | The worker stops with exit code 1 | It prints the reason. Frequent causes are the credentials of the model and a `setup` command. |

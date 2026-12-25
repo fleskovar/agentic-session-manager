@@ -8,7 +8,7 @@ import { toOpenCodeAgent } from './agent-file.ts'
 import { UserError, type PackageReference, type PermissionRule, type SessionType } from './config.ts'
 import { GuardrailEngine, readOutcome, type EngineOutcome, type GuardrailFailure } from './guardrails/engine.ts'
 import type { GuardrailSettings } from './guardrails/types.ts'
-import { readActivity } from './opencode/activity.ts'
+import { readActivity, totalUsage } from './opencode/activity.ts'
 import { prepareDatabase } from './opencode/database.ts'
 import { saveRecord } from './records.ts'
 
@@ -42,6 +42,8 @@ export interface SessionResult {
   helpRequest?: string
   /** The last message of the agent. */
   report: string
+  /** In US dollars. It is 0 when OpenCode has no price for the model. */
+  cost: number
 }
 
 export async function runSession({ project, sessionType, guardrails, tools, prompt, keepFolder, canAskForHelp = false, ticket, signal }: SessionOptions): Promise<SessionResult> {
@@ -64,7 +66,7 @@ export async function runSession({ project, sessionType, guardrails, tools, prom
       // The result of the agent is more important than its record.
       console.error(`Warning: cannot save the record of the session. ${error instanceof Error ? error.message : error}`)
     }
-    return { exitCode, failures, helpRequest: outcome.helpRequest, report: activity.report }
+    return { exitCode, failures, helpRequest: outcome.helpRequest, report: activity.report, cost: totalUsage(activity, 'cost') }
   } finally {
     if (keepFolder) console.error(`Session folder: ${folder}`)
     else rmSync(folder, { recursive: true, force: true })

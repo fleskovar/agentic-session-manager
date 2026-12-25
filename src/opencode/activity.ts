@@ -62,6 +62,11 @@ export function readActivity(sessionFolder: string): Activity {
   return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Activity) : structuredClone(NO_ACTIVITY)
 }
 
+/** The sum of the main agent and its sub-agents. */
+export function totalUsage({ usage }: Activity, key: keyof Usage): number {
+  return Object.values(usage).reduce((sum, session) => sum + session[key], 0)
+}
+
 function increase(counts: Record<string, number>, name: string): void {
   counts[name] = (counts[name] ?? 0) + 1
 }

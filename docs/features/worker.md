@@ -16,6 +16,7 @@ A person starts a worker, and the worker does the tickets of a queue with no per
 - The worker saves unfinished changes in the local branch `agent/<ticket>-attempt-<n>`. Then it restores the start state.
 - A session error, for example a model provider that is not available, returns the ticket and stops the worker with exit code 1.
 - Ctrl+C saves the changes and returns the ticket. `idle_timeout` stops the worker with exit code 0.
+- `max_turns` and `max_cost` limit a worker. See [Limits](#limits).
 - With `commit: false`, the worker stops after the first ticket with changes, so that a person can review them.
 - `route` changes session settings for tickets with matching metadata, for example `when: { type: bug }`.
 
@@ -30,6 +31,21 @@ A person starts a worker, and the worker does the tickets of a queue with no per
 | Fails, or calls `ask_for_help` | `escalate` applies. The next agent gets a review, not a normal ticket |
 
 The [squad guide](../guides/squad-quick-start.md) uses reviews for pull requests.
+
+## Limits
+
+Both settings are optional. Without them, the worker has no limit.
+
+| Setting | Limit | When the worker reaches it |
+| --- | --- | --- |
+| `max_turns: 3` | How often agents can take one ticket or one review | The next turn starts no session. The ticket gets a comment and the flag `help`, also when `escalate` names an agent |
+| `max_cost: 40` | The cost in US dollars of all sessions of one run of the worker | The worker takes no other ticket and stops with exit code 0 |
+
+- A turn starts when an agent takes the ticket. All agents count together, so escalations and review rounds count too. A ticket that the worker returned after Ctrl+C or an error also used a turn.
+- The count starts again when a person clears the flag. Return the ticket with `lpm move <id> --status ready`, or `--status to_review` for a review.
+- The worker reads the cost between two tickets, so the last session can go above `max_cost`. `ticket_timeout` limits one session.
+- The cost comes from the prices that OpenCode knows. When a session reports no cost, the worker prints a warning, because `max_cost` cannot limit it.
+- With `max_turns`, a provider must return `turns` for each ticket. If it does not, the worker returns the ticket and stops with exit code 1.
 
 ## Escalation
 
@@ -57,6 +73,7 @@ The [squad guide](../guides/squad-quick-start.md) uses reviews for pull requests
 - The worker protects `.agent_sessions/`. Without this rule, the agent could change the checks of its own work.
 - A push must be a deliberate decision. Thus only a rule that names `git push` allows it.
 - The lpm provider does not flag a ticket for an agent, because `lpm` offers no flagged ticket.
+- The limit `max_turns` goes to a person and not to the next agent, because an agent would only take another turn.
 - A review goes only to its assignee, because a finished review approves the work of other agents.
 - A ticket stays in progress when the worker process is killed. A person must return it to the queue.
 - Board actions that `lpm` fires do not run at the time of a change by the provider.

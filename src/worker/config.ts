@@ -25,6 +25,8 @@ const workerFile = z.strictObject({
   poll_interval: duration.prefault('30s'),
   idle_timeout: duration.prefault('30m'),
   ticket_timeout: duration.prefault('60m'),
+  max_cost: z.number().positive().optional(),
+  max_turns: z.number().int().positive().optional(),
   commit: z.boolean().default(true),
   escalate: escalation.optional(),
   guardrails: z.strictObject({ disable: z.array(z.string()).default([]), enable: z.array(z.string()).default([]) }).prefault({}),
@@ -45,6 +47,10 @@ export interface WorkerConfig {
   poll_interval: number
   idle_timeout: number
   ticket_timeout: number
+  /** In US dollars, for all sessions of one run of the worker. */
+  max_cost?: number
+  /** How often agents can take one ticket before a person must look at it. */
+  max_turns?: number
   commit: boolean
   escalate?: Escalation
   guardrails: GuardrailChanges

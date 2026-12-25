@@ -2,7 +2,7 @@ import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { SessionType } from './config.ts'
 import type { EngineOutcome, VerdictCounts } from './guardrails/engine.ts'
-import type { Activity } from './opencode/activity.ts'
+import { totalUsage, type Activity, type Usage } from './opencode/activity.ts'
 import { stateFolder } from './state.ts'
 
 export interface SessionRecord {
@@ -47,8 +47,7 @@ interface EndedSession {
 }
 
 export function saveRecord({ start, project, sessionType, ticket, exitCode, failures, outcome, activity }: EndedSession): void {
-  const usage = Object.values(activity.usage)
-  const total = (key: 'cost' | 'input' | 'output' | 'reasoning' | 'cacheRead' | 'cacheWrite') => usage.reduce((sum, session) => sum + session[key], 0)
+  const total = (key: keyof Usage) => totalUsage(activity, key)
   const record: SessionRecord = {
     time: start.toISOString(),
     project,

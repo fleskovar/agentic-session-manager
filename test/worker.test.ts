@@ -27,20 +27,20 @@ if (operation !== 'next') {
 `
 
 /** `run` is a shell command, and `help` is a request for help. */
-type TestTicket = { id: string; run?: string; help?: string; metadata?: Record<string, unknown> }
-type WorkerSetup = { tickets: TestTicket[]; worker?: string; settings?: string; files?: Record<string, string> }
+type TestTicket = { id: string; run?: string; help?: string; metadata?: Record<string, unknown>; turns?: number }
+type WorkerSetup = { tickets: TestTicket[]; worker?: string; settings?: string; files?: Record<string, string>; modelName?: string }
 
 let model: FakeModel
 before(async () => { model = await startFakeModel() })
 after(() => model.close())
 
-function createWorker({ tickets, worker = '', settings, files }: WorkerSetup) {
-  const base = createSessionProject(model, { settings, files: { 'a.txt': 'original\n', ...files } })
+function createWorker({ tickets, worker = '', settings, files, modelName }: WorkerSetup) {
+  const base = createSessionProject(model, { settings, modelName, files: { 'a.txt': 'original\n', ...files } })
   const { project, git } = base
   const board = join(base.temporary, 'board')
   execFileSync('mkdir', ['-p', board])
   writeFileSync(join(board, 'provider.cjs'), PROVIDER)
-  writeFileSync(join(board, 'tickets.json'), JSON.stringify(tickets.map(({ id, run, help, metadata }) => ({ id, title: `Title of ${id}`, prompt: help ? `HELP ${help}` : `RUN ${run}`, metadata }))))
+  writeFileSync(join(board, 'tickets.json'), JSON.stringify(tickets.map(({ id, run, help, metadata, turns }) => ({ id, title: `Title of ${id}`, prompt: help ? `HELP ${help}` : `RUN ${run}`, metadata, turns }))))
   const workers = join(project, '.agent_sessions/workers')
   execFileSync('mkdir', ['-p', workers])
   writeFileSync(join(workers, 'night.yml'), `session_type: dev
@@ -253,6 +253,68 @@ describe('worker', { concurrency: 4 }, () => {
       assert.equal(git('status', '--porcelain'), '')
     })
   }
+
+  test('a ticket above max_turns gets no session and waits for a person, not for the next agent', async () => {
+    const { start, calls, subjects, git } = createWorker({
+      worker: 'max_turns: 3\nescalate: { to: senior, kind: agent }\n',
+      tickets: [{ id: 'T-1', run: 'echo third > third.txt', turns: 3 }, { id: 'T-2', run: 'echo fourth > fourth.txt', turns: 4 }, { id: 'T-3', run: 'echo next > next.txt', turns: 1 }],
+    })
+    const { code, stderr } = await start()
+
+    assert.equal(code, 0, stderr)
+    assert.deepEqual(subjects(), ['T-3: Title of T-3', 'T-1: Title of T-1', 'start'])
+    assert.deepEqual(calls().map(({ operation, ticket, action, escalate }) => [operation, ticket, action, escalate]), [
+      ['complete', 'T-1', undefined, undefined],
+      ['fail', 'T-2', 'escalate', undefined],
+      ['complete', 'T-3', undefined, undefined],
+    ])
+    assert.match(calls()[1]?.message, /max_turns/)
+    assert.throws(() => model.sentText('fourth.txt'), /got no request/)
+    assert.equal(git('branch', '--format=%(refname:short)').trim(), 'main')
+  })
+
+  test('with max_turns, a ticket without "turns" goes back to the queue and stops the worker', async () => {
+    const { start, calls } = createWorker({ worker: 'max_turns: 3\n', tickets: [{ id: 'T-1', run: 'true' }, { id: 'T-2', run: 'true' }] })
+    const { code, stderr } = await start()
+
+    assert.equal(code, 1)
+    assert.match(stderr, /"turns"/)
+    assert.deepEqual(calls().map(({ operation, ticket, action }) => [operation, ticket, action]), [['fail', 'T-1', 'retry']])
+  })
+
+  // Each ticket needs two answers of the model, so it costs 0.04 USD. The title of the session uses a model without a price.
+  const PRICED = { modelName: 'fake/priced', settings: 'opencode_agents: { title: { model: fake/fake } }\n' }
+  const COST_LIMITS = [
+    { limit: '0.08', name: 'reach', done: ['T-1', 'T-2'] },
+    { limit: '0.09', name: 'do not reach', done: ['T-1', 'T-2', 'T-3'] },
+  ]
+  for (const { limit, name, done } of COST_LIMITS) {
+    test(`two tickets of 0.04 USD ${name} max_cost: ${limit}`, async () => {
+      const { start, calls } = createWorker({ ...PRICED, worker: `max_cost: ${limit}\n`, tickets: ['T-1', 'T-2', 'T-3'].map((id) => ({ id, run: 'true' })) })
+      const { code, stderr } = await start()
+
+      assert.equal(code, 0, stderr)
+      assert.deepEqual(calls().map(({ ticket }) => ticket), done)
+      assert.doesNotMatch(stderr, /reported no cost/)
+    })
+  }
+
+  test('the cost of a ticket that failed counts too', async () => {
+    const { start, calls } = createWorker({ ...PRICED, worker: 'max_cost: 0.02\n', tickets: [{ id: 'T-1', help: 'Which database?' }, { id: 'T-2', run: 'true' }] })
+    const { code, stderr } = await start()
+
+    assert.equal(code, 0, stderr)
+    assert.deepEqual(calls().map(({ operation, ticket }) => [operation, ticket]), [['fail', 'T-1']])
+  })
+
+  test('with max_cost, a model without a price gives a warning', async () => {
+    const { start, calls } = createWorker({ worker: 'max_cost: 1\n', tickets: [{ id: 'T-1', run: 'true' }] })
+    const { code, stderr } = await start()
+
+    assert.equal(code, 0, stderr)
+    assert.match(stderr, /T-1: the session reported no cost[^]*max_cost/)
+    assert.deepEqual(calls().map(({ operation }) => operation), ['complete'])
+  })
 
   test('commit: false stops the worker after the first ticket with changes', async () => {
     const { start, project, subjects, calls } = createWorker({ worker: 'commit: false\n', tickets: [{ id: 'T-1', run: 'echo one > one.txt' }, { id: 'T-2', run: 'true' }] })

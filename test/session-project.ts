@@ -26,6 +26,8 @@ opencode:
       settings: { baseURL: "${model.url}", apiKey: x }
       models:
         fake: { name: fake, limit: { context: 100000, output: 1000 }, variants: [{ id: high, body: { effort_marker: HIGH } }] }
+        # Each answer of the fake model has 10 input and 5 output tokens, so it costs 0.02 USD.
+        priced: { name: priced, limit: { context: 100000, output: 1000 }, cost: { input: 1000, output: 2000 } }
 ${settings.replace(/^opencode_agents:.*\n/m, '')}`,
   })
   const git = (...args: string[]) => execFileSync('git', args, { cwd: project, encoding: 'utf8' })

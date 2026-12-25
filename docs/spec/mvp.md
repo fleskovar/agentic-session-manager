@@ -85,6 +85,8 @@ provider: { command: [agent, provider, lpm], options: {} }
 poll_interval: 30s
 idle_timeout: 30m             # the worker exits after this time without a ticket
 ticket_timeout: 60m
+max_cost: 40                  # optional: US dollars for one run of the worker
+max_turns: 3                  # optional: how often agents can take one ticket
 commit: true
 escalate: { to: RS-3, kind: agent, support_ticket: false }  # kind: agent | person
 guardrails: { disable: [], enable: [] }
@@ -147,6 +149,8 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 - **W13.** A session error that no guardrail caused returns the ticket to the queue and stops the worker with exit code 1. Thus a model provider that is not available does not escalate all tickets.
 - **W14.** A worker session denies `git commit`, and always restores changes in `.agent_sessions/`. It denies `git push`, unless a rule of the session type names `git push`.
 - **W15.** The `lpm` provider gives a finished feature or epic to its assignee as a review. When the review adds a ticket, the feature stays open, and the review starts again after that ticket.
+- **W16.** With `max_turns`, a ticket that agents took more often starts no session and waits for a person. The count starts again after a person clears the flag.
+- **W17.** With `max_cost`, the worker stops after the ticket that reaches this cost. A session without a cost gives a warning.
 
 ### 5.4 Worktrees
 

@@ -1,7 +1,7 @@
 import {
   addComment, BoardError, childrenOf, claimIssue, ConflictError, createIssue, DocumentCache, findBoardPaths, findIssue, findResource, flagIssue,
-  instructionsFor, isGatedType, linkIssue, loadBoard, moveNode, nextTasks, pullBoard, reviewWaitStatusId, reviewWorkStatusId,
-  terminalStatusId, updateNode,
+  instructionsFor, isGatedType, linkIssue, loadBoard, moveNode, nextTasks, parseActivity, pullBoard, reviewWaitStatusId, reviewWorkStatusId,
+  splitActivity, terminalStatusId, updateNode,
   type Issue, type LoadedBoard,
 } from 'light-plan'
 import { text } from 'node:stream/consumers'
@@ -146,8 +146,16 @@ class Board {
 
   #ticket(id: string): Ticket {
     const board = this.#load()
-    const { title, type, attributes } = this.#issue(board, id)
-    return { id, title, prompt: instructionsFor(board, id, { includeComments: true }).text, metadata: { ...attributes, type } }
+    const issue = this.#issue(board, id)
+    const { title, type, attributes } = issue
+    return { id, title, prompt: instructionsFor(board, id, { includeComments: true }).text, metadata: { ...attributes, type }, turns: this.#turns(issue) }
+  }
+
+  /** lpm writes an activity entry for each claim, and one when a person clears the flag. */
+  #turns(issue: Issue): number {
+    const entries = parseActivity(splitActivity(issue.body).activity)
+    const lastAnswer = entries.findLastIndex(({ heading }) => heading === 'flag cleared')
+    return entries.slice(lastAnswer + 1).filter(({ heading }) => heading === 'claimed').length
   }
 
   #comment(ticket: string, parts: (string | undefined)[]): void {

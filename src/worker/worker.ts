@@ -96,6 +96,8 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
   repository.requireClean()
   const provider = new Provider(boardFolder, worker)
 
+  /** In US dollars, for all sessions of this run. */
+  let cost = 0
   const interrupt = new AbortController()
   const onSignal = () => {
     if (!interrupt.signal.aborted) log('Stopping. The worker saves the changes first.')
@@ -117,6 +119,10 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
       }
       const exitCode = await doTicket(ticket)
       if (exitCode !== undefined) return exitCode
+      if (worker.max_cost !== undefined && cost >= worker.max_cost) {
+        log(`The worker stops, because its sessions cost ${cost.toFixed(2)} USD and "max_cost" is ${worker.max_cost}.`)
+        return 0
+      }
       idleSince = Date.now()
     }
     return 0
@@ -127,9 +133,22 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
   /** Returns an exit code when the worker must stop. */
   async function doTicket(ticket: Ticket): Promise<number | undefined> {
     log(`${ticket.id}: ${ticket.title}`)
+    if (worker.max_turns !== undefined) {
+      if (ticket.turns === undefined) {
+        return giveBack(ticket, repository.state(), '', { status: 'retry', message: 'The worker has "max_turns", but the provider returned a ticket without "turns".', stop: 'error' })
+      }
+      if (ticket.turns > worker.max_turns) return askPerson(ticket, ticket.turns - 1)
+    }
     const { result, report, start } = await workOn(ticket)
     if (result.status === 'done') return finish(ticket, start, report)
     return giveBack(ticket, start, report, result)
+  }
+
+  /** Without a next owner, the ticket waits for a person. A different agent would only take another turn. */
+  async function askPerson(ticket: Ticket, turns: number): Promise<undefined> {
+    const message = `This ticket reached the limit "max_turns" of the worker. Agents took it ${turns} times and did not complete it. A person must decide how to continue. The count starts again when the person clears the flag.`
+    await callUntilDone(`fail ${ticket.id}`, () => provider.fail({ ticket: ticket.id, message, report: '', action: 'escalate' }))
+    log(`${ticket.id}: no session, because the ticket reached "max_turns".`)
   }
 
   async function workOn(ticket: Ticket): Promise<TicketOutcome> {
@@ -142,6 +161,10 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
       // A setup command can update the branch, and those commits are not the work of this ticket.
       start = repository.state()
       const session = await runSession({ project, ticket: ticket.id, prompt: ticket.prompt + WORKER_RULES, tools: options.tools, keepFolder: false, canAskForHelp: true, signal, sessionType: { ...sessionType, setup: [] }, guardrails })
+      cost += session.cost
+      if (worker.max_cost !== undefined && session.cost === 0) {
+        log(`${ticket.id}: the session reported no cost, so "max_cost" cannot limit it. OpenCode possibly has no price for the model.`)
+      }
       return { result: classify(session, { isInterrupted: interrupt.signal.aborted, isLate: timeout.aborted }), report: session.report, start }
     } catch (error) {
       if (!(error instanceof UserError)) log(String(error instanceof Error ? error.stack : error))

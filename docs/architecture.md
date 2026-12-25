@@ -206,6 +206,8 @@ ask the provider for a ticket (next)
 | Failed guardrail, timeout, or `ask_for_help` | Escalates the ticket and continues with the next one |
 | OpenCode error, for example no connection to the model | Returns the ticket and stops. The next ticket would have the same problem |
 | Ctrl+C | Returns the ticket and stops |
+| More turns than `max_turns` | Starts no session. The ticket waits for a person |
+| The sessions of this run cost `max_cost` or more | Stops after the current ticket |
 
 **Git.** `Repository` in `src/worker/git.ts` never uses `git reset --hard` or `git clean`. To get a clean folder, it commits everything to `agent/<ticket>-attempt-<n>` and goes back to the start. If this fails, the worker stops and leaves the folder as it is.
 
@@ -217,11 +219,11 @@ A provider is a command. The worker adds the operation as the last argument, wri
 
 | Operation | Input (in addition to `identity` and `options`) | Output |
 | --- | --- | --- |
-| `next` | - | `{"ticket": {id, title, prompt, metadata}}` or `{"ticket": null}` |
+| `next` | - | `{"ticket": {id, title, prompt, metadata, turns}}` or `{"ticket": null}` |
 | `complete` | `ticket`, `report`, `commit` | `{}` |
 | `fail` | `ticket`, `message`, `report`, `branch`, `action`, `escalate` | `{}` |
 
-`Provider` in `src/worker/provider.ts` checks the output. The contract is a command and not a TypeScript interface, so a provider can use any language. A small script can also extend an existing provider.
+`Provider` in `src/worker/provider.ts` checks the output. The contract is a command and not a TypeScript interface, so a provider can use any language. `turns` is only necessary for a worker with `max_turns`. A small script can also extend an existing provider.
 
 ### The `lpm` provider
 
@@ -230,6 +232,7 @@ A provider is a command. The worker adds the operation as the last argument, wri
 - `next` takes the first ticket of the queue with `claimIssue`, which is atomic. If a second worker with the same identity was faster, it takes the next ticket.
 - The prompt is the text of `lpm instructions <id>`. It contains the parents of the ticket and all comments, so a senior agent sees what the junior agent tried.
 - A finished feature or epic comes as a review, and only to its assignee. When the reviewer adds a ticket, `lpm` opens the feature again, and `isReopened` stops the provider from closing it. The [squad quick start](guides/squad-quick-start.md) uses this for pull requests.
+- `turns` is the number of `claimed` entries in the activity of the ticket, after the last entry `flag cleared`. `lpm` writes both entries, so the tool stores no count.
 - An escalation to an agent changes the assignee and does not set a flag, because `lpm` offers no flagged ticket. An escalation to a person sets the flag `help`.
 
 ## 6. Worktrees and records

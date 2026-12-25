@@ -218,6 +218,62 @@ describe('lpm provider', { concurrency: 5 }, () => {
     assert.match(output.ticket.prompt, /Review brief/)
   })
 
+  test('"turns" counts how often an agent took the ticket, and starts again after a person clears the flag', async () => {
+    const project = createFolder({})
+    const { call } = createBoard(project)
+    const turns = async (identity: string) => {
+      const { ticket } = (await call('next', { identity })).output
+      return [ticket.id, ticket.turns]
+    }
+    assert.deepEqual(await turns('RS-1'), ['T-4', 1])
+    await call('fail', { ...FAILURE, escalate: { to: 'RS-2', kind: 'agent', support_ticket: false } })
+    assert.deepEqual(await turns('RS-2'), ['T-4', 2])
+
+    await call('fail', { ...FAILURE, identity: 'RS-2' })
+    runLpm(project, 'flag', 'clear', 'T-4', '--comment', 'Use the second solution.')
+    runLpm(project, 'move', 'T-4', '--status', 'ready')
+    assert.deepEqual(await turns('RS-2'), ['T-4', 1])
+  })
+
+  test('each round of a review is a turn', async () => {
+    const { call, lpm } = await createReview()
+    assert.equal((await call('next', { identity: 'RS-2' })).output.ticket.turns, 1)
+    lpm('new', 'bug', 'Correction', '--parent', 'T-3', '--status', 'ready', '--assignee', 'RS-1')
+    await call('complete', { identity: 'RS-2', ticket: 'T-3', report: 'Changes requested: T-6.' })
+    await call('next')
+    await call('complete', { ticket: 'T-6', report: 'Corrected.' })
+    assert.equal((await call('next', { identity: 'RS-2' })).output.ticket.turns, 2)
+
+    // The commands that docs/features/worker.md gives to the person.
+    await call('fail', { ...FAILURE, identity: 'RS-2', ticket: 'T-3' })
+    lpm('flag', 'clear', 'T-3', '--comment', 'Accept it without the second change.')
+    lpm('move', 'T-3', '--status', 'to_review')
+    const { ticket } = (await call('next', { identity: 'RS-2' })).output
+    assert.deepEqual([ticket.id, ticket.turns], ['T-3', 1])
+  })
+
+  test('a ticket above max_turns gets the flag "help" on the board, and no agent gets it', async () => {
+    const { project, git, agent } = createSessionProject(model, {
+      files: {
+        '.gitignore': '.lpm\n',
+        ...worker('junior', 'RS-1', '{ to: RS-2, kind: agent }'),
+        ...worker('senior', 'RS-2', '{ to: RS-1, kind: agent }\nmax_turns: 1'),
+      },
+    })
+    const { issue, comments, call } = createBoard(project)
+    git('add', '--all')
+    git('commit', '--quiet', '--message', 'start')
+    await call('next')
+    await call('fail', { ...FAILURE, escalate: { to: 'RS-2', kind: 'agent', support_ticket: false } })
+
+    const { code, stderr } = await agent('run', 'senior')
+    assert.equal(code, 0, stderr)
+    const { assignee, flag } = issue('T-4')
+    assert.deepEqual({ assignee, flag }, { assignee: 'RS-2', flag: 'help' })
+    assert.match(comments('T-4').at(-1) ?? '', /max_turns/)
+    assert.deepEqual((await call('next', { identity: 'RS-2' })).output, { ticket: null })
+  })
+
   test('an unknown identity and an unknown option stop the call with a message', async () => {
     const { call } = createBoard()
     const identity = await call('next', { identity: 'RS-9' })

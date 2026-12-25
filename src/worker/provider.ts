@@ -11,6 +11,7 @@ const ticket = z.object({
   title: z.string(),
   prompt: z.string().min(1),
   metadata: z.record(z.string(), z.unknown()).default({}),
+  turns: z.number().int().nonnegative().optional(),
 })
 const nextOutput = z.object({ ticket: ticket.nullable() })
 
@@ -19,6 +20,8 @@ export interface Ticket {
   title: string
   prompt: string
   metadata: Record<string, unknown>
+  /** How often an agent took this ticket since a person last cleared its flag. Only `max_turns` needs it. */
+  turns?: number
 }
 
 export interface Completion {
