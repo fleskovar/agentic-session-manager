@@ -1,4 +1,6 @@
 import { spawnSync } from 'node:child_process'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { UserError } from '../config.ts'
 
 /** The lpm provider changes the board while the agent works, so the board is not a part of the ticket. */
@@ -36,17 +38,23 @@ export class Repository {
   commit(start: StartState, message: string): string | undefined {
     const { commit, branch } = this.state()
     if (branch !== start.branch) throw new Error(`The agent changed the branch from ${start.branch ?? 'a detached HEAD'} to ${branch ?? 'a detached HEAD'}.`)
+    const conflicts = this.#conflicts()
+    if (conflicts.length > 0) throw new Error(`These files have conflicts from a merge: ${conflicts.join(', ')}.`)
+    // Without a merge commit, git would report the same conflicts again in a later merge.
+    const hasMerge = this.#git('rev-list', '--merges', `${start.commit}..${commit}`) !== ''
     // The agent made its own commits. This keeps their content.
-    if (commit !== start.commit) this.#git('reset', '--soft', start.commit)
-    return this.#commitWork(message)
+    if (commit !== start.commit && !hasMerge) this.#git('reset', '--soft', start.commit)
+    return this.#commitWork(message) ?? (hasMerge ? commit : undefined)
   }
 
   /** Commits all changes to a new branch, then goes back to the start. Returns the branch, or nothing without changes. */
   saveAndRestore(start: StartState, ticket: string, message: string): string | undefined {
     const now = this.state()
-    if (!this.changes() && now.commit === start.commit && now.branch === start.branch) return undefined
+    if (!this.changes() && !this.#isMerging() && now.commit === start.commit && now.branch === start.branch) return undefined
     const branch = this.#freeBranch(ticket)
-    this.#git('switch', '--create', branch)
+    // Git does not change the branch while a file has a conflict, and "git switch" refuses it during a merge.
+    this.#git('add', '--all', ...WORK)
+    this.#git('checkout', '--quiet', '-b', branch)
     this.#commitWork(message, '--no-verify')
     // The commits of the agent are in the new branch, so the start branch can go back.
     if (start.branch) {
@@ -60,9 +68,22 @@ export class Repository {
 
   #commitWork(message: string, ...options: string[]): string | undefined {
     this.#git('add', '--all', ...WORK)
-    if (this.#try('diff', '--cached', '--quiet', ...WORK).status === 0) return undefined
-    this.#git('commit', '--quiet', '--message', message, ...options, ...WORK)
+    const isMerging = this.#isMerging()
+    if (!isMerging && this.#try('diff', '--cached', '--quiet', ...WORK).status === 0) return undefined
+    // Git does not permit a list of paths in a merge.
+    this.#git('commit', '--quiet', '--message', message, ...options, ...(isMerging ? [] : WORK))
     return this.#git('rev-parse', 'HEAD')
+  }
+
+  #isMerging(): boolean {
+    return this.#try('rev-parse', '--verify', '--quiet', 'MERGE_HEAD').status === 0
+  }
+
+  /** The files that still have conflict markers. An agent can correct a file and forget "git add". */
+  #conflicts(): string[] {
+    const root = this.#git('rev-parse', '--show-toplevel')
+    const unmerged = this.#git('diff', '--name-only', '--diff-filter=U').split('\n').filter(Boolean)
+    return unmerged.filter((file) => existsSync(join(root, file)) && /^<<<<<<< /m.test(readFileSync(join(root, file), 'utf8')))
   }
 
   #freeBranch(ticket: string): string {

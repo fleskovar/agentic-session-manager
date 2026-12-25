@@ -123,10 +123,10 @@ A policy also permits only the provider of the selected model. During developmen
 A guardrail is one function (`Guardrail` in `src/guardrails/types.ts`):
 
 ```ts
-type Guardrail = (event: GuardrailEvent, context: GuardrailContext) => GuardrailResult | Promise<GuardrailResult>
+type Guardrail = (event: GuardrailEvent, context: GuardrailContext) => GuardrailAnswer
 ```
 
-It gets an event and returns `{ verdict: 'allow' }`, or `{ verdict: 'block', reason }`. The agent reads the reason.
+It gets an event and returns `{ verdict: 'allow' }`, or `{ verdict: 'block', reason }`, directly or as a promise. The agent reads the reason.
 
 | Event | When | Effect of a block |
 | --- | --- | --- |
@@ -209,7 +209,7 @@ ask the provider for a ticket (next)
 
 **Git.** `Repository` in `src/worker/git.ts` never uses `git reset --hard` or `git clean`. To get a clean folder, it commits everything to `agent/<ticket>-attempt-<n>` and goes back to the start. If this fails, the worker stops and leaves the folder as it is.
 
-**The agent does not control its own checks.** `prepareSessions` adds two rules to each session: no `git push` or `git commit`, and all files in `.agent_sessions/` are protected. The worker also reads all settings one time at the start.
+**The agent does not control its own checks.** `prepareSessions` adds two rules to each session: no `git commit` or `git push`, and all files in `.agent_sessions/` are protected. A rule of the session type that names `git push` comes after them, so it has priority. The worker also reads all settings one time at the start.
 
 ### The provider contract
 
@@ -221,7 +221,7 @@ A provider is a command. The worker adds the operation as the last argument, wri
 | `complete` | `ticket`, `report`, `commit` | `{}` |
 | `fail` | `ticket`, `message`, `report`, `branch`, `action`, `escalate` | `{}` |
 
-`Provider` in `src/worker/provider.ts` checks the output. The contract is a command and not a TypeScript interface, so a provider can use any language. A small script can also extend an existing provider. The [squad quick start](guides/squad-quick-start.md) does this to add pull requests.
+`Provider` in `src/worker/provider.ts` checks the output. The contract is a command and not a TypeScript interface, so a provider can use any language. A small script can also extend an existing provider.
 
 ### The `lpm` provider
 
@@ -229,6 +229,7 @@ A provider is a command. The worker adds the operation as the last argument, wri
 
 - `next` takes the first ticket of the queue with `claimIssue`, which is atomic. If a second worker with the same identity was faster, it takes the next ticket.
 - The prompt is the text of `lpm instructions <id>`. It contains the parents of the ticket and all comments, so a senior agent sees what the junior agent tried.
+- A finished feature or epic comes as a review, and only to its assignee. When the reviewer adds a ticket, `lpm` opens the feature again, and `isReopened` stops the provider from closing it. The [squad quick start](guides/squad-quick-start.md) uses this for pull requests.
 - An escalation to an agent changes the assignee and does not set a flag, because `lpm` offers no flagged ticket. An escalation to a person sets the flag `help`.
 
 ## 6. Worktrees and records
@@ -251,7 +252,7 @@ A provider is a command. The worker adds the operation as the last argument, wri
 | Start the OpenCode CLI, not its server API | Interactive and unattended sessions use the same path | Results return through files |
 | Pinned OpenCode version | The stop hook is experimental | An update needs work. See [Open items](open-items.md) |
 | The worker commits, not the agent | One commit for each ticket, only after the checks | The agent cannot structure its commits |
-| The worker never pushes | A mistake stays on the computer | Pull requests need an extra script |
+| The session type gives the right to push | A person decides which agent can publish, and to which branches | The instructions of that agent must contain the steps for a pull request |
 | Tool calls are allowed when no person is present | A worker cannot wait for an answer | The rules are not a sandbox |
 | No build step | Less to maintain | Not possible to publish to npm as it is |
 

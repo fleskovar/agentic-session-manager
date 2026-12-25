@@ -33,7 +33,7 @@ A worker does the tickets of a [light-plan](https://www.npmjs.com/package/light-
 agent run developer
 ```
 
-It makes one local commit for each finished ticket and never pushes. See [Worker](docs/features/worker.md) for the worker file and the escalation settings.
+It makes one local commit for each finished ticket. An agent can push only when its session type allows it. See [Worker](docs/features/worker.md) for the worker file and the escalation settings.
 
 To run several agents at the same time, give each one a git worktree. `agent stats` shows the cost and the failures of each session type.
 

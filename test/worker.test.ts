@@ -220,6 +220,40 @@ describe('worker', { concurrency: 4 }, () => {
     assert.match(calls()[0]?.message, /setup command failed with exit code 7/)
   })
 
+  /** The branch "newer" changes a.txt, and so does the first ticket. */
+  function createConflict(tickets: TestTicket[]) {
+    const worker = createWorker({ tickets: [{ id: 'T-0', run: 'echo mine > a.txt' }, ...tickets] })
+    worker.git('switch', '--quiet', '--create', 'newer')
+    writeFileSync(join(worker.project, 'a.txt'), 'theirs\n')
+    worker.git('commit', '--quiet', '--all', '--message', 'work of a colleague')
+    worker.git('switch', '--quiet', 'main')
+    return worker
+  }
+
+  test('a merge with a conflict escalates the ticket, and the next ticket starts clean', async () => {
+    const { start, calls, subjects, git } = createConflict([{ id: 'T-1', run: 'git merge newer' }, { id: 'T-2', run: 'echo two > two.txt' }])
+    const { code, stderr } = await start()
+
+    assert.equal(code, 0, stderr)
+    assert.deepEqual(calls().map(({ operation, ticket, branch }) => [operation, ticket, branch]), [['complete', 'T-0', undefined], ['fail', 'T-1', 'agent/T-1-attempt-1'], ['complete', 'T-2', undefined]])
+    assert.match(calls()[1]?.message, /conflict[^]*a\.txt/)
+    assert.deepEqual(subjects(), ['T-2: Title of T-2', 'T-0: Title of T-0', 'start'])
+    assert.match(git('show', 'agent/T-1-attempt-1:a.txt'), /<<<<<<</)
+  })
+
+  for (const [name, finish] of [['an open merge', 'true'], ['a finished merge', 'GIT_EDITOR=true git merge --continue']]) {
+    test(`the commit of a ticket keeps ${name}`, async () => {
+      const { start, git, subjects } = createConflict([{ id: 'T-1', run: `git merge newer; echo both > a.txt; git add a.txt; ${finish}` }])
+      const { code, stderr } = await start()
+
+      assert.equal(code, 0, stderr)
+      assert.equal(git('show', 'main:a.txt'), 'both\n')
+      assert.ok(subjects().includes('work of a colleague'), subjects().join())
+      assert.equal(git('merge-base', 'main', 'newer'), git('rev-parse', 'newer'))
+      assert.equal(git('status', '--porcelain'), '')
+    })
+  }
+
   test('commit: false stops the worker after the first ticket with changes', async () => {
     const { start, project, subjects, calls } = createWorker({ worker: 'commit: false\n', tickets: [{ id: 'T-1', run: 'echo one > one.txt' }, { id: 'T-2', run: 'true' }] })
     const { code } = await start()

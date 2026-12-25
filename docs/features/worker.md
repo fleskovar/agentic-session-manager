@@ -7,7 +7,10 @@ A person starts a worker, and the worker does the tickets of a queue with no per
 - `agent run <name>` reads `.agent_sessions/workers/<name>.yml`. It also accepts the path of a file.
 - `agent session new <type> --worker <name>` does the same with a different session type.
 - The worker does not start when the project folder has uncommitted changes. It ignores `.lpm`.
-- Each ticket gets a new session. The worker commits only after all `stop` guardrails allow. It never pushes.
+- Each ticket gets a new session. The worker commits only after all `stop` guardrails allow.
+- The `setup` commands run before the worker reads the start commit. They can thus update the branch.
+- A worker session denies `git commit` and `git push`. A rule of the session type that starts with `git push` has priority, for example `{ action: shell, resource: "git push origin feature/*", effect: allow }`. A rule for all commands does not.
+- The commit of a ticket keeps a merge that the agent made. A merge that still has conflicts escalates the ticket.
 - The agent can call `ask_for_help` with a reason. The `stop` guardrails do not run then.
 - These results start an escalation: a failed guardrail, `ask_for_help`, `ticket_timeout` and a failed commit.
 - The worker saves unfinished changes in the local branch `agent/<ticket>-attempt-<n>`. Then it restores the start state.
@@ -15,6 +18,18 @@ A person starts a worker, and the worker does the tickets of a queue with no per
 - Ctrl+C saves the changes and returns the ticket. `idle_timeout` stops the worker with exit code 0.
 - With `commit: false`, the worker stops after the first ticket with changes, so that a person can review them.
 - `route` changes session settings for tickets with matching metadata, for example `when: { type: bug }`.
+
+## Reviews
+
+`lpm` offers a feature or an epic as a review when all its tickets are done. Only the worker of its assignee gets it, also with `include_unassigned: true`.
+
+| The agent | Result |
+| --- | --- |
+| Finishes, and adds no ticket | The feature is done |
+| Adds a correction ticket to the feature, and finishes | The feature stays open. The same agent gets the review again after the correction |
+| Fails, or calls `ask_for_help` | `escalate` applies. The next agent gets a review, not a normal ticket |
+
+The [squad guide](../guides/squad-quick-start.md) uses reviews for pull requests.
 
 ## Escalation
 
@@ -39,9 +54,10 @@ A person starts a worker, and the worker does the tickets of a queue with no per
 ## Rules
 
 - The worker saves changes before it restores the folder. It does not use `git reset --hard` or `git clean`.
-- The worker denies `git push` and `git commit`, and it protects `.agent_sessions/`. Without this rule, the agent could change the checks of its own work.
+- The worker protects `.agent_sessions/`. Without this rule, the agent could change the checks of its own work.
+- A push must be a deliberate decision. Thus only a rule that names `git push` allows it.
 - The lpm provider does not flag a ticket for an agent, because `lpm` offers no flagged ticket.
-- The lpm provider does not take reviews, because a finished review approves work.
+- A review goes only to its assignee, because a finished review approves the work of other agents.
 - A ticket stays in progress when the worker process is killed. A person must return it to the queue.
 - Board actions that `lpm` fires do not run at the time of a change by the provider.
 

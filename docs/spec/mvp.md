@@ -31,7 +31,8 @@ If the two documents disagree, obey this document.
 | Project assets | Configurable for each session type. The default hides project assets and keeps the project instructions. |
 | Ticket state | The worker changes it through the provider. The agent does not. |
 | Workspace | The current folder. `--worktree` selects a new git worktree. |
-| Git | One local commit for each finished ticket. The worker never pushes. |
+| Git | One local commit for each finished ticket. The worker program never pushes. An agent can push when its session type allows it (decision of 2026-12-25). |
+| Pull requests | Not a part of the tool. A senior agent or a person makes them in the review of a feature or a higher ticket. |
 | Unfinished work | The worker commits it to a local branch and returns to a clean state. |
 | Permissions | With no person present, a tool call is allowed unless a rule denies it. An interactive session uses the OpenCode defaults. |
 
@@ -144,7 +145,8 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 - **W11.** `idle_timeout` and Ctrl+C stop the worker. Ctrl+C does not lose the changes of the current ticket.
 - **W12.** The agent of a worker can call the tool `ask_for_help` with a reason. The session ends, the `stop` guardrails do not run, and the worker escalates the ticket.
 - **W13.** A session error that no guardrail caused returns the ticket to the queue and stops the worker with exit code 1. Thus a model provider that is not available does not escalate all tickets.
-- **W14.** A worker session always denies `git push` and `git commit`, and always restores changes in `.agent_sessions/`.
+- **W14.** A worker session denies `git commit`, and always restores changes in `.agent_sessions/`. It denies `git push`, unless a rule of the session type names `git push`.
+- **W15.** The `lpm` provider gives a finished feature or epic to its assignee as a review. When the review adds a ticket, the feature stays open, and the review starts again after that ticket.
 
 ### 5.4 Worktrees
 
