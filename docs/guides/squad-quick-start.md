@@ -346,6 +346,8 @@ For a different ticket, use `--status ready` and the id of its developer.
 
 **The lead must approve on GitHub.** GitHub does not permit an account to approve its own pull request. Give the lead a second account: start its worker with a different `GH_TOKEN`, and add `gh pr review feature/<id> --approve` to its instructions.
 
+**A model for each level of difficulty.** The package `agent-orchestrator` in `fleskovar/agent_assets` has a squad with four models: search, general code, difficult code and supervision. It contains the session types, the worker files and the rules that select the role for a ticket. To use a Claude subscription, select a model of the provider `claude-agent`. Do not set `ANTHROPIC_API_KEY` in that terminal, because Claude Code uses the key first.
+
 **Different models.** Change `model` and `effort` in `session.yml`. To use a stronger model only for some tickets, use `route` in the worker file. See [Worker](../features/worker.md). To use a cheaper model for the sub-agents, see [tutorial 3](tutorials.md#3-use-a-cheap-model-for-the-easy-tasks).
 
 ## Limits that you must know
