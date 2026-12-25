@@ -1,33 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { ALLOW, block, type EngineOutcome, type EngineSettings, type Guardrail, type GuardrailEvent, type GuardrailFailure, type GuardrailResult, type GuardrailSettings } from '../domain/guardrail.ts'
-import { cdec } from '../infrastructure/guardrails/cdec.ts'
-import { command } from '../infrastructure/guardrails/command.ts'
-import { coverageFloor } from '../infrastructure/guardrails/coverage-floor.ts'
-import { progressiveTests } from '../infrastructure/guardrails/progressive-tests.ts'
-import { protectedFiles } from '../infrastructure/guardrails/protected-files.ts'
+import { ALLOW, block, isBlocked, StartEvent, StopEvent, ToolEvent, type EngineOutcome, type EngineSettings, type Guardrail, type GuardrailEvent, type GuardrailFailure, type GuardrailResult, type GuardrailSettings } from '../domain/guardrail.ts'
+import { BUILT_IN } from '../infrastructure/guardrails/registry.ts'
 import { runCommand } from '../infrastructure/guardrails/run-command.ts'
-
-const BUILT_IN: Record<string, Guardrail> = {
-  command,
-  'protected-files': protectedFiles,
-  'coverage-floor': coverageFloor,
-  'progressive-tests': progressiveTests,
-  cdec,
-}
-
-/** What the agent must do after the stop guardrails: finish, or continue with a message. */
-export type StopDecision = Finish | Continue
-
-export interface Finish {
-  action: 'finish'
-}
-
-export interface Continue {
-  action: 'continue'
-  message: string
-}
 
 interface LoadedGuardrail extends GuardrailSettings {
   check: Guardrail
@@ -50,7 +26,7 @@ export class GuardrailEngine {
     writeFileSync(join(folder, 'settings.json'), JSON.stringify(settings))
     const engine = await GuardrailEngine.load(folder)
     engine.#saveOutcome({})
-    const failures = await engine.#run({ hook: 'start' })
+    const failures = await engine.#run(new StartEvent())
     if (failures.length > 0) throw new Error(describe(failures))
   }
 
@@ -77,24 +53,25 @@ export class GuardrailEngine {
     this.#saveOutcome({ checked: true, helpRequest: reason })
   }
 
-  async stop(session: string): Promise<StopDecision> {
-    if (this.#outcome.helpRequest || this.#reportingSessions.delete(session)) return { action: 'finish' }
+  /** A block tells the agent to continue, with the reason as its next message. */
+  async stop(session: string): Promise<GuardrailResult> {
+    if (this.#outcome.helpRequest || this.#reportingSessions.delete(session)) return ALLOW
 
-    const failures = await this.#run({ hook: 'stop' })
+    const failures = await this.#run(new StopEvent())
     const failed = new Set(failures.map(({ name }) => name))
     for (const { name } of this.#guardrails) {
       const key = `${session} ${name}`
       this.#consecutiveBlocks.set(key, failed.has(name) ? (this.#consecutiveBlocks.get(key) ?? 0) + 1 : 0)
     }
     this.#saveOutcome({ checked: true, failures })
-    if (failures.length === 0) return { action: 'finish' }
+    if (failures.length === 0) return ALLOW
 
     const exhausted = this.#guardrails.filter(({ name, maxBlocks }) => (this.#consecutiveBlocks.get(`${session} ${name}`) ?? 0) > maxBlocks)
-    if (exhausted.length === 0) return { action: 'continue', message: describe(failures) }
+    if (exhausted.length === 0) return block(describe(failures))
 
     for (const { name } of this.#guardrails) this.#consecutiveBlocks.delete(`${session} ${name}`)
     this.#reportingSessions.add(session)
-    return { action: 'continue', message: `${describe(failures)}\n\nYou reached the maximum number of attempts for: ${exhausted.map(({ name }) => name).join(', ')}. Do not change more files. Write a short report: what fails, what you tried, and what a person must decide or correct.` }
+    return block(`${describe(failures)}\n\nYou reached the maximum number of attempts for: ${exhausted.map(({ name }) => name).join(', ')}. Do not change more files. Write a short report: what fails, what you tried, and what a person must decide or correct.`)
   }
 
   /** Records that the agent became idle and that the guardrails did not check the result. */
@@ -103,20 +80,20 @@ export class GuardrailEngine {
   }
 
   async beforeTool(tool: string, input: unknown): Promise<GuardrailResult> {
-    return toResult(await this.#run({ hook: 'before-tool', tool, input }))
+    return toResult(await this.#run(new ToolEvent('before-tool', tool, input)))
   }
 
   async afterTool(tool: string, input: unknown): Promise<GuardrailResult> {
-    return toResult(await this.#run({ hook: 'after-tool', tool, input }))
+    return toResult(await this.#run(new ToolEvent('after-tool', tool, input)))
   }
 
   async #run(event: GuardrailEvent): Promise<GuardrailFailure[]> {
     const failures: GuardrailFailure[] = []
-    const applicable = this.#guardrails.filter(({ hooks, onlyTools }) => hooks.includes(event.hook) && (!('tool' in event) || !onlyTools || onlyTools.includes(event.tool)))
+    const applicable = this.#guardrails.filter((guardrail) => event.starts(guardrail))
     // One at a time: a guardrail can change files that the next one reads.
     for (const guardrail of applicable) {
       const result = await this.#check(guardrail, event)
-      if (result.verdict === 'block') failures.push({ name: guardrail.name, reason: result.reason })
+      if (isBlocked(result)) failures.push({ name: guardrail.name, reason: result.reason })
       const counts = (this.#outcome.counts[guardrail.name] ??= { allow: 0, block: 0 })
       counts[result.verdict] += 1
     }
@@ -130,7 +107,7 @@ export class GuardrailEngine {
     try {
       const result = await check(event, { project, options, state, folder, tools, run: (text, commandOptions) => runCommand(text, project, commandOptions) })
       if (result?.verdict === 'allow') return ALLOW
-      return block(result?.verdict === 'block' && result.reason ? result.reason : 'The guardrail did not return "allow" or a reason to block.')
+      return block((result && isBlocked(result) && result.reason) || 'The guardrail did not return "allow" or a reason to block.')
     } catch (error) {
       return block(`The guardrail has an error: ${error instanceof Error ? error.message : String(error)}`)
     } finally {
@@ -152,7 +129,9 @@ async function loadGuardrail(engineFolder: string, settings: GuardrailSettings):
   const folder = join(engineFolder, 'files', settings.name)
   mkdirSync(folder, { recursive: true })
   const state = existsSync(stateFile(folder)) ? (JSON.parse(readFileSync(stateFile(folder), 'utf8')) as Record<string, unknown>) : {}
-  return { ...settings, folder, state, check: BUILT_IN[settings.use] ?? (await importGuardrail(settings)) }
+  const builtIn = BUILT_IN[settings.use]
+  const check: Guardrail = builtIn ? (event, context) => builtIn.check(event, context) : await importGuardrail(settings)
+  return { ...settings, folder, state, check }
 }
 
 async function importGuardrail({ name, use }: GuardrailSettings): Promise<Guardrail> {

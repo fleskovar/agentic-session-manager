@@ -1,6 +1,8 @@
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { ALLOW, block, checkedOptions, type CommandResult, type Guardrail, type GuardrailContext } from '../../domain/guardrail.ts'
+import { z } from 'zod'
+import { ALLOW, block, checkedOptions, type CommandResult, type GuardrailContext, type GuardrailEvent, type GuardrailResult, type Hook } from '../../domain/guardrail.ts'
+import { BuiltInGuardrail, seconds } from './built-in-guardrail.ts'
 
 interface CdecOptions {
   rules?: string[]
@@ -42,18 +44,27 @@ interface DuplicatePair {
 }
 
 /** Checks the architecture rules, and prevents new duplicate code. */
-export const cdec: Guardrail = async (event, context) => {
-  if (event.hook === 'start') {
-    // This finds a missing tool or an invalid rule file before the agent starts.
-    await violations(context)
-    // The agent is not responsible for the duplicates that existed before.
-    context.state.duplicates = (await duplicates(context)).map(pairId)
-    return ALLOW
+export class CdecGuardrail extends BuiltInGuardrail {
+  readonly options = z.strictObject({
+    rules: z.array(z.string()).optional(),
+    duplicates: z.strictObject({ threshold: z.number().min(0).max(1), min_tokens: z.number().int().min(0), source: z.string().optional() }).optional(),
+    timeout: seconds.optional(),
+  })
+  override readonly hooks: Hook[] = ['start', 'stop']
+
+  async check(event: GuardrailEvent, context: GuardrailContext): Promise<GuardrailResult> {
+    if (event.hook === 'start') {
+      // This finds a missing tool or an invalid rule file before the agent starts.
+      await violations(context)
+      // The agent is not responsible for the duplicates that existed before.
+      context.state.duplicates = (await duplicates(context)).map(pairId)
+      return ALLOW
+    }
+    const known = context.state.duplicates as string[]
+    const added = (await duplicates(context)).filter((pair) => !known.includes(pairId(pair)))
+    const problems = [...(await violations(context)), ...added.map(describePair)]
+    return problems.length === 0 ? ALLOW : block(`cdec found these problems:\n${problems.map((problem) => `- ${problem}`).join('\n')}\nCorrect the code. Do not change the rules or add an exception.`)
   }
-  const known = context.state.duplicates as string[]
-  const added = (await duplicates(context)).filter((pair) => !known.includes(pairId(pair)))
-  const problems = [...(await violations(context)), ...added.map(describePair)]
-  return problems.length === 0 ? ALLOW : block(`cdec found these problems:\n${problems.map((problem) => `- ${problem}`).join('\n')}\nCorrect the code. Do not change the rules or add an exception.`)
 }
 
 async function violations(context: GuardrailContext): Promise<string[]> {

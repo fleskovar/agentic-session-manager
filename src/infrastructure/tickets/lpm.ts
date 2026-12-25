@@ -6,7 +6,7 @@ import {
 } from 'light-plan'
 import { text } from 'node:stream/consumers'
 import { z } from 'zod'
-import type { Completion, Failure, Ticket } from '../../domain/ticket.ts'
+import type { Completion, Failure, Ticket, TicketProvider } from '../../domain/ticket.ts'
 import { UserError } from '../../domain/user-error.ts'
 import type { ProviderInput } from './provider.ts'
 
@@ -38,18 +38,18 @@ export async function runLpmProvider(operation: string, project: string): Promis
   const input = { identity: data.identity, options: checked.data }
   const board = new Board(project, input)
   try {
-    console.log(JSON.stringify(run(board, operation, data)))
+    console.log(JSON.stringify(await run(board, operation, data)))
   } catch (error) {
     if (error instanceof BoardError) throw new UserError([error.message, ...error.details].join('\n'), { cause: error })
     throw error
   }
 }
 
-function run(board: Board, operation: string, data: object): object {
+async function run(board: TicketProvider, operation: string, data: object): Promise<object> {
   // The worker and this provider are two parts of one program, so the types agree.
-  if (operation === 'next') return { ticket: board.next() }
-  if (operation === 'complete') board.complete(data as Completion)
-  else if (operation === 'fail') board.fail(data as Failure)
+  if (operation === 'next') return { ticket: await board.next() }
+  if (operation === 'complete') await board.complete(data as Completion)
+  else if (operation === 'fail') await board.fail(data as Failure)
   else throw new UserError(`Unknown provider operation: ${operation}. Use next, complete or fail.`)
   return {}
 }
@@ -59,7 +59,7 @@ interface TicketMove {
   assignee?: string
 }
 
-class Board {
+class Board implements TicketProvider {
   readonly #paths
   readonly #cache = new DocumentCache()
   readonly #input: LpmInput
@@ -71,7 +71,7 @@ class Board {
     this.#input = input
   }
 
-  next(): Ticket | null {
+  async next(): Promise<Ticket | null> {
     try {
       pullBoard(this.#paths, { maxAgeMs: 10_000 })
     } catch (error) {
@@ -96,7 +96,7 @@ class Board {
     return null
   }
 
-  complete(completion: Completion): void {
+  async complete(completion: Completion): Promise<void> {
     const { ticket, report, commit } = completion
     this.#comment(ticket, [report || 'The work is complete.', commit && `Commit: ${commit}`])
     const board = this.#load()
@@ -107,7 +107,7 @@ class Board {
     moveNode(board, this.#issue(board, ticket), { status: done })
   }
 
-  fail(failure: Failure): void {
+  async fail(failure: Failure): Promise<void> {
     const { ticket, message, report, branch, action, escalate } = failure
     const comment = [message, report && `Last message of the agent:\n\n${report}`, branch && `The changes are in the local branch \`${branch}\`.`]
     const status = this.#returnStatus(ticket)

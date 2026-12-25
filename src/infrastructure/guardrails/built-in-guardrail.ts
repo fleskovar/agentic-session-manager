@@ -1,0 +1,15 @@
+import { z } from 'zod'
+import type { GuardrailAnswer, GuardrailContext, GuardrailEvent, Hook } from '../../domain/guardrail.ts'
+
+/** The time limit of a command in guardrail.yml. */
+export const seconds = z.number().positive()
+
+/** A guardrail that comes with the tool. */
+export abstract class BuiltInGuardrail {
+  /** The keys that "options" can have in guardrail.yml. */
+  abstract readonly options: z.ZodType<Record<string, unknown>>
+  /** The hooks that the guardrail needs. Without them, the user selects the hooks with "on". */
+  readonly hooks?: Hook[]
+
+  abstract check(event: GuardrailEvent, context: GuardrailContext): GuardrailAnswer
+}

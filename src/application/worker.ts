@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { GuardrailSettings } from '../domain/guardrail.ts'
 import type { PermissionRule, SessionOverrides, SessionResult, SessionType } from '../domain/session.ts'
-import type { Ticket } from '../domain/ticket.ts'
+import type { FailureAction, Ticket, TicketProvider } from '../domain/ticket.ts'
 import { UserError } from '../domain/user-error.ts'
 import type { WorkerConfig } from '../domain/worker.ts'
 import { loadGuardrails, selectGuardrails } from '../infrastructure/guardrails/config.ts'
@@ -51,28 +51,37 @@ export interface WorkerOptions {
   tools: Record<string, string>
 }
 
-/** How a ticket ended. "stop" means that the next ticket would probably have the same problem. */
-type TicketResult = Done | Escalate | Retry
+/** Why the agent did not complete a ticket. */
+abstract class Unfinished {
+  readonly message: string
+  abstract readonly action: FailureAction
+  /** The worker stops with this exit code. Without it, the worker continues with the next ticket. */
+  readonly exitCode?: number
 
-interface Done {
-  status: 'done'
+  constructor(message: string) {
+    this.message = message
+  }
 }
 
-interface Escalate {
-  status: 'escalate'
-  message: string
+/** The ticket needs a different agent or a person. */
+class Escalate extends Unfinished {
+  readonly action = 'escalate'
 }
 
-interface Retry {
-  status: 'retry'
-  message: string
-  stop: StopReason
-}
+/** The ticket is not the cause, so it goes back to the queue. The next ticket would probably have the same problem. */
+class Retry extends Unfinished {
+  readonly action = 'retry'
+  override readonly exitCode: number
 
-type StopReason = 'interrupted' | 'error'
+  constructor(message: string, exitCode: number) {
+    super(message)
+    this.exitCode = exitCode
+  }
+}
 
 interface TicketOutcome {
-  result: TicketResult
+  /** Without it, the work is complete. */
+  failure?: Unfinished
   /** The last message of the agent. */
   report: string
   /** The state after the setup commands. */
@@ -137,13 +146,12 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
     log(`${ticket.id}: ${ticket.title}`)
     if (worker.max_turns !== undefined) {
       if (ticket.turns === undefined) {
-        return giveBack(ticket, repository.state(), '', { status: 'retry', message: 'The worker has "max_turns", but the provider returned a ticket without "turns".', stop: 'error' })
+        return giveBack(ticket, repository.state(), '', new Retry('The worker has "max_turns", but the provider returned a ticket without "turns".', 1))
       }
       if (ticket.turns > worker.max_turns) return askPerson(ticket, ticket.turns - 1)
     }
-    const { result, report, start } = await workOn(ticket)
-    if (result.status === 'done') return finish(ticket, start, report)
-    return giveBack(ticket, start, report, result)
+    const { failure, report, start } = await workOn(ticket)
+    return failure ? giveBack(ticket, start, report, failure) : finish(ticket, start, report)
   }
 
   /** Without a next owner, the ticket waits for a person. A different agent would only take another turn. */
@@ -167,11 +175,11 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
       if (worker.max_cost !== undefined && session.cost === 0) {
         log(`${ticket.id}: the session reported no cost, so "max_cost" cannot limit it. OpenCode possibly has no price for the model.`)
       }
-      return { result: classify(session, { isInterrupted: interrupt.signal.aborted, isLate: timeout.aborted }), report: session.report, start }
+      return { failure: findFailure(session, { isInterrupted: interrupt.signal.aborted, isLate: timeout.aborted }), report: session.report, start }
     } catch (error) {
       if (!(error instanceof UserError)) log(String(error instanceof Error ? error.stack : error))
       const message = `The session did not start: ${error instanceof Error ? error.message : error}`
-      return { result: { status: 'retry', message, stop: interrupt.signal.aborted ? 'interrupted' : 'error' }, report: '', start }
+      return { failure: new Retry(message, interrupt.signal.aborted ? 0 : 1), report: '', start }
     }
   }
 
@@ -182,7 +190,7 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
         commit = repository.commit(start, `${ticket.id}: ${ticket.title}`)
       } catch (error) {
         const message = `The worker cannot commit the changes. ${error instanceof Error ? error.message : error}`
-        return giveBack(ticket, start, report, { status: 'escalate', message })
+        return giveBack(ticket, start, report, new Escalate(message))
       }
     }
     await callUntilDone(`complete ${ticket.id}`, () => provider.complete({ ticket: ticket.id, report, commit }))
@@ -192,14 +200,12 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
     return 0
   }
 
-  async function giveBack(ticket: Ticket, start: StartState, report: string, result: Escalate | Retry): Promise<number | undefined> {
+  async function giveBack(ticket: Ticket, start: StartState, report: string, { message, action, exitCode }: Unfinished): Promise<number | undefined> {
     const branch = repository.saveAndRestore(start, ticket.id, `${ticket.id}: unfinished work`)
-    const action = result.status
     await callUntilDone(`fail ${ticket.id}`, () =>
-      provider.fail({ ticket: ticket.id, message: result.message, report, branch, action, escalate: action === 'escalate' ? worker.escalate : undefined }))
-    log(`${ticket.id}: not complete${branch ? `, changes in ${branch}` : ''}. ${result.message}`)
-    if (result.status === 'escalate') return undefined
-    return result.stop === 'error' ? 1 : 0
+      provider.fail({ ticket: ticket.id, message, report, branch, action, escalate: action === 'escalate' ? worker.escalate : undefined }))
+    log(`${ticket.id}: not complete${branch ? `, changes in ${branch}` : ''}. ${message}`)
+    return exitCode
   }
 }
 
@@ -229,17 +235,17 @@ function matches(when: Record<string, unknown>, metadata: Record<string, unknown
   })
 }
 
-function classify({ exitCode, failures, helpRequest }: SessionResult, { isInterrupted, isLate }: StopSignals): TicketResult {
-  if (isInterrupted) return { status: 'retry', message: 'A person or the system stopped the worker.', stop: 'interrupted' }
-  if (helpRequest !== undefined) return { status: 'escalate', message: `The agent asked for help: ${helpRequest}` }
-  if (isLate) return { status: 'escalate', message: 'The agent did not finish before the ticket timeout.' }
+function findFailure({ exitCode, failures, helpRequest }: SessionResult, { isInterrupted, isLate }: StopSignals): Unfinished | undefined {
+  if (isInterrupted) return new Retry('A person or the system stopped the worker.', 0)
+  if (helpRequest !== undefined) return new Escalate(`The agent asked for help: ${helpRequest}`)
+  if (isLate) return new Escalate('The agent did not finish before the ticket timeout.')
   // For example, the model provider is not available. The ticket is not the cause, so it stays in the queue.
-  if (exitCode !== 0) return { status: 'retry', message: `OpenCode stopped with exit code ${exitCode}.`, stop: 'error' }
-  if (failures.length > 0) return { status: 'escalate', message: failures.map(({ name, reason }) => `The guardrail "${name}" failed: ${reason}`).join('\n\n') }
-  return { status: 'done' }
+  if (exitCode !== 0) return new Retry(`OpenCode stopped with exit code ${exitCode}.`, 1)
+  if (failures.length > 0) return new Escalate(failures.map(({ name, reason }) => `The guardrail "${name}" failed: ${reason}`).join('\n\n'))
+  return undefined
 }
 
-async function nextTicket(provider: Provider): Promise<Ticket | null> {
+async function nextTicket(provider: TicketProvider): Promise<Ticket | null> {
   try {
     return await provider.next()
   } catch (error) {

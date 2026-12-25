@@ -3,7 +3,7 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { GuardrailEngine, readOutcome } from '../src/application/guardrail-engine.ts'
-import type { GuardrailSettings } from '../src/domain/guardrail.ts'
+import { isBlocked, type GuardrailSettings } from '../src/domain/guardrail.ts'
 import { createFolder } from './support.ts'
 
 /** A project with one TypeScript guardrail, and an engine that uses it. */
@@ -20,14 +20,14 @@ const ALWAYS_BLOCKS = `export default () => ({ verdict: 'block', reason: 'not go
 // G1
 test('an allowed stop lets the agent finish', async () => {
   const { engine, folder } = await startEngine(`export default () => ({ verdict: 'allow' })`)
-  assert.deepEqual(await engine.stop('s'), { action: 'finish' })
+  assert.deepEqual(await engine.stop('s'), { verdict: 'allow' })
   assert.deepEqual(readOutcome(folder), { checked: true, failures: [], counts: { custom: { allow: 1, block: 0 } } })
 })
 
 // G1, G2
 test('a blocked stop sends the reason to the agent', async () => {
   const { engine } = await startEngine(ALWAYS_BLOCKS)
-  assert.deepEqual(await engine.stop('s'), { action: 'continue', message: 'Guardrail "custom": not good' })
+  assert.deepEqual(await engine.stop('s'), { verdict: 'block', reason: 'Guardrail "custom": not good' })
 })
 
 // G3
@@ -38,7 +38,7 @@ for (const [name, source] of Object.entries({
 })) {
   test(`a guardrail that ${name} blocks`, async () => {
     const { engine } = await startEngine(source)
-    assert.equal((await engine.stop('s')).action, 'continue')
+    assert.equal((await engine.stop('s')).verdict, 'block')
   })
 }
 
@@ -46,7 +46,7 @@ for (const [name, source] of Object.entries({
 test('after max_blocks blocks the agent writes a report and the session ends as failed', async () => {
   const { engine, folder } = await startEngine(ALWAYS_BLOCKS, { maxBlocks: 2 })
   const messages = []
-  for (let decision = await engine.stop('s'); decision.action === 'continue'; decision = await engine.stop('s')) messages.push(decision.message)
+  for (let decision = await engine.stop('s'); isBlocked(decision); decision = await engine.stop('s')) messages.push(decision.reason)
   assert.equal(messages.length, 3)
   assert.doesNotMatch(messages[1]!, /report/)
   assert.match(messages[2]!, /maximum number of attempts for: custom.*report/s)
@@ -57,11 +57,11 @@ test('after max_blocks blocks the agent writes a report and the session ends as 
 test('an allowed stop resets the count of blocks', async () => {
   const { engine, project } = await startEngine(`import { existsSync } from 'node:fs'
 export default (event, { project }) => existsSync(project + '/good') ? { verdict: 'allow' } : { verdict: 'block', reason: 'bad' }`, { maxBlocks: 1 })
-  assert.equal((await engine.stop('s')).action, 'continue')
+  assert.equal((await engine.stop('s')).verdict, 'block')
   writeFileSync(join(project, 'good'), '')
-  assert.equal((await engine.stop('s')).action, 'finish')
+  assert.equal((await engine.stop('s')).verdict, 'allow')
   rmSync(join(project, 'good'))
-  assert.deepEqual(await engine.stop('s'), { action: 'continue', message: 'Guardrail "custom": bad' })
+  assert.deepEqual(await engine.stop('s'), { verdict: 'block', reason: 'Guardrail "custom": bad' })
 })
 
 test('a block on "start" stops the start with the reason', async () => {
@@ -76,7 +76,7 @@ test('the state of a guardrail stays available when the engine loads again', asy
 }`, { hooks: ['start', 'stop'] })
   await engine.stop('s')
   const reloaded = await GuardrailEngine.load(folder)
-  assert.deepEqual(await reloaded.stop('s'), { action: 'continue', message: 'Guardrail "custom": call 3' })
+  assert.deepEqual(await reloaded.stop('s'), { verdict: 'block', reason: 'Guardrail "custom": call 3' })
 })
 
 // G6
@@ -86,7 +86,7 @@ test('the agent gets the reasons of all guardrails in one message', async () => 
   const settings = (name: string): GuardrailSettings => ({ name, use: join(project, `${name}.ts`), hooks: ['stop'], maxBlocks: 3, options: {} })
   await GuardrailEngine.start(folder, { project, canAskForHelp: false, tools: {}, guardrails: [settings('a'), settings('b')] })
   const decision = await (await GuardrailEngine.load(folder)).stop('s')
-  assert.deepEqual(decision, { action: 'continue', message: 'Guardrail "a": first\n\nGuardrail "b": second' })
+  assert.deepEqual(decision, { verdict: 'block', reason: 'Guardrail "a": first\n\nGuardrail "b": second' })
 })
 
 // G2
@@ -101,12 +101,12 @@ const command = (options: Record<string, unknown>) => startEngine('', { name: 'c
 
 test('a command that fails blocks with the end of its output', async () => {
   const { engine } = await command({ run: 'echo "2 tests failed"; exit 3' })
-  assert.deepEqual(await engine.stop('s'), { action: 'continue', message: 'Guardrail "check": "echo "2 tests failed"; exit 3" failed with exit code 3.\n2 tests failed' })
+  assert.deepEqual(await engine.stop('s'), { verdict: 'block', reason: 'Guardrail "check": "echo "2 tests failed"; exit 3" failed with exit code 3.\n2 tests failed' })
 })
 
 test('the fix command runs before the check', async () => {
   const { engine, project } = await command({ fix: 'echo fixed > result', run: 'grep fixed result' })
-  assert.deepEqual(await engine.stop('s'), { action: 'finish' })
+  assert.deepEqual(await engine.stop('s'), { verdict: 'allow' })
   assert.equal(readFileSync(join(project, 'result'), 'utf8'), 'fixed\n')
 })
 
@@ -114,7 +114,7 @@ test('a command that is too slow is stopped and blocks', async () => {
   const { engine } = await command({ run: 'sleep 20 & sleep 20', timeout: 0.3 })
   const start = Date.now()
   const decision = await engine.stop('s')
-  assert.match(decision.action === 'continue' ? decision.message : '', /did not finish before the time limit/)
+  assert.match(isBlocked(decision) ? decision.reason : '', /did not finish before the time limit/)
   assert.ok(Date.now() - start < 5000)
 })
 
@@ -123,5 +123,5 @@ test('a command gets the event on its input and the tools as names in braces', a
   const folder = createFolder({})
   await GuardrailEngine.start(folder, { project, canAskForHelp: false, tools: { reader: 'cat' }, guardrails: [{ name: 'input', use: 'command', hooks: ['before-tool'], maxBlocks: 3, options: { run: '{reader}; echo {other}; exit 1' } }] })
   const result = await (await GuardrailEngine.load(folder)).beforeTool('shell', { command: 'ls' })
-  assert.match(result.verdict === 'block' ? result.reason : '', /\{"hook":"before-tool","tool":"shell","input":\{"command":"ls"\}\}\{other\}/)
+  assert.match(isBlocked(result) ? result.reason : '', /\{"hook":"before-tool","tool":"shell","input":\{"command":"ls"\}\}\{other\}/)
 })

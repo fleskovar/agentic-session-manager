@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 import { z } from 'zod'
-import type { Completion, Failure, Ticket } from '../../domain/ticket.ts'
+import type { Completion, Failure, Ticket, TicketProvider } from '../../domain/ticket.ts'
 import type { WorkerConfig } from '../../domain/worker.ts'
 
 const CLI = join(import.meta.dirname, '../../entry/cli.ts')
@@ -23,7 +23,7 @@ export interface ProviderInput {
 }
 
 /** Calls the provider command: one JSON object on stdin, one JSON object on stdout. */
-export class Provider {
+export class Provider implements TicketProvider {
   readonly #folder: string
   readonly #worker: WorkerConfig
 

@@ -1,7 +1,9 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, matchesGlob, normalize } from 'node:path'
-import { ALLOW, block, checkedOptions, type CommandResult, type Guardrail, type GuardrailContext, type GuardrailResult } from '../../domain/guardrail.ts'
+import { z } from 'zod'
+import { ALLOW, block, checkedOptions, isBlocked, type CommandResult, type GuardrailAnswer, type GuardrailContext, type GuardrailEvent, type GuardrailResult, type Hook } from '../../domain/guardrail.ts'
+import { BuiltInGuardrail, seconds } from './built-in-guardrail.ts'
 import { projectStateFolder } from '../state.ts'
 
 interface ProgressiveTestsOptions {
@@ -12,10 +14,15 @@ interface ProgressiveTestsOptions {
 }
 
 /** Runs only the tests that the changes of the agent affect. */
-export const progressiveTests: Guardrail = (event, context) => {
-  const { language } = checkedOptions<ProgressiveTestsOptions>(context.options)
-  if (language === 'python') return event.hook === 'start' ? checkTestmon(context) : runPythonTests(context)
-  return event.hook === 'start' ? startCSharp(context) : runCSharpTests(context)
+export class ProgressiveTests extends BuiltInGuardrail {
+  readonly options = z.strictObject({ language: z.enum(['python', 'csharp']), args: z.string().optional(), timeout: seconds.optional(), test_projects: z.array(z.string()).optional() })
+  override readonly hooks: Hook[] = ['start', 'stop']
+
+  check(event: GuardrailEvent, context: GuardrailContext): GuardrailAnswer {
+    const { language } = checkedOptions<ProgressiveTestsOptions>(context.options)
+    if (language === 'python') return event.hook === 'start' ? checkTestmon(context) : runPythonTests(context)
+    return event.hook === 'start' ? startCSharp(context) : runCSharpTests(context)
+  }
 }
 
 async function checkTestmon({ tools, run }: GuardrailContext): Promise<GuardrailResult> {
@@ -61,7 +68,7 @@ async function runCSharpTests(context: GuardrailContext): Promise<GuardrailResul
   for (const file of affectedTestProjects(readProjects(context, tree), changedFiles)) {
     const command = `${context.tools.dotnet ?? 'dotnet'} test "${file}" ${args}`.trim()
     const result = testResult(command, await context.run(command, { timeoutSeconds: timeout }))
-    if (result.verdict === 'block') failures.push(result.reason)
+    if (isBlocked(result)) failures.push(result.reason)
   }
   if (failures.length > 0) return block(failures.join('\n\n'))
   context.state.testedTree = tree

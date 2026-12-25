@@ -1,6 +1,7 @@
 import { dirname } from 'node:path'
 import type { Plugin } from '@opencode/plugin'
 import { GuardrailEngine } from '../application/guardrail-engine.ts'
+import { isBlocked } from '../domain/guardrail.ts'
 import { ActivityLog } from '../infrastructure/opencode/activity.ts'
 
 type PluginDefinition = Parameters<typeof Plugin.define>[0]
@@ -37,18 +38,18 @@ export function createPlugin(engineFolder: string): PluginDefinition {
         if (background.some(({ kind }) => kind === 'subagent')) return engine.skipStop()
         activity.setReport(lastText(await session.context({ sessionID })))
         const decision = await engine.stop(sessionID)
-        if (decision.action === 'continue') await session.synthetic({ sessionID, text: decision.message })
+        if (isBlocked(decision)) await session.synthetic({ sessionID, text: decision.reason })
       })
 
       await tool.hook('execute.before', async (call) => {
         const result = await engine.beforeTool(call.tool, call.input)
-        if (result.verdict === 'block') throw new Error(result.reason)
+        if (isBlocked(result)) throw new Error(result.reason)
       })
 
       await tool.hook('execute.after', async (call) => {
         activity.addToolCall(call.tool, call.input)
         const result = await engine.afterTool(call.tool, call.input)
-        if (result.verdict === 'allow') return
+        if (!isBlocked(result)) return
         if (call.status === 'error') call.error.message += `\n\n${result.reason}`
         else call.result = { ...call.result, content: [...contentParts(call.result), { type: 'text', text: result.reason }] }
       })

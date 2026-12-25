@@ -50,6 +50,8 @@ The guardrails contain no OpenCode type, so a different harness can use them. Th
 
 Two checks keep the layers. `cdec check` compares the types with the rules in `.cdec/main/rules.yaml`. `test/layers.test.ts` reads the imports, because `cdec` does not see a call in a function.
 
+After you move or rename a folder of `src`, update the baseline with `cdec check -A reference`. With an old baseline, `cdec check` can miss a wrong dependency and report no error.
+
 The code is TypeScript that Node runs directly, without a build step.
 
 ## 3. One session, step by step
@@ -122,13 +124,15 @@ A policy also permits only the provider of the selected model. During developmen
 
 ## 4. Guardrails
 
-A guardrail is one function (`Guardrail` in `src/domain/guardrail.ts`):
+A guardrail of a user is one function (`Guardrail` in `src/domain/guardrail.ts`):
 
 ```ts
 type Guardrail = (event: GuardrailEvent, context: GuardrailContext) => GuardrailAnswer
 ```
 
 It gets an event and returns `{ verdict: 'allow' }`, or `{ verdict: 'block', reason }`, directly or as a promise. The agent reads the reason.
+
+Each event is a class with the parent `GuardrailEvent`. Its method `starts` tells the engine which guardrails to run. `ToolEvent` also looks at the key `only_tools`.
 
 | Event | When | Effect of a block |
 | --- | --- | --- |
@@ -137,7 +141,9 @@ It gets an event and returns `{ verdict: 'allow' }`, or `{ verdict: 'block', rea
 | `after-tool` | After a tool call | The agent sees the reason in the result |
 | `stop` | The agent wants to finish | The agent gets the reason and continues |
 
-**From YAML to function.** `loadGuardrails` in `src/infrastructure/guardrails/config.ts` reads `guardrail.yml` and checks the options. `use` is the name of a built-in guardrail or the path of a TypeScript file. The engine finds a built-in function in the map `BUILT_IN`, or imports the file.
+**From YAML to function.** `loadGuardrails` in `src/infrastructure/guardrails/config.ts` reads `guardrail.yml` and checks the options. `use` is the name of a built-in guardrail or the path of a TypeScript file. The engine finds a built-in guardrail in the map `BUILT_IN` in `registry.ts`, or imports the file.
+
+**Built-in guardrails.** Each one is a class with the parent `BuiltInGuardrail`. The class has the options, the hooks and the check, so one file shows all of them.
 
 **Two processes.** The guardrails start in our process and continue inside the OpenCode process, because the plugin runs there. The two processes share the files in `guardrails/`:
 
@@ -159,7 +165,7 @@ The first hook is the important one. OpenCode calls it when the agent has nothin
 
 ```ts
 const decision = await engine.stop(sessionID)
-if (decision.action === 'continue') await session.synthetic({ sessionID, text: decision.message })
+if (isBlocked(decision)) await session.synthetic({ sessionID, text: decision.reason })
 ```
 
 `session.synthetic` adds a message, and the agent starts to work again. This loop is the full mechanism behind "the agent cannot finish until the tests pass".
@@ -200,7 +206,7 @@ ask the provider for a ticket (next)
                  failed               -> save in a branch -> clean folder -> provider "fail"
 ```
 
-`classify` makes the decision from the session result:
+`findFailure` makes the decision from the session result. It returns nothing, `Escalate` or `Retry`:
 
 | Result of the session | The worker |
 | --- | --- |
@@ -266,7 +272,7 @@ A provider is a command. The worker adds the operation as the last argument, wri
 | You want to | Start here |
 | --- | --- |
 | Add a key to `session.yml` | `sessionSettings` in `src/infrastructure/settings.ts`, then `openCodeConfig` |
-| Add a built-in guardrail | A function in `src/infrastructure/guardrails/`, `BUILT_IN` in `engine.ts`, and `BUILT_IN` in `config.ts` |
+| Add a built-in guardrail | A class with the parent `BuiltInGuardrail` in `src/infrastructure/guardrails/`, and one line in `registry.ts` |
 | Support a different board | A new provider command. The worker does not change |
 | Support a different harness | A replacement for `src/entry/plugin.ts`, for `src/infrastructure/opencode/`, and for `startOpenCode` and `openCodeConfig` |
 | Update OpenCode | `package.json`, then `npm test`. The end-to-end tests start the real program |

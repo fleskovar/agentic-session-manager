@@ -18,8 +18,9 @@ A person selects checks that control the agent during a session. A failed check 
 ## Code
 
 - `src/application/guardrail-engine.ts`, `GuardrailEngine`: runs the guardrails and decides when the agent can finish.
+- `src/infrastructure/guardrails/built-in-guardrail.ts`, `BuiltInGuardrail`: the parent of the five built-in guardrails. `registry.ts` has the list.
 - `src/domain/guardrail.ts`, `Guardrail`: the interface for a TypeScript guardrail.
-- `src/infrastructure/guardrails/config.ts`: reads `guardrail.yml` and the options of each built-in guardrail.
+- `src/infrastructure/guardrails/config.ts`: reads `guardrail.yml` and checks it.
 - `src/application/guardrail-dependencies.ts`, `installDependencies`, `pruneDependencies`: Python and npm packages.
 - `src/entry/plugin.ts`, `createPlugin`: connects the engine to OpenCode.
 - Tests: `test/engine.test.ts`, `test/protected-files.test.ts`, `test/guardrails.test.ts`, `test/built-in-guardrails.test.ts`, `test/dependencies.test.ts`

@@ -1,6 +1,8 @@
 import { copyFileSync, existsSync, globSync, lstatSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { ALLOW, block, checkedOptions, type Guardrail, type GuardrailContext } from '../../domain/guardrail.ts'
+import { z } from 'zod'
+import { ALLOW, block, checkedOptions, type GuardrailContext, type GuardrailEvent, type GuardrailResult, type Hook } from '../../domain/guardrail.ts'
+import { BuiltInGuardrail } from './built-in-guardrail.ts'
 
 interface ProtectedFilesOptions {
   files: string[]
@@ -10,16 +12,21 @@ interface ProtectedFilesOptions {
 const IGNORED_FOLDERS = new Set(['node_modules', '.git'])
 
 /** Keeps the content that the files had at the start of the session, also when git does not have that content. */
-export const protectedFiles: Guardrail = (event, context) => {
-  if (event.hook === 'start') {
-    const files = matchingFiles(context)
-    for (const file of files) copy(join(context.project, file), join(context.folder, file))
-    context.state.files = files
-    return ALLOW
+export class ProtectedFiles extends BuiltInGuardrail {
+  readonly options = z.strictObject({ files: z.array(z.string()).min(1), new_files: z.enum(['allow', 'delete']).optional() })
+  override readonly hooks: Hook[] = ['start', 'after-tool', 'stop']
+
+  check(event: GuardrailEvent, context: GuardrailContext): GuardrailResult {
+    if (event.hook === 'start') {
+      const files = matchingFiles(context)
+      for (const file of files) copy(join(context.project, file), join(context.folder, file))
+      context.state.files = files
+      return ALLOW
+    }
+    const changed = restoreFiles(context)
+    if (changed.length === 0) return ALLOW
+    return block(`You are not permitted to change these files. The tool restored them:\n${changed.map((file) => `- ${file}`).join('\n')}\nFind a solution that does not change them.`)
   }
-  const changed = restoreFiles(context)
-  if (changed.length === 0) return ALLOW
-  return block(`You are not permitted to change these files. The tool restored them:\n${changed.map((file) => `- ${file}`).join('\n')}\nFind a solution that does not change them.`)
 }
 
 function restoreFiles(context: GuardrailContext): string[] {

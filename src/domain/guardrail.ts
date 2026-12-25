@@ -1,36 +1,59 @@
 export type Hook = 'start' | 'stop' | 'before-tool' | 'after-tool'
 
-export type GuardrailEvent = StartEvent | StopEvent | ToolEvent
+/** A moment in a session when guardrails run. */
+export abstract class GuardrailEvent {
+  abstract readonly hook: Hook
+
+  /** True when this event starts the guardrail. */
+  starts(guardrail: GuardrailSettings): boolean {
+    return guardrail.hooks.includes(this.hook)
+  }
+}
 
 /** Before the agent starts. Record the first state here. A block or an error stops the start. */
-export interface StartEvent {
-  hook: 'start'
+export class StartEvent extends GuardrailEvent {
+  readonly hook = 'start'
 }
 
 /** The agent is ready to finish. A block sends the reason to the agent, and the agent continues. */
-export interface StopEvent {
-  hook: 'stop'
+export class StopEvent extends GuardrailEvent {
+  readonly hook = 'stop'
 }
 
 /** Before the call, a block prevents it. After the call, a block adds the reason to the result that the agent reads. */
-export interface ToolEvent {
-  hook: 'before-tool' | 'after-tool'
-  tool: string
-  input: unknown
+export class ToolEvent extends GuardrailEvent {
+  readonly hook: 'before-tool' | 'after-tool'
+  readonly tool: string
+  readonly input: unknown
+
+  constructor(hook: 'before-tool' | 'after-tool', tool: string, input: unknown) {
+    super()
+    this.hook = hook
+    this.tool = tool
+    this.input = input
+  }
+
+  override starts(guardrail: GuardrailSettings): boolean {
+    return super.starts(guardrail) && (guardrail.onlyTools?.includes(this.tool) ?? true)
+  }
 }
 
-export type GuardrailResult = Allowed | Blocked
+export type Verdict = 'allow' | 'block'
 
-export type GuardrailAnswer = GuardrailResult | Promise<GuardrailResult>
+export interface GuardrailResult {
+  verdict: Verdict
+}
 
-export interface Allowed {
+export interface Allowed extends GuardrailResult {
   verdict: 'allow'
 }
 
-export interface Blocked {
+export interface Blocked extends GuardrailResult {
   verdict: 'block'
   reason: string
 }
+
+export type GuardrailAnswer = GuardrailResult | Promise<GuardrailResult>
 
 export interface CommandResult {
   code: number
@@ -83,10 +106,14 @@ export interface EngineSettings {
   guardrails: GuardrailSettings[]
 }
 
-export const ALLOW: GuardrailResult = { verdict: 'allow' }
+export const ALLOW: Allowed = { verdict: 'allow' }
 
-export function block(reason: string): GuardrailResult {
+export function block(reason: string): Blocked {
   return { verdict: 'block', reason }
+}
+
+export function isBlocked(result: GuardrailResult): result is Blocked {
+  return result.verdict === 'block'
 }
 
 /** The tool checks the options of a built-in guardrail when it reads guardrail.yml, so this cast is safe there. */

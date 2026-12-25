@@ -4,6 +4,7 @@ import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import { GuardrailEngine } from '../src/application/guardrail-engine.ts'
+import { isBlocked } from '../src/domain/guardrail.ts'
 import { affectedTestProjects } from '../src/infrastructure/guardrails/progressive-tests.ts'
 import { createFolder } from './support.ts'
 
@@ -20,7 +21,7 @@ async function start(use: string, { files, options, tools = {} }: Setup) {
   const engine = await GuardrailEngine.load(folder)
   const stop = async () => {
     const decision = await engine.stop('s')
-    return decision.action === 'finish' ? 'allow' : decision.message
+    return isBlocked(decision) ? decision.reason : 'allow'
   }
   return { project, stop, write: (path: string, content: string) => writeFileSync(join(project, path), content) }
 }

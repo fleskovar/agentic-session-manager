@@ -3,6 +3,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, symli
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { GuardrailEngine } from '../src/application/guardrail-engine.ts'
+import { isBlocked } from '../src/domain/guardrail.ts'
 import { createFolder } from './support.ts'
 
 async function protect(files: string[], options: Record<string, unknown> = {}) {
@@ -19,7 +20,7 @@ test('a changed file and a deleted file get their first content again, and the a
   writeFileSync(file('tests/a.test.ts'), 'modified')
   rmSync(file('tests/deep'), { recursive: true })
   const result = await engine.afterTool('shell', {})
-  assert.match(result.verdict === 'block' ? result.reason : '', /- tests\/a\.test\.ts\n- tests\/deep\/b\.test\.ts/)
+  assert.match(isBlocked(result) ? result.reason : '', /- tests\/a\.test\.ts\n- tests\/deep\/b\.test\.ts/)
   assert.equal(content(file('tests/a.test.ts')), 'original')
   assert.equal(content(file('tests/deep/b.test.ts')), 'deep')
 })
@@ -34,9 +35,9 @@ test('other files can change', async () => {
 test('a change that is found when the agent stops blocks the stop', async () => {
   const { engine, file } = await protect(['tests/**'])
   writeFileSync(file('tests/a.test.ts'), 'modified')
-  assert.equal((await engine.stop('s')).action, 'continue')
+  assert.equal((await engine.stop('s')).verdict, 'block')
   assert.equal(content(file('tests/a.test.ts')), 'original')
-  assert.deepEqual(await engine.stop('s'), { action: 'finish' })
+  assert.deepEqual(await engine.stop('s'), { verdict: 'allow' })
 })
 
 test('a file that becomes a link, a folder or executable is restored', async () => {

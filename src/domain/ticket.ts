@@ -9,18 +9,20 @@ export interface Ticket {
   turns?: number
 }
 
-export interface Completion {
+/** What the worker tells the provider about a ticket. */
+export interface TicketReport {
   ticket: string
+  /** The last message of the agent. */
   report: string
+}
+
+export interface Completion extends TicketReport {
   commit?: string
 }
 
-export interface Failure {
-  ticket: string
+export interface Failure extends TicketReport {
   /** Why the ticket is not complete, for the person or the agent that reads the board. */
   message: string
-  /** The last message of the agent. */
-  report: string
   /** The local branch that has the unfinished changes. */
   branch?: string
   /** "retry": the ticket has no defect, for example when a person stopped the worker. It goes back to the queue. */
@@ -30,3 +32,11 @@ export interface Failure {
 }
 
 export type FailureAction = 'escalate' | 'retry'
+
+/** A queue of tickets. The worker is on one side, and a board is on the other side. */
+export interface TicketProvider {
+  /** Takes the next ticket. It returns null when the queue has no ticket. */
+  next(): Promise<Ticket | null>
+  complete(completion: Completion): Promise<void>
+  fail(failure: Failure): Promise<void>
+}
