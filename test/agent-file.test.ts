@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parse } from 'yaml'
-import { toOpenCodeAgent } from '../src/agent-file.ts'
+import { toOpenCodeAgent } from '../src/infrastructure/opencode/agent-file.ts'
 
 function convertedHeader(header: string): Record<string, unknown> {
   const { text } = toOpenCodeAgent(`---\n${header}\n---\nBody.\n`)

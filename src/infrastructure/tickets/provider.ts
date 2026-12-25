@@ -1,9 +1,10 @@
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 import { z } from 'zod'
-import type { Escalation, WorkerConfig } from './config.ts'
+import type { Completion, Failure, Ticket } from '../../domain/ticket.ts'
+import type { WorkerConfig } from '../../domain/worker.ts'
 
-const CLI = join(import.meta.dirname, '../cli.ts')
+const CLI = join(import.meta.dirname, '../../entry/cli.ts')
 const TIMEOUT_MS = 120_000
 
 const ticket = z.object({
@@ -14,37 +15,6 @@ const ticket = z.object({
   turns: z.number().int().nonnegative().optional(),
 })
 const nextOutput = z.object({ ticket: ticket.nullable() })
-
-export interface Ticket {
-  id: string
-  title: string
-  prompt: string
-  metadata: Record<string, unknown>
-  /** How often an agent took this ticket since a person last cleared its flag. Only `max_turns` needs it. */
-  turns?: number
-}
-
-export interface Completion {
-  ticket: string
-  report: string
-  commit?: string
-}
-
-export interface Failure {
-  ticket: string
-  /** Why the ticket is not complete, for the person or the agent that reads the board. */
-  message: string
-  /** The last message of the agent. */
-  report: string
-  /** The local branch that has the unfinished changes. */
-  branch?: string
-  /** "retry": the ticket has no defect, for example when a person stopped the worker. It goes back to the queue. */
-  action: FailureAction
-  /** The new owner. An escalation without it waits for any person. */
-  escalate?: Escalation
-}
-
-export type FailureAction = 'escalate' | 'retry'
 
 /** The input of a provider command. */
 export interface ProviderInput {

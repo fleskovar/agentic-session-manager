@@ -136,7 +136,7 @@ describe('worker', { concurrency: 4 }, () => {
 
   test('W11: an interrupt saves the changes and returns the ticket', async () => {
     const { project, env, calls, git } = createWorker({ tickets: [{ id: 'T-1', run: 'echo part > part.txt; sleep 30' }, { id: 'T-2', run: 'true' }] })
-    const child = spawn(process.execPath, [join(import.meta.dirname, '../src/cli.ts'), 'run', 'night'], { cwd: project, env: { ...process.env, ...env }, stdio: 'ignore' })
+    const child = spawn(process.execPath, [join(import.meta.dirname, '../src/entry/cli.ts'), 'run', 'night'], { cwd: project, env: { ...process.env, ...env }, stdio: 'ignore' })
     const ended = new Promise((resolve) => child.once('exit', resolve))
     while (!existsSync(join(project, 'part.txt'))) await sleep(100)
     child.kill('SIGINT')

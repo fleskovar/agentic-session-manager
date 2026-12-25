@@ -1,7 +1,7 @@
 import { dirname } from 'node:path'
 import type { Plugin } from '@opencode/plugin'
-import { GuardrailEngine } from '../guardrails/engine.ts'
-import { ActivityLog } from './activity.ts'
+import { GuardrailEngine } from '../application/guardrail-engine.ts'
+import { ActivityLog } from '../infrastructure/opencode/activity.ts'
 
 type PluginDefinition = Parameters<typeof Plugin.define>[0]
 

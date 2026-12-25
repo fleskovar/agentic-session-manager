@@ -1,8 +1,8 @@
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { SessionType } from './config.ts'
-import type { EngineOutcome, VerdictCounts } from './guardrails/engine.ts'
-import { totalUsage, type Activity, type Usage } from './opencode/activity.ts'
+import type { EngineOutcome, VerdictCounts } from '../domain/guardrail.ts'
+import type { Activity, SessionType, Usage } from '../domain/session.ts'
+import { totalUsage } from './opencode/activity.ts'
 import { stateFolder } from './state.ts'
 
 export interface SessionRecord {

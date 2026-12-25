@@ -4,17 +4,18 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { stringify } from 'yaml'
-import { toOpenCodeAgent } from './agent-file.ts'
-import { UserError, type PackageReference, type PermissionRule, type SessionType } from './config.ts'
-import { GuardrailEngine, readOutcome, type EngineOutcome, type GuardrailFailure } from './guardrails/engine.ts'
-import type { GuardrailSettings } from './guardrails/types.ts'
-import { readActivity, totalUsage } from './opencode/activity.ts'
-import { prepareDatabase } from './opencode/database.ts'
-import { saveRecord } from './records.ts'
+import type { EngineOutcome, GuardrailFailure, GuardrailSettings } from '../domain/guardrail.ts'
+import type { PackageReference, PermissionRule, SessionResult, SessionType } from '../domain/session.ts'
+import { UserError } from '../domain/user-error.ts'
+import { readActivity, totalUsage } from '../infrastructure/opencode/activity.ts'
+import { toOpenCodeAgent } from '../infrastructure/opencode/agent-file.ts'
+import { prepareDatabase } from '../infrastructure/opencode/database.ts'
+import { saveRecord } from '../infrastructure/records.ts'
+import { GuardrailEngine, readOutcome } from './guardrail-engine.ts'
 
 /** OpenCode gets this time to stop its processes before the tool kills it. */
 const STOP_TIME_MS = 10_000
-const PLUGIN_SOURCE = join(import.meta.dirname, 'opencode/plugin.ts')
+const PLUGIN_SOURCE = join(import.meta.dirname, '../entry/plugin.ts')
 
 export interface SessionOptions {
   /** The folder where the agent works. */
@@ -31,19 +32,6 @@ export interface SessionOptions {
   ticket?: string
   /** Stops OpenCode when it aborts. */
   signal?: AbortSignal
-}
-
-export interface SessionResult {
-  /** The exit code of OpenCode. */
-  exitCode: number
-  /** The guardrails that blocked the last result of the agent. */
-  failures: GuardrailFailure[]
-  /** The reason why the agent asked for help. */
-  helpRequest?: string
-  /** The last message of the agent. */
-  report: string
-  /** In US dollars. It is 0 when OpenCode has no price for the model. */
-  cost: number
 }
 
 export async function runSession({ project, sessionType, guardrails, tools, prompt, keepFolder, canAskForHelp = false, ticket, signal }: SessionOptions): Promise<SessionResult> {

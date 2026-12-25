@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync, lstatSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
-import type { SessionRecord } from '../src/records.ts'
+import type { SessionRecord } from '../src/infrastructure/records.ts'
 import { startFakeModel, type FakeModel } from './fake-model.ts'
 import { createSessionProject } from './session-project.ts'
 

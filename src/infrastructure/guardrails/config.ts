@@ -1,8 +1,9 @@
 import { existsSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { z } from 'zod'
-import { readYaml, UserError } from '../config.ts'
-import type { GuardrailSettings, Hook } from './types.ts'
+import type { GuardrailChanges, GuardrailDefinition, Hook } from '../../domain/guardrail.ts'
+import { UserError } from '../../domain/user-error.ts'
+import { readYaml } from '../settings.ts'
 
 const GUARDRAILS = '.agent_sessions/guardrails'
 
@@ -63,17 +64,6 @@ function isPatternWithGroup(pattern: string): boolean {
   }
 }
 
-export interface GuardrailDefinition extends GuardrailSettings {
-  description: string
-  dependencies: GuardrailDependencies
-}
-
-/** The packages that a guardrail needs. */
-export interface GuardrailDependencies {
-  python: string[]
-  npm: string[]
-}
-
 export function guardrailNames(project: string): string[] {
   const folder = join(project, GUARDRAILS)
   if (!existsSync(folder)) return []
@@ -83,11 +73,6 @@ export function guardrailNames(project: string): string[] {
 export function loadGuardrails(project: string, names: readonly string[]): GuardrailDefinition[] {
   requireNames(names, guardrailNames(project), 'guardrail')
   return [...new Set(names)].map((name) => loadGuardrail(project, name))
-}
-
-export interface GuardrailChanges {
-  enable: readonly string[]
-  disable: readonly string[]
 }
 
 /** The guardrails of one session. A name that has no effect is probably a typing error, so it stops the start. */

@@ -16,11 +16,11 @@ A person starts an OpenCode agent with the model, the assets and the permissions
 
 ## Code
 
-- `src/cli.ts`: arguments and output.
-- `src/config.ts`, `loadSessionType`, `applyOverrides`: files and validation.
-- `src/session.ts`, `runSession`: session folder, `apm`, OpenCode configuration and process.
-- `src/opencode/database.ts`, `prepareDatabase`: creates the OpenCode database with a lock.
-- `src/agent-file.ts`, `toOpenCodeAgent`: conversion of Claude Code agent files.
+- `src/entry/cli.ts`: arguments and output.
+- `src/infrastructure/settings.ts`, `loadSessionType`, `applyOverrides`: files and validation.
+- `src/application/session.ts`, `runSession`: session folder, `apm`, OpenCode configuration and process.
+- `src/infrastructure/opencode/database.ts`, `prepareDatabase`: creates the OpenCode database with a lock.
+- `src/infrastructure/opencode/agent-file.ts`, `toOpenCodeAgent`: conversion of Claude Code agent files.
 - Tests: `test/config.test.ts`, `test/agent-file.test.ts`, `test/session.test.ts`
 
 ## Rules

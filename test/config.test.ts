@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { applyOverrides, loadSessionType } from '../src/config.ts'
+import { applyOverrides, loadSessionType } from '../src/infrastructure/settings.ts'
 import { createFolder, runAgent, sessionFile } from './support.ts'
 
 const MODEL = 'model: anthropic/claude-sonnet-5-6\n'

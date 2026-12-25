@@ -1,5 +1,5 @@
 import { parse, stringify } from 'yaml'
-import type { PermissionRule } from './config.ts'
+import type { PermissionRule } from '../../domain/session.ts'
 
 interface ConvertedAgent {
   text: string

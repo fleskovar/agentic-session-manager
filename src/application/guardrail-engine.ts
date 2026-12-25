@@ -1,13 +1,13 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { cdec } from './cdec.ts'
-import { command } from './command.ts'
-import { coverageFloor } from './coverage-floor.ts'
-import { progressiveTests } from './progressive-tests.ts'
-import { protectedFiles } from './protected-files.ts'
-import { runCommand } from './run-command.ts'
-import { ALLOW, block, type EngineSettings, type Guardrail, type GuardrailEvent, type GuardrailResult, type GuardrailSettings } from './types.ts'
+import { ALLOW, block, type EngineOutcome, type EngineSettings, type Guardrail, type GuardrailEvent, type GuardrailFailure, type GuardrailResult, type GuardrailSettings } from '../domain/guardrail.ts'
+import { cdec } from '../infrastructure/guardrails/cdec.ts'
+import { command } from '../infrastructure/guardrails/command.ts'
+import { coverageFloor } from '../infrastructure/guardrails/coverage-floor.ts'
+import { progressiveTests } from '../infrastructure/guardrails/progressive-tests.ts'
+import { protectedFiles } from '../infrastructure/guardrails/protected-files.ts'
+import { runCommand } from '../infrastructure/guardrails/run-command.ts'
 
 const BUILT_IN: Record<string, Guardrail> = {
   command,
@@ -15,11 +15,6 @@ const BUILT_IN: Record<string, Guardrail> = {
   'coverage-floor': coverageFloor,
   'progressive-tests': progressiveTests,
   cdec,
-}
-
-export interface GuardrailFailure {
-  name: string
-  reason: string
 }
 
 /** What the agent must do after the stop guardrails: finish, or continue with a message. */
@@ -32,22 +27,6 @@ export interface Finish {
 export interface Continue {
   action: 'continue'
   message: string
-}
-
-/** The result that the tool reads after OpenCode ends. */
-export interface EngineOutcome {
-  /** False when the agent finished before the stop guardrails could run. */
-  checked: boolean
-  failures: GuardrailFailure[]
-  counts: Record<string, VerdictCounts>
-  /** The reason why the agent cannot do the task. */
-  helpRequest?: string
-}
-
-/** How often a guardrail gave each verdict. */
-export interface VerdictCounts {
-  allow: number
-  block: number
 }
 
 interface LoadedGuardrail extends GuardrailSettings {

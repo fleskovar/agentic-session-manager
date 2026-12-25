@@ -60,11 +60,11 @@ Both settings are optional. Without them, the worker has no limit.
 
 ## Code
 
-- `src/worker/worker.ts`, `runWorker`: the loop and the result of each ticket.
-- `src/worker/git.ts`, `Repository`: commit, save and restore.
-- `src/worker/provider.ts`, `Provider`: the JSON contract with a provider command.
-- `src/worker/config.ts`, `loadWorker`: the worker file.
-- `src/providers/lpm.ts`, `runLpmProvider`: the operations `next`, `complete` and `fail` on a light-plan board.
+- `src/application/worker.ts`, `runWorker`: the loop and the result of each ticket.
+- `src/infrastructure/repository.ts`, `Repository`: commit, save and restore.
+- `src/infrastructure/tickets/provider.ts`, `Provider`: the JSON contract with a provider command.
+- `src/infrastructure/tickets/worker-file.ts`, `loadWorker`: the worker file.
+- `src/infrastructure/tickets/lpm.ts`, `runLpmProvider`: the operations `next`, `complete` and `fail` on a light-plan board.
 - Tests: `test/worker.test.ts`, `test/lpm-provider.test.ts`
 
 ## Rules

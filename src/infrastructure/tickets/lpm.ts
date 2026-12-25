@@ -6,8 +6,9 @@ import {
 } from 'light-plan'
 import { text } from 'node:stream/consumers'
 import { z } from 'zod'
-import { UserError } from '../config.ts'
-import type { Completion, Failure, ProviderInput, Ticket } from '../worker/provider.ts'
+import type { Completion, Failure, Ticket } from '../../domain/ticket.ts'
+import { UserError } from '../../domain/user-error.ts'
+import type { ProviderInput } from './provider.ts'
 
 /** Another worker can take the same ticket first. */
 const CLAIM_ATTEMPTS = 5

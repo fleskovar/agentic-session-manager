@@ -13,8 +13,8 @@ A person sees how much each session type and model costs, and how often it fails
 
 ## Code
 
-- `src/records.ts`, `saveRecord`, `statisticsTable`: the file and the totals.
-- `src/opencode/activity.ts`, `ActivityLog`: collects the data in the OpenCode plugin.
+- `src/infrastructure/records.ts`, `saveRecord`, `statisticsTable`: the file and the totals.
+- `src/infrastructure/opencode/activity.ts`, `ActivityLog`: collects the data in the OpenCode plugin.
 - Tests: `test/worktree.test.ts`
 
 ## Related

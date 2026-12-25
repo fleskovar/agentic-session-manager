@@ -1,15 +1,17 @@
 #!/usr/bin/env node
 import { createInterface } from 'node:readline/promises'
 import { parseArgs } from 'node:util'
-import { applyOverrides, findProject, listSessionTypes, loadProjectConfig, loadSessionType, UserError, type SessionType } from './config.ts'
-import { loadGuardrails, selectGuardrails } from './guardrails/config.ts'
-import { installDependencies, pruneDependencies } from './guardrails/dependencies.ts'
-import { runLpmProvider } from './providers/lpm.ts'
-import { readRecords, recordsFile, statisticsTable } from './records.ts'
-import { runSession, type SessionResult } from './session.ts'
-import { loadWorker } from './worker/config.ts'
-import { runWorker } from './worker/worker.ts'
-import { createWorktree, findWorktree, mainProjectFolder, workspaceFolder } from './worktree.ts'
+import { installDependencies, pruneDependencies } from '../application/guardrail-dependencies.ts'
+import { runSession } from '../application/session.ts'
+import { runWorker } from '../application/worker.ts'
+import { createWorktree, findWorktree, mainProjectFolder, workspaceFolder } from '../application/worktree.ts'
+import type { SessionResult, SessionType } from '../domain/session.ts'
+import { UserError } from '../domain/user-error.ts'
+import { loadGuardrails, selectGuardrails } from '../infrastructure/guardrails/config.ts'
+import { readRecords, recordsFile, statisticsTable } from '../infrastructure/records.ts'
+import { applyOverrides, findProject, listSessionTypes, loadProjectConfig, loadSessionType } from '../infrastructure/settings.ts'
+import { runLpmProvider } from '../infrastructure/tickets/lpm.ts'
+import { loadWorker } from '../infrastructure/tickets/worker-file.ts'
 
 const USAGE = `Usage
   agent session list                    Print the session types of the project

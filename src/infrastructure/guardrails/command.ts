@@ -1,4 +1,4 @@
-import { ALLOW, block, checkedOptions, type Guardrail } from './types.ts'
+import { ALLOW, block, checkedOptions, type Guardrail } from '../../domain/guardrail.ts'
 
 interface CommandGuardrailOptions {
   run: string

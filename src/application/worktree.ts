@@ -1,7 +1,8 @@
 import { spawnSync } from 'node:child_process'
 import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, symlinkSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
-import { UserError, type WorktreeSettings } from './config.ts'
+import type { WorktreeSettings } from '../domain/project.ts'
+import { UserError } from '../domain/user-error.ts'
 
 export interface WorktreeOptions {
   /** The project folder in the main worktree. */

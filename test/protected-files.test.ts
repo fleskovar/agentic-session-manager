@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { GuardrailEngine } from '../src/guardrails/engine.ts'
+import { GuardrailEngine } from '../src/application/guardrail-engine.ts'
 import { createFolder } from './support.ts'
 
 async function protect(files: string[], options: Record<string, unknown> = {}) {

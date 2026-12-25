@@ -17,16 +17,16 @@ A person selects checks that control the agent during a session. A failed check 
 
 ## Code
 
-- `src/guardrails/engine.ts`, `GuardrailEngine`: runs the guardrails and decides when the agent can finish.
-- `src/guardrails/types.ts`, `Guardrail`: the interface for a TypeScript guardrail.
-- `src/guardrails/config.ts`: reads `guardrail.yml` and the options of each built-in guardrail.
-- `src/guardrails/dependencies.ts`, `installDependencies`, `pruneDependencies`: Python and npm packages.
-- `src/opencode/plugin.ts`, `createPlugin`: connects the engine to OpenCode.
+- `src/application/guardrail-engine.ts`, `GuardrailEngine`: runs the guardrails and decides when the agent can finish.
+- `src/domain/guardrail.ts`, `Guardrail`: the interface for a TypeScript guardrail.
+- `src/infrastructure/guardrails/config.ts`: reads `guardrail.yml` and the options of each built-in guardrail.
+- `src/application/guardrail-dependencies.ts`, `installDependencies`, `pruneDependencies`: Python and npm packages.
+- `src/entry/plugin.ts`, `createPlugin`: connects the engine to OpenCode.
 - Tests: `test/engine.test.ts`, `test/protected-files.test.ts`, `test/guardrails.test.ts`, `test/built-in-guardrails.test.ts`, `test/dependencies.test.ts`
 
 ## Rules
 
-- `src/guardrails/` contains no OpenCode type. A different harness must be able to use it.
+- `src/infrastructure/guardrails/` contains no OpenCode type. A different harness must be able to use it.
 - An error in a guardrail blocks. It never allows.
 - The event `start` runs before OpenCode starts. OpenCode can load the plugin again during a session, and that must not record changed files as the first state.
 - An unattended session fails when the guardrails did not run.

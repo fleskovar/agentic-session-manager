@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { GuardrailEngine, readOutcome } from '../src/guardrails/engine.ts'
-import type { GuardrailSettings } from '../src/guardrails/types.ts'
+import { GuardrailEngine, readOutcome } from '../src/application/guardrail-engine.ts'
+import type { GuardrailSettings } from '../src/domain/guardrail.ts'
 import { createFolder } from './support.ts'
 
 /** A project with one TypeScript guardrail, and an engine that uses it. */

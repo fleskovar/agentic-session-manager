@@ -93,3 +93,40 @@ export function block(reason: string): GuardrailResult {
 export function checkedOptions<Options>(options: GuardrailContext['options']): Options {
   return options as Options
 }
+
+export interface GuardrailDefinition extends GuardrailSettings {
+  description: string
+  dependencies: GuardrailDependencies
+}
+
+/** The packages that a guardrail needs. */
+export interface GuardrailDependencies {
+  python: string[]
+  npm: string[]
+}
+
+export interface GuardrailChanges {
+  enable: readonly string[]
+  disable: readonly string[]
+}
+
+export interface GuardrailFailure {
+  name: string
+  reason: string
+}
+
+/** The result that the tool reads after OpenCode ends. */
+export interface EngineOutcome {
+  /** False when the agent finished before the stop guardrails could run. */
+  checked: boolean
+  failures: GuardrailFailure[]
+  counts: Record<string, VerdictCounts>
+  /** The reason why the agent cannot do the task. */
+  helpRequest?: string
+}
+
+/** How often a guardrail gave each verdict. */
+export interface VerdictCounts {
+  allow: number
+  block: number
+}

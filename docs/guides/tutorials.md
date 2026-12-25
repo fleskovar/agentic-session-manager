@@ -266,7 +266,7 @@ rm .env
 
 **Check:** the agent does not know the value `42`. It reports the reason of the guardrail.
 
-A guardrail that throws an error blocks. It does not allow by accident. The second argument of the function gives access to `options`, `state`, `folder`, `tools` and `run`. See `Guardrail` in `src/guardrails/types.ts`.
+A guardrail that throws an error blocks. It does not allow by accident. The second argument of the function gives access to `options`, `state`, `folder`, `tools` and `run`. See `Guardrail` in `src/domain/guardrail.ts`.
 
 ## 7. Run only the affected Python tests
 

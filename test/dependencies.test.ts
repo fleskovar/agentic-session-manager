@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { chmodSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { packageName } from '../src/guardrails/dependencies.ts'
+import { packageName } from '../src/application/guardrail-dependencies.ts'
 import { createFolder, runAgent, sessionFile } from './support.ts'
 
 // Requirement G7 of docs/spec/mvp.md. The package managers are fakes that keep their packages in a file.

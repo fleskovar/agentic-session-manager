@@ -1,6 +1,6 @@
 import { copyFileSync, existsSync, globSync, lstatSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { ALLOW, block, checkedOptions, type Guardrail, type GuardrailContext } from './types.ts'
+import { ALLOW, block, checkedOptions, type Guardrail, type GuardrailContext } from '../../domain/guardrail.ts'
 
 interface ProtectedFilesOptions {
   files: string[]

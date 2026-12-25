@@ -1,5 +1,5 @@
+import { ALLOW, block, checkedOptions, type Guardrail } from '../../domain/guardrail.ts'
 import { insertTools } from './command.ts'
-import { ALLOW, block, checkedOptions, type Guardrail } from './types.ts'
 
 interface CoverageFloorOptions {
   run: string

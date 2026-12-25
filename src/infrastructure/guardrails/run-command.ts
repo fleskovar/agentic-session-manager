@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import type { CommandOptions, CommandResult } from './types.ts'
+import type { CommandOptions, CommandResult } from '../../domain/guardrail.ts'
 
 const DEFAULT_TIMEOUT_SECONDS = 300
 /** The end of the output has the summary of most test tools and linters. */

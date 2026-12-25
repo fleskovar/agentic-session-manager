@@ -3,8 +3,8 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
-import { GuardrailEngine } from '../src/guardrails/engine.ts'
-import { affectedTestProjects } from '../src/guardrails/progressive-tests.ts'
+import { GuardrailEngine } from '../src/application/guardrail-engine.ts'
+import { affectedTestProjects } from '../src/infrastructure/guardrails/progressive-tests.ts'
 import { createFolder } from './support.ts'
 
 process.env.XDG_STATE_HOME = createFolder({})

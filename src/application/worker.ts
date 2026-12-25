@@ -1,11 +1,13 @@
 import { setTimeout as sleep } from 'node:timers/promises'
-import { UserError, type PermissionRule, type SessionOverrides, type SessionType } from '../config.ts'
-import { loadGuardrails, selectGuardrails } from '../guardrails/config.ts'
-import type { GuardrailSettings } from '../guardrails/types.ts'
-import { runSession, runSetupCommands, type SessionResult } from '../session.ts'
-import type { WorkerConfig } from './config.ts'
-import { Repository, type StartState } from './git.ts'
-import { Provider, type Ticket } from './provider.ts'
+import type { GuardrailSettings } from '../domain/guardrail.ts'
+import type { PermissionRule, SessionOverrides, SessionResult, SessionType } from '../domain/session.ts'
+import type { Ticket } from '../domain/ticket.ts'
+import { UserError } from '../domain/user-error.ts'
+import type { WorkerConfig } from '../domain/worker.ts'
+import { loadGuardrails, selectGuardrails } from '../infrastructure/guardrails/config.ts'
+import { Repository, type StartState } from '../infrastructure/repository.ts'
+import { Provider } from '../infrastructure/tickets/provider.ts'
+import { runSession, runSetupCommands } from './session.ts'
 
 const PROVIDER_ATTEMPTS = 3
 const PROVIDER_RETRY_MS = 2000

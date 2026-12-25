@@ -22,8 +22,8 @@ worktree:
 
 ## Code
 
-- `src/worktree.ts`, `createWorktree`, `findWorktree`, `workspaceFolder`: git operations, links and copies.
-- `src/cli.ts`, `findFolders`: selects the folder of the settings and the folder of the agent.
+- `src/application/worktree.ts`, `createWorktree`, `findWorktree`, `workspaceFolder`: git operations, links and copies.
+- `src/entry/cli.ts`, `findFolders`: selects the folder of the settings and the folder of the agent.
 - Tests: `test/worktree.test.ts`
 
 ## Rules

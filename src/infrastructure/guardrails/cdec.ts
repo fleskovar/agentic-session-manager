@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { ALLOW, block, checkedOptions, type CommandResult, type Guardrail, type GuardrailContext } from './types.ts'
+import { ALLOW, block, checkedOptions, type CommandResult, type Guardrail, type GuardrailContext } from '../../domain/guardrail.ts'
 
 interface CdecOptions {
   rules?: string[]

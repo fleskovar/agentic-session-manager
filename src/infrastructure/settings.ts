@@ -2,11 +2,11 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { parse } from 'yaml'
 import { z } from 'zod'
+import type { ProjectConfig } from '../domain/project.ts'
+import type { SessionOverrides, SessionType } from '../domain/session.ts'
+import { UserError } from '../domain/user-error.ts'
 
 const SESSION_TYPES = '.agent_sessions/session_types'
-
-/** An error that the user can correct. The CLI prints its message without a stack trace. */
-export class UserError extends Error {}
 
 const permissionRule = z.strictObject({
   action: z.string(),
@@ -37,33 +37,6 @@ const sessionSettings = z.strictObject({
   opencode: opencodeSettings.default({}),
 })
 
-export interface PermissionRule {
-  action: string
-  resource: string
-  effect: PermissionEffect
-}
-
-export type PermissionEffect = 'allow' | 'deny' | 'ask'
-
-/** A package reference: a short text, or the object form of apm. */
-export type PackageReference = string | Record<string, unknown>
-
-/** The content of session.yml. */
-export interface SessionSettings {
-  description: string
-  model: string
-  effort?: string
-  project_assets: ProjectAssets
-  apm: PackageReference[]
-  mcp: PackageReference[]
-  permissions: PermissionRule[]
-  setup: string[]
-  guardrails: string[]
-  opencode: Record<string, unknown>
-}
-
-export type ProjectAssets = 'none' | 'instructions' | 'all'
-
 /** Settings that replace those of a session type. It has no defaults, because a default would replace a value too. */
 export const sessionOverrides = z.strictObject(
   Object.fromEntries(Object.entries(sessionSettings.shape).map(([key, schema]) => [key, (schema instanceof z.ZodDefault ? schema.unwrap() : schema).optional()])),
@@ -88,28 +61,6 @@ const projectConfig = z.strictObject({
   tools: z.record(z.string(), z.string()).default({}),
   worktree: worktreeSettings.prefault({}),
 })
-
-/** The content of .agent_sessions/config.yml. */
-export interface ProjectConfig {
-  tools: Record<string, string>
-  worktree: WorktreeSettings
-}
-
-export interface WorktreeSettings {
-  folder?: string
-  link: string[]
-  copy: string[]
-  run: string[]
-  install: string[]
-}
-
-export type SessionOverrides = Partial<SessionSettings>
-
-export interface SessionType extends SessionSettings {
-  readonly name: string
-  /** Relative package paths in the file start from this folder. */
-  readonly folder: string
-}
 
 /** Finds the closest folder, from `start` to the root, that contains session types. */
 export function findProject(start: string): string {

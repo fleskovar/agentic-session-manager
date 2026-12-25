@@ -1,9 +1,10 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { UserError } from '../config.ts'
-import { projectStateFolder } from '../state.ts'
-import { guardrailNames, loadGuardrails, type GuardrailDependencies } from './config.ts'
+import type { GuardrailDependencies } from '../domain/guardrail.ts'
+import { UserError } from '../domain/user-error.ts'
+import { guardrailNames, loadGuardrails } from '../infrastructure/guardrails/config.ts'
+import { projectStateFolder } from '../infrastructure/state.ts'
 
 type Ecosystem = 'python' | 'npm'
 

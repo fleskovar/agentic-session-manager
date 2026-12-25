@@ -47,7 +47,7 @@ function createBoard(project = createFolder({})) {
   }
   const comments = (id: string) => listComments(load(), id).map(({ author, body }) => `${author}: ${body}`)
   const call = (operation: string, input: object = {}) => new Promise<ProviderResult>((resolve) => {
-    const child = spawn(process.execPath, [join(ROOT, 'src/cli.ts'), 'provider', 'lpm', operation], { cwd: project, env: { ...process.env, LPM_HOME: HOME } })
+    const child = spawn(process.execPath, [join(ROOT, 'src/entry/cli.ts'), 'provider', 'lpm', operation], { cwd: project, env: { ...process.env, LPM_HOME: HOME } })
     let stdout = ''
     let stderr = ''
     child.stdout.on('data', (data) => { stdout += data })

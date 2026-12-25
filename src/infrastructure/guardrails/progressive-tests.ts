@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, matchesGlob, normalize } from 'node:path'
+import { ALLOW, block, checkedOptions, type CommandResult, type Guardrail, type GuardrailContext, type GuardrailResult } from '../../domain/guardrail.ts'
 import { projectStateFolder } from '../state.ts'
-import { ALLOW, block, checkedOptions, type CommandResult, type Guardrail, type GuardrailContext, type GuardrailResult } from './types.ts'
 
 interface ProgressiveTestsOptions {
   language: 'python' | 'csharp'

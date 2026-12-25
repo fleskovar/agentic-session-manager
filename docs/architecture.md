@@ -16,43 +16,45 @@ Three parts use this base:
 
 ## 2. The parts
 
+The code in `src` has four layers. Each layer is a folder. A file uses its own layer and the lower layers, and never a higher one:
+
 ```text
- .agent_sessions/ (YAML)        src/cli.ts
-        |                           |
-        v                           v
- src/config.ts  ------------>  src/worker/  ----JSON---->  provider command
- src/guardrails/config.ts      worker.ts, git.ts           src/providers/lpm.ts --> board
-                                    |
-                                    v
-                               src/session.ts  --runs-->  apm  (installs the assets)
-                                    |
-                                    |  temporary folder: .opencode/, guardrails/
-                                    v
-                               OpenCode process
-                                    |  loads
-                                    v
-                               src/opencode/plugin.ts --> src/guardrails/engine.ts
+ entry            cli.ts                      plugin.ts  <-- OpenCode loads it
+                    |                             |
+                    v                             v
+ application      worker.ts --> session.ts    guardrail-engine.ts
+                    |               |             |
+                    v               v             v
+ infrastructure   tickets/       opencode/    guardrails/        settings.ts, records.ts
+                    |
+                    '--JSON--> provider command, for example "agent provider lpm" --> board
+ domain           the types that all layers share: events, results, sessions, tickets
 ```
 
-| Part | Responsibility | Does not know |
+| Layer | Responsibility | Does not know |
 | --- | --- | --- |
-| `src/cli.ts` | Arguments and output | How a session works |
-| `src/config.ts` | Reads and checks the YAML files | OpenCode, git |
-| `src/session.ts` | One session: folder, `apm`, OpenCode process, result | Tickets |
-| `src/guardrails/` | Runs checks and decides "finish" or "continue" | OpenCode |
-| `src/opencode/` | Connects OpenCode with the engine, and counts the activity | What a guardrail checks |
-| `src/worker/` | Ticket loop, git commits, escalation | `lpm` |
-| `src/providers/lpm.ts` | Translates three operations to a light-plan board | Sessions, git |
-| `src/worktree.ts` | Creates and finds git worktrees | Sessions |
-| `src/records.ts` | Writes and sums the session records | How the data was collected |
+| `src/entry/` | The two places where a call comes in: `cli.ts` from a person, and `plugin.ts` from OpenCode | How a session or a check works |
+| `src/application/` | What the tool does: `session.ts`, `worker.ts`, `guardrail-engine.ts`, `guardrail-dependencies.ts`, `worktree.ts` | Who calls it |
+| `src/infrastructure/` | The contact with files, git and other programs | Why the tool needs the data |
+| `src/domain/` | Shared types. It reads no file and starts no program | All other layers |
 
-The column "Does not know" is the main design rule. The guardrails contain no OpenCode type, so a different harness can use them. The worker contains no `lpm` type, so a different board needs only a new command.
+`src/infrastructure/` has three folders. Each one hides one subject from the other code:
+
+| Folder | Responsibility | Does not know |
+| --- | --- | --- |
+| `guardrails/` | The built-in guardrails, and the files `guardrail.yml` | OpenCode |
+| `opencode/` | The database, the agent files and the activity of OpenCode | What a guardrail checks |
+| `tickets/` | The worker file, the provider command and the `lpm` provider | Sessions |
+
+The guardrails contain no OpenCode type, so a different harness can use them. The worker contains no `lpm` type, so a different board needs only a new command.
+
+Two checks keep the layers. `cdec check` compares the types with the rules in `.cdec/main/rules.yaml`. `test/layers.test.ts` reads the imports, because `cdec` does not see a call in a function.
 
 The code is TypeScript that Node runs directly, without a build step.
 
 ## 3. One session, step by step
 
-`agent session new developer --prompt "..."` calls `runSession` in `src/session.ts`. Everything happens in this order:
+`agent session new developer --prompt "..."` calls `runSession` in `src/application/session.ts`. Everything happens in this order:
 
 | Step | Function | Result |
 | --- | --- | --- |
@@ -120,7 +122,7 @@ A policy also permits only the provider of the selected model. During developmen
 
 ## 4. Guardrails
 
-A guardrail is one function (`Guardrail` in `src/guardrails/types.ts`):
+A guardrail is one function (`Guardrail` in `src/domain/guardrail.ts`):
 
 ```ts
 type Guardrail = (event: GuardrailEvent, context: GuardrailContext) => GuardrailAnswer
@@ -135,7 +137,7 @@ It gets an event and returns `{ verdict: 'allow' }`, or `{ verdict: 'block', rea
 | `after-tool` | After a tool call | The agent sees the reason in the result |
 | `stop` | The agent wants to finish | The agent gets the reason and continues |
 
-**From YAML to function.** `loadGuardrails` in `src/guardrails/config.ts` reads `guardrail.yml` and checks the options. `use` is the name of a built-in guardrail or the path of a TypeScript file. The engine finds a built-in function in the map `BUILT_IN`, or imports the file.
+**From YAML to function.** `loadGuardrails` in `src/infrastructure/guardrails/config.ts` reads `guardrail.yml` and checks the options. `use` is the name of a built-in guardrail or the path of a TypeScript file. The engine finds a built-in function in the map `BUILT_IN`, or imports the file.
 
 **Two processes.** The guardrails start in our process and continue inside the OpenCode process, because the plugin runs there. The two processes share the files in `guardrails/`:
 
@@ -145,7 +147,7 @@ It gets an event and returns `{ verdict: 'allow' }`, or `{ verdict: 'block', rea
 
 ### How the plugin connects to OpenCode
 
-`createPlugin` in `src/opencode/plugin.ts` uses three hooks:
+`createPlugin` in `src/entry/plugin.ts` uses three hooks:
 
 ```ts
 await session.hook('experimental.idle', ...)   // stop
@@ -188,7 +190,7 @@ For C#, `snapshot` writes all files to a git tree with a separate index. The dif
 
 ## 5. The worker
 
-`runWorker` in `src/worker/worker.ts` is a loop:
+`runWorker` in `src/application/worker.ts` is a loop:
 
 ```text
 ask the provider for a ticket (next)
@@ -209,7 +211,7 @@ ask the provider for a ticket (next)
 | More turns than `max_turns` | Starts no session. The ticket waits for a person |
 | The sessions of this run cost `max_cost` or more | Stops after the current ticket |
 
-**Git.** `Repository` in `src/worker/git.ts` never uses `git reset --hard` or `git clean`. To get a clean folder, it commits everything to `agent/<ticket>-attempt-<n>` and goes back to the start. If this fails, the worker stops and leaves the folder as it is.
+**Git.** `Repository` in `src/infrastructure/repository.ts` never uses `git reset --hard` or `git clean`. To get a clean folder, it commits everything to `agent/<ticket>-attempt-<n>` and goes back to the start. If this fails, the worker stops and leaves the folder as it is.
 
 **The agent does not control its own checks.** `prepareSessions` adds two rules to each session: no `git commit` or `git push`, and all files in `.agent_sessions/` are protected. A rule of the session type that names `git push` comes after them, so it has priority. The worker also reads all settings one time at the start.
 
@@ -223,11 +225,11 @@ A provider is a command. The worker adds the operation as the last argument, wri
 | `complete` | `ticket`, `report`, `commit` | `{}` |
 | `fail` | `ticket`, `message`, `report`, `branch`, `action`, `escalate` | `{}` |
 
-`Provider` in `src/worker/provider.ts` checks the output. The contract is a command and not a TypeScript interface, so a provider can use any language. `turns` is only necessary for a worker with `max_turns`. A small script can also extend an existing provider.
+`Provider` in `src/infrastructure/tickets/provider.ts` checks the output. The contract is a command and not a TypeScript interface, so a provider can use any language. `turns` is only necessary for a worker with `max_turns`. A small script can also extend an existing provider.
 
 ### The `lpm` provider
 
-`src/providers/lpm.ts` uses the `light-plan` package as a library:
+`src/infrastructure/tickets/lpm.ts` uses the `light-plan` package as a library:
 
 - `next` takes the first ticket of the queue with `claimIssue`, which is atomic. If a second worker with the same identity was faster, it takes the next ticket.
 - The prompt is the text of `lpm instructions <id>`. It contains the parents of the ticket and all comments, so a senior agent sees what the junior agent tried.
@@ -237,7 +239,7 @@ A provider is a command. The worker adds the operation as the last argument, wri
 
 ## 6. Worktrees and records
 
-`createWorktree` in `src/worktree.ts` runs `git worktree add`, then links, copies and runs commands. `findFolders` in `src/cli.ts` separates three folders that are the same without a worktree:
+`createWorktree` in `src/application/worktree.ts` runs `git worktree add`, then links, copies and runs commands. `findFolders` in `src/entry/cli.ts` separates three folders that are the same without a worktree:
 
 | Folder | Content |
 | --- | --- |
@@ -245,7 +247,7 @@ A provider is a command. The worker adds the operation as the last argument, wri
 | Workspace | The files that the agent changes |
 | Board folder | The main worktree. The provider runs here, because git usually ignores the board |
 
-`ActivityLog` in `src/opencode/activity.ts` collects usage and tool calls in the plugin. After the session, `saveRecord` adds one line to `sessions.jsonl` outside the project. `agent stats` reads this file.
+`ActivityLog` in `src/infrastructure/opencode/activity.ts` collects usage and tool calls in the plugin. After the session, `saveRecord` adds one line to `sessions.jsonl` outside the project. `agent stats` reads this file.
 
 ## 7. Decisions and their price
 
@@ -263,10 +265,10 @@ A provider is a command. The worker adds the operation as the last argument, wri
 
 | You want to | Start here |
 | --- | --- |
-| Add a key to `session.yml` | `sessionSettings` in `src/config.ts`, then `openCodeConfig` |
-| Add a built-in guardrail | A function in `src/guardrails/`, `BUILT_IN` in `engine.ts`, and `BUILT_IN` in `config.ts` |
+| Add a key to `session.yml` | `sessionSettings` in `src/infrastructure/settings.ts`, then `openCodeConfig` |
+| Add a built-in guardrail | A function in `src/infrastructure/guardrails/`, `BUILT_IN` in `engine.ts`, and `BUILT_IN` in `config.ts` |
 | Support a different board | A new provider command. The worker does not change |
-| Support a different harness | A new folder next to `src/opencode/`, and a replacement for `startOpenCode` and `openCodeConfig` |
+| Support a different harness | A replacement for `src/entry/plugin.ts`, for `src/infrastructure/opencode/`, and for `startOpenCode` and `openCodeConfig` |
 | Update OpenCode | `package.json`, then `npm test`. The end-to-end tests start the real program |
 
 **Tests.** `test/fake-model.ts` is a small server that acts as a model. `test/session-project.ts` creates a project that uses it. Thus the tests run the real OpenCode, `apm`, `git` and `lpm`, but no real model.

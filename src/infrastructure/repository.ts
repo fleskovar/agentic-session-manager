@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { UserError } from '../config.ts'
+import { UserError } from '../domain/user-error.ts'
 
 /** The lpm provider changes the board while the agent works, so the board is not a part of the ticket. */
 const WORK = ['--', ':/', ':(exclude,glob)**/.lpm', ':(exclude,glob)**/.lpm/**']
