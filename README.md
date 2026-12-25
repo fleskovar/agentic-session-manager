@@ -42,9 +42,15 @@ agent run developer --worktree night-1
 agent stats
 ```
 
-The [feature map](docs/features/index.md) describes each feature and its limits.
-
 A session type runs commands on your computer. Read a session type from another person before you use it.
+
+## Documents
+
+- [Tutorials](docs/guides/tutorials.md): use and test each function, step by step.
+- [Squad quick start](docs/guides/squad-quick-start.md): developer agents and a lead agent that work with tickets and pull requests.
+- [Architecture](docs/architecture.md): the design, and how the code works.
+- [Feature map](docs/features/index.md): each feature and its limits.
+- [Open items](docs/open-items.md): what is not tested, and the next steps.
 
 ## Develop
 

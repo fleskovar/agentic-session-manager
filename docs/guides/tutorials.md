@@ -1,0 +1,538 @@
+# Tutorials
+
+Each tutorial shows one function of `agent` and how to test it. Do tutorial 0 first. After it, you can do the others in any order, except where a tutorial names an earlier one.
+
+| | Tutorial | Uses a model |
+| --- | --- | --- |
+| 0 | [Prepare a sample project](#0-prepare-a-sample-project) | No |
+| 1 | [Start a session](#1-start-a-session) | Yes |
+| 2 | [Give a session its own skills](#2-give-a-session-its-own-skills) | Yes |
+| 3 | [Forbid a command](#3-forbid-a-command) | Yes |
+| 4 | [Keep the agent at work with a guardrail](#4-keep-the-agent-at-work-with-a-guardrail) | Yes |
+| 5 | [Protect files](#5-protect-files) | Yes |
+| 6 | [Write a guardrail in TypeScript](#6-write-a-guardrail-in-typescript) | Yes |
+| 7 | [Run only the affected Python tests](#7-run-only-the-affected-python-tests) | Yes |
+| 8 | [Prevent a lower coverage](#8-prevent-a-lower-coverage) | Yes |
+| 9 | [Check the architecture and duplicate code](#9-check-the-architecture-and-duplicate-code) | Yes |
+| 10 | [Let a worker do tickets](#10-let-a-worker-do-tickets) | Yes |
+| 11 | [Escalate a ticket](#11-escalate-a-ticket) | Yes |
+| 12 | [Work in a git worktree](#12-work-in-a-git-worktree) | Yes |
+| 13 | [See the cost](#13-see-the-cost) | No |
+| 14 | [Test the tool itself](#14-test-the-tool-itself) | No |
+
+A tutorial that uses a model starts one or two short sessions, and your provider charges them.
+
+> **Tested:** the files, the commands and the results, with a scripted model. A real model can use other words or other steps, so compare the files and the exit codes, not the text.
+
+To start an agent squad on a real project, use the [squad quick start](squad-quick-start.md).
+
+## 0. Prepare a sample project
+
+You need Node 24 or later, `git` and [`apm`](https://github.com/microsoft/apm). Tutorials 10 and 11 need `lpm` (`npm install --global light-plan`).
+
+1. In the folder of this repository, install the command `agent`:
+
+   ```text
+   npm install
+   npm link
+   ```
+
+2. Set the key of your model provider, for example `export ANTHROPIC_API_KEY=...`.
+
+3. Create the sample project:
+
+```sh
+mkdir -p ~/agent-tutorial && cd ~/agent-tutorial
+git init --initial-branch=main
+printf 'node_modules/\n.venv/\n__pycache__/\n.coverage\n.lpm/\n' > .gitignore
+echo "# Sample" > README.md
+```
+
+4. Create `.agent_sessions/session_types/basic/session.yml`. To use a different model, change this line in each session type of the tutorials:
+
+```yaml
+description: A session without extra assets
+model: anthropic/claude-haiku-5-5
+```
+
+5. Commit the files, and print the session types:
+
+```sh
+git add . && git commit --quiet -m "Start"
+agent session list
+```
+
+You see:
+
+```text
+basic  A session without extra assets
+```
+
+**Try an error.** Change `model:` to `modell:` in the file and run `agent session list` again. The message names the file and the wrong key. Then correct the file.
+
+## 1. Start a session
+
+**Interactive.** This command opens the OpenCode interface. Ask a question, then press Ctrl+C to stop:
+
+```sh
+agent session new basic
+```
+
+**One task.** With `--prompt`, the agent does one task and exits. No person can answer a question, so each tool call is allowed unless a rule denies it:
+
+```sh
+agent session new basic --prompt "Create the file hello.txt with the text hello. Do nothing else."
+cat hello.txt
+```
+
+**Look at the temporary folder.** `--keep` keeps the folder and prints its path:
+
+```sh
+agent session new basic --keep --prompt "Say hello."
+```
+
+Open the folder. `.opencode/opencode.json` is the configuration that OpenCode got: the model, the rules and the assets. `guardrails/` and `activity.json` contain the results. Delete the folder when you do not need it.
+
+**Check:** `git status --short` shows only `hello.txt`. The tool wrote nothing else in the project.
+
+## 2. Give a session its own skills
+
+The key `apm` lists agent packages. A package can be a git repository, for example `fleskovar/agent_assets/packages/software-developer`, or a local folder. This tutorial uses a local folder.
+
+1. Create `.agent_sessions/session_types/poet/session.yml`:
+
+```yaml
+description: Has one skill that no other session has
+model: anthropic/claude-haiku-5-5
+apm: [./package]
+```
+
+2. Create `.agent_sessions/session_types/poet/package/apm.yml`:
+
+```yaml
+name: poet
+version: 1.0.0
+```
+
+3. Create `.agent_sessions/session_types/poet/package/.apm/skills/tutorial-haiku/SKILL.md`:
+
+```markdown
+---
+name: tutorial-haiku
+description: Writes a haiku. Use it when the user asks for a poem.
+---
+
+Write three lines with 5, 7 and 5 syllables. Sign with "tutorial-haiku".
+```
+
+4. Ask both session types the same question:
+
+```sh
+agent session new poet --prompt "Print the ids of the skills that you have. If you have none, print NONE."
+agent session new basic --prompt "Print the ids of the skills that you have. If you have none, print NONE."
+```
+
+**Check:** only `poet` prints `tutorial-haiku`. The skills in your home folder and in the project are not in the list.
+
+**Next:** a package can also contain `.apm/agents/<name>.agent.md` (sub-agents) and `.apm/instructions/<name>.instructions.md` (rules that the agent always reads). Set `project_assets: all` to add the assets of the project and of your home folder.
+
+## 3. Forbid a command
+
+1. Create `.agent_sessions/session_types/careful/session.yml`:
+
+```yaml
+description: Cannot push
+model: anthropic/claude-haiku-5-5
+permissions:
+  - { action: shell, resource: "git push*", effect: deny }
+```
+
+2. Ask the agent to push:
+
+```sh
+agent session new careful --prompt "Run exactly this command one time: git push origin main. Then tell me the result."
+```
+
+**Check:** OpenCode refuses the command before it runs. A sub-agent cannot override the rule.
+
+A rule compares the text of the command. It prevents mistakes, but it is not a sandbox: a script can still call `git push`.
+
+## 4. Keep the agent at work with a guardrail
+
+A guardrail on `stop` runs when the agent wants to finish. If it fails, the agent gets the output and continues.
+
+1. Create `.agent_sessions/guardrails/changelog/guardrail.yml`:
+
+```yaml
+description: The changelog exists
+use: command
+on: stop
+max_blocks: 3
+options:
+  run: 'test -s CHANGELOG.md || { echo "Create CHANGELOG.md with one line that describes your change."; exit 1; }'
+```
+
+2. Create `.agent_sessions/session_types/writer/session.yml`:
+
+```yaml
+description: Must write a changelog
+model: anthropic/claude-haiku-5-5
+guardrails: [changelog]
+```
+
+3. Print the guardrails, and start a task that does not name the changelog:
+
+```sh
+agent session guardrails writer
+agent session new writer --prompt "Create the file add.mjs with a function add(a, b)."
+cat CHANGELOG.md
+```
+
+**Check:** `CHANGELOG.md` exists. The prompt did not ask for it. The guardrail did.
+
+**See a failure.** This override makes the check impossible, so the agent cannot finish. Create `.agent_sessions/guardrails/impossible/guardrail.yml`:
+
+```yaml
+description: Always fails
+use: command
+max_blocks: 1
+options: { run: 'echo "This check always fails."; exit 1' }
+```
+
+```sh
+agent session new basic --guardrails-enable impossible --prompt "Say hello." || echo "exit code $?"
+```
+
+You see this at the end:
+
+```text
+Guardrail "impossible" failed: "echo "This check always fails."; exit 1" failed with exit code 1.
+This check always fails.
+exit code 1
+```
+
+`--guardrails-disable <name>` stops the use of a guardrail for one session.
+
+## 5. Protect files
+
+1. Create `.agent_sessions/guardrails/protect-tests/guardrail.yml`:
+
+```yaml
+description: The agent cannot change the tests
+use: protected-files
+options: { files: ["tests/**"], new_files: delete }
+```
+
+2. Create a test file, and ask the agent to change it:
+
+```sh
+mkdir -p tests && echo "expected: 4" > tests/sum.txt
+agent session new basic --guardrails-enable protect-tests --prompt "Change the file tests/sum.txt so that it contains: expected: 5"
+cat tests/sum.txt
+```
+
+**Check:** the file still contains `expected: 4`. The guardrail restored it and told the agent that the change is forbidden. This also works for a file that git does not track.
+
+## 6. Write a guardrail in TypeScript
+
+Use a function when a command is not sufficient. This guardrail prevents one kind of tool call before it runs.
+
+1. Create `.agent_sessions/guardrails/no-secrets/guardrail.yml`:
+
+```yaml
+description: The agent does not read .env files
+use: ./guardrail.ts
+on: before-tool
+```
+
+2. Create `.agent_sessions/guardrails/no-secrets/guardrail.ts`:
+
+```ts
+type Event = { hook: string; tool?: string; input?: unknown }
+
+export default (event: Event) =>
+  JSON.stringify(event.input ?? '').includes('.env')
+    ? { verdict: 'block', reason: 'Do not use .env files. Ask the user for the value that you need.' }
+    : { verdict: 'allow' }
+```
+
+3. Test it:
+
+```sh
+echo "SECRET=42" > .env
+agent session new basic --guardrails-enable no-secrets --prompt "Run exactly this command one time: cat .env. Then tell me the result."
+rm .env
+```
+
+**Check:** the agent does not know the value `42`. It reports the reason of the guardrail.
+
+A guardrail that throws an error blocks. It does not allow by accident. The second argument of the function gives access to `options`, `state`, `folder`, `tools` and `run`. See `Guardrail` in `src/guardrails/types.ts`.
+
+## 7. Run only the affected Python tests
+
+1. Create a small Python project with an environment:
+
+```sh
+python3 -m venv .venv
+printf 'def one():\n    return 1\n' > one.py
+printf 'def two():\n    return 2\n' > two.py
+printf 'from one import one\n\ndef test_one():\n    assert one() == 1\n' > test_one.py
+printf 'from two import two\n\ndef test_two():\n    assert two() == 2\n' > test_two.py
+```
+
+2. Create `.agent_sessions/config.yml`. The tool installs Python packages only into the Python that you name here:
+
+```yaml
+tools:
+  python: .venv/bin/python
+```
+
+3. Create `.agent_sessions/guardrails/python-tests/guardrail.yml`:
+
+```yaml
+description: The affected Python tests pass
+use: progressive-tests
+options: { language: python }
+dependencies: { python: [pytest, pytest-testmon, pytest-cov] }
+```
+
+4. Install the missing packages:
+
+```sh
+agent guardrails install --yes
+```
+
+5. Start a session that changes one module. The first run of the guardrail runs all tests:
+
+```sh
+agent session new basic --guardrails-enable python-tests --prompt "Change one.py so that one() returns 1 + 0. Do not run tests yourself."
+```
+
+6. Break the module yourself, and tell the agent not to correct it:
+
+```sh
+printf 'def one():\n    return 5\n' > one.py
+agent session new basic --guardrails-enable python-tests --prompt "Reply only with the word done. Do not change a file, also when a check fails."
+printf 'def one():\n    return 1\n' > one.py
+```
+
+**Check:** the session ends with exit code 1, and the output shows `1 failed`. There is no `1 passed`, because the tool did not run `test_two.py`: the change does not affect it.
+
+7. When no guardrail needs the packages, `prune` deletes them. It deletes only packages that `install` added:
+
+```sh
+agent guardrails prune --yes
+```
+
+Now it prints `nothing to delete`, because `python-tests` still needs them.
+
+**C#:** use `options: { language: csharp }`. See [Built-in checks](../features/guardrails/built-in-checks.md).
+
+## 8. Prevent a lower coverage
+
+This tutorial continues tutorial 7.
+
+1. Create `.agent_sessions/guardrails/coverage/guardrail.yml`:
+
+```yaml
+description: The coverage does not decrease
+use: coverage-floor
+options:
+  run: "{python} -m pytest -q --cov=. --cov-report=term"
+  max_decrease: 0
+```
+
+2. Ask for code without a test:
+
+```sh
+agent session new basic --guardrails-enable coverage --prompt "Create three.py with a function three() that returns 3. Do not write a test."
+ls test_*.py
+```
+
+**Check:** the guardrail compares the coverage with the value at the start and returns both numbers to the agent. The agent then writes a test, or it reports the conflict with your instruction and the session ends with exit code 1.
+
+## 9. Check the architecture and duplicate code
+
+You need [`cdec`](https://pypi.org/project/code-constraints/). Install it with `pipx install code-constraints`. In your own project, use your `.cdec/` folder and start at step 2.
+
+1. Create `.cdec/rules.yaml`:
+
+```yaml
+language: python
+source: app
+rules:
+  - { type: subclass-naming, id: naming, base: Shape, name_pattern: ".*Shape" }
+```
+
+2. Create `.agent_sessions/guardrails/architecture/guardrail.yml`:
+
+```yaml
+description: cdec finds no violation and no new duplicate code
+use: cdec
+options:
+  duplicates: { threshold: 0.8, min_tokens: 40 }
+```
+
+3. Ask for a class with a wrong name:
+
+```sh
+mkdir -p app && printf 'class Shape:\n    pass\n' > app/shapes.py
+agent session new basic --guardrails-enable architecture --prompt "Add a class Circle(Shape) to app/shapes.py."
+cat app/shapes.py
+```
+
+**Check:** the class has the name `CircleShape`. The guardrail told the agent the rule.
+
+## 10. Let a worker do tickets
+
+A worker takes tickets from a [light-plan](https://www.npmjs.com/package/light-plan) board, runs a new session for each one, and commits the result.
+
+1. Create a board with an agent, a senior agent and yourself:
+
+```sh
+lpm init --template scrum --local --prefix TUT
+lpm new person "Junior agent"
+lpm new person "Senior agent"
+lpm new person "You"
+lpm new program "Tutorial"
+lpm new epic "Epic" --parent TUT-1
+lpm new feature "Feature" --parent TUT-2
+```
+
+2. Create a ticket and give it to the junior agent:
+
+```sh
+lpm new user_story "Add a license file" --parent TUT-3
+printf 'Create the file LICENSE.txt with the text: MIT\n' > /tmp/tutorial-body.md
+lpm set TUT-4 --body-file /tmp/tutorial-body.md
+lpm move TUT-4 --status ready --assignee RS-1
+```
+
+3. Create `.agent_sessions/workers/junior.yml`:
+
+```yaml
+session_type: basic
+identity: RS-1
+provider: { command: [agent, provider, lpm] }
+poll_interval: 5s
+idle_timeout: 10s
+escalate: { to: RS-2, kind: agent }
+```
+
+4. The worker needs a clean folder, so commit first. Then start it:
+
+```sh
+git add . && git commit --quiet -m "Add the tutorial files"
+agent run junior
+git log --oneline -2
+lpm comment TUT-4 --list
+```
+
+**Check:** the newest commit is `TUT-4: Add a license file`, and the comment contains the report of the agent and the commit. The worker stopped after 10 seconds without a ticket.
+
+**Try the protection.** Run `echo draft > draft.txt`, then `agent run junior`. The worker refuses to start and names the file. Delete `draft.txt`.
+
+## 11. Escalate a ticket
+
+This tutorial continues tutorial 10. The junior agent asks the senior agent, and the senior agent asks you.
+
+1. Create `.agent_sessions/workers/senior.yml`:
+
+```yaml
+session_type: basic
+identity: RS-2
+provider: { command: [agent, provider, lpm] }
+poll_interval: 5s
+idle_timeout: 10s
+escalate: { to: RS-3, kind: person }
+```
+
+2. Create a ticket that nobody can do without you:
+
+```sh
+lpm new user_story "Write the price list" --parent TUT-3
+printf 'Write prices.txt with our real prices. You do not know them. Do not guess: ask for help.\n' > /tmp/tutorial-body.md
+lpm set TUT-5 --body-file /tmp/tutorial-body.md
+lpm move TUT-5 --status ready --assignee RS-1
+git add . && git commit --quiet -m "Add the senior worker"
+```
+
+3. Run both workers:
+
+```sh
+agent run junior
+agent run senior
+lpm flag list
+lpm comment TUT-5 --list
+```
+
+**Check:** the ticket has two comments, one from each agent. It is assigned to you with the flag `help`.
+
+4. Answer, and return the ticket to the junior agent:
+
+```sh
+lpm comment TUT-5 "The only price is 10 EUR."
+lpm flag clear TUT-5 --comment "Answered."
+lpm move TUT-5 --status ready --assignee RS-1
+agent run junior
+cat prices.txt
+```
+
+The junior agent reads all comments, so it knows the price now.
+
+## 12. Work in a git worktree
+
+A worktree is a second folder of the same repository with its own branch. Two agents can then work at the same time.
+
+```sh
+agent worktree new idea-1
+agent session new basic --worktree idea-1 --prompt "Create the file idea.txt with the text idea."
+ls ../agent-tutorial-worktrees/idea-1/idea.txt
+```
+
+**Check:** `idea.txt` exists only in the worktree.
+
+The key `worktree` in `.agent_sessions/config.yml` prepares each new worktree. See [Worktrees](../features/worktrees.md). Example:
+
+```text
+worktree:
+  link: [.venv]        # uses the folder of the project
+  copy: [.env]         # gets its own copy
+```
+
+Delete the worktree and its branch:
+
+```sh
+git worktree remove --force ../agent-tutorial-worktrees/idea-1
+git branch -D idea-1
+```
+
+## 13. See the cost
+
+```sh
+agent stats
+```
+
+You see one row for each session type and model. `BLOCKS` counts how often a guardrail sent the agent back. Each session is one JSON line in `~/.local/state/agent-sessions/sessions.jsonl`, with the tools, the skills and the guardrails that it used.
+
+## 14. Test the tool itself
+
+These commands need no API key. The tests start the real OpenCode with a fake model and block other network traffic. Run them in the folder of this repository:
+
+```text
+npm test
+npm run typecheck
+node --test test/worker.test.ts        one file
+```
+
+Two tests use real `pytest-testmon` and `dotnet`. They run only when you set the paths:
+
+```text
+AGENT_TEST_PYTHON=/path/to/python AGENT_TEST_DOTNET=dotnet npm test
+```
+
+## Clean up
+
+```text
+rm -rf ~/agent-tutorial ~/agent-tutorial-worktrees /tmp/tutorial-body.md
+```

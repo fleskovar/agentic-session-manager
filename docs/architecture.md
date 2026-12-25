@@ -1,0 +1,268 @@
+# Architecture and code walkthrough
+
+This document explains how `agent` works and why. Read it to review the design or to change the code. For the behaviour of each feature, read the [feature map](features/index.md). For the requirements, read the [specification](spec/mvp.md).
+
+## 1. The idea
+
+An agent harness such as OpenCode reads its skills, sub-agents and rules from the project folder and from the home folder. All sessions of a project then get the same set.
+
+`agent` turns this around. It builds a **temporary folder for each session** with only the selected assets, and tells OpenCode to read its configuration from that folder. The agent still works in the project folder. Thus two sessions can use one project with different models, skills and rules, and the project files do not change.
+
+Three parts use this base:
+
+- **Guardrails** decide if the agent can finish.
+- A **worker** runs one session for each ticket.
+- A **provider** connects the worker to a ticket board.
+
+## 2. The parts
+
+```text
+ .agent_sessions/ (YAML)        src/cli.ts
+        |                           |
+        v                           v
+ src/config.ts  ------------>  src/worker/  ----JSON---->  provider command
+ src/guardrails/config.ts      worker.ts, git.ts           src/providers/lpm.ts --> board
+                                    |
+                                    v
+                               src/session.ts  --runs-->  apm  (installs the assets)
+                                    |
+                                    |  temporary folder: .opencode/, guardrails/
+                                    v
+                               OpenCode process
+                                    |  loads
+                                    v
+                               src/opencode/plugin.ts --> src/guardrails/engine.ts
+```
+
+| Part | Responsibility | Does not know |
+| --- | --- | --- |
+| `src/cli.ts` | Arguments and output | How a session works |
+| `src/config.ts` | Reads and checks the YAML files | OpenCode, git |
+| `src/session.ts` | One session: folder, `apm`, OpenCode process, result | Tickets |
+| `src/guardrails/` | Runs checks and decides "finish" or "continue" | OpenCode |
+| `src/opencode/` | Connects OpenCode with the engine, and counts the activity | What a guardrail checks |
+| `src/worker/` | Ticket loop, git commits, escalation | `lpm` |
+| `src/providers/lpm.ts` | Translates three operations to a light-plan board | Sessions, git |
+| `src/worktree.ts` | Creates and finds git worktrees | Sessions |
+| `src/records.ts` | Writes and sums the session records | How the data was collected |
+
+The column "Does not know" is the main design rule. The guardrails contain no OpenCode type, so a different harness can use them. The worker contains no `lpm` type, so a different board needs only a new command.
+
+The code is TypeScript that Node runs directly, without a build step.
+
+## 3. One session, step by step
+
+`agent session new developer --prompt "..."` calls `runSession` in `src/session.ts`. Everything happens in this order:
+
+| Step | Function | Result |
+| --- | --- | --- |
+| 1 | `loadSessionType`, `loadGuardrails` | Checked settings. An invalid file stops here, before any change |
+| 2 | `createConfigFolder` | The temporary folder `agent-session-<name>-XXXX` |
+| 3 | `installAgentPackage` | `apm` installs the assets into it |
+| 4 | `convertAgentFiles` | Agent files in the OpenCode format |
+| 5 | `openCodeConfig` | `.opencode/opencode.json`: model, rules, skills, MCP servers |
+| 6 | `runSetupCommand` | The `setup` commands run in the project folder |
+| 7 | `startGuardrails` | Each guardrail records the first state |
+| 8 | `writePlugin` | A file of two lines that loads our plugin |
+| 9 | `prepareDatabase` | The OpenCode database exists (only the first time) |
+| 10 | `startOpenCode` | The agent works |
+| 11 | `readOutcome`, `readActivity`, `saveRecord` | Result, report and one line in the log |
+| 12 | `finally` | The tool deletes the temporary folder |
+
+The temporary folder looks like this. Use `--keep` to see a real one:
+
+```text
+agent-session-developer-a1b2c3/
+├─ apm.yml, apm.lock.yaml       input and output of apm
+├─ AGENTS.md                    instructions from the packages
+├─ activity.json                usage, tools, last message (written by the plugin)
+├─ .opencode/                   the only configuration folder that OpenCode reads
+│  ├─ opencode.json
+│  ├─ skills/  agents/
+│  └─ plugins/agent-sessions.ts
+└─ guardrails/
+   ├─ settings.json             which guardrails, with which options
+   ├─ outcome.json              results (read after OpenCode ends)
+   └─ files/<name>/             first state, for example copies of protected files
+```
+
+### How `apm` installs the assets
+
+[`apm`](https://github.com/microsoft/apm) is a package manager for agent assets. The key `apm` in `session.yml` has the same syntax as the `dependencies` of an `apm.yml` file. `installAgentPackage` writes an `apm.yml` with these entries into the temporary folder and runs two commands there:
+
+```text
+apm install --target opencode     skills, sub-agents and MCP servers
+apm compile --target opencode     instructions, as one AGENTS.md
+```
+
+Then the tool corrects four differences between `apm` and OpenCode:
+
+| `apm` writes | OpenCode needs | Correction |
+| --- | --- | --- |
+| Skills in `.agents/skills` | Skills in its configuration folder | `createConfigFolder` moves them |
+| Agent files with the Claude Code key `tools: Read, Bash` | Permission rules. It ignores a file with that list, without a warning | `toOpenCodeAgent` converts the list. A tool with no equivalent stays denied |
+| MCP servers in the format of OpenCode V1 | The format of V2 | `installedMcpServers` |
+| `AGENTS.md` in the temporary folder | A path in `instructions` | `openCodeConfig` |
+
+A relative path such as `./package` starts from the folder of the session type. `absoluteDependency` changes it, because `apm` runs in a different folder.
+
+### How the other assets stay hidden
+
+`openCodeEnvironment` sets variables that point OpenCode to our folder and stop the project configuration: `OPENCODE_CONFIG_DIR`, `OPENCODE_DISABLE_PROJECT_CONFIG` and `OPENCODE_DISABLE_CLAUDE_CODE`. These do not hide the skills in `~/.agents/skills`, so `openCodeConfig` also adds a policy that permits only the installed skills.
+
+`project_assets` selects the level: `none`, `instructions` (the default, adds only `AGENTS.md` or `CLAUDE.md` of the project) or `all`.
+
+### Why each rule exists two times
+
+OpenCode has *permissions*, which an agent file can override, and *policies*, which nothing can override. `openCodeConfig` writes each rule of `session.yml` as both (`toPolicy`). Without the policy, a sub-agent from a package could permit what the session denies.
+
+A policy also permits only the provider of the selected model. During development, OpenCode used a hosted model when the configured model was not available. With the policy, the session fails, and the code does not go to a different provider.
+
+## 4. Guardrails
+
+A guardrail is one function (`Guardrail` in `src/guardrails/types.ts`):
+
+```ts
+type Guardrail = (event: GuardrailEvent, context: GuardrailContext) => GuardrailResult | Promise<GuardrailResult>
+```
+
+It gets an event and returns `{ verdict: 'allow' }`, or `{ verdict: 'block', reason }`. The agent reads the reason.
+
+| Event | When | Effect of a block |
+| --- | --- | --- |
+| `start` | Before OpenCode starts | The session does not start |
+| `before-tool` | Before a tool call | The call does not happen |
+| `after-tool` | After a tool call | The agent sees the reason in the result |
+| `stop` | The agent wants to finish | The agent gets the reason and continues |
+
+**From YAML to function.** `loadGuardrails` in `src/guardrails/config.ts` reads `guardrail.yml` and checks the options. `use` is the name of a built-in guardrail or the path of a TypeScript file. The engine finds a built-in function in the map `BUILT_IN`, or imports the file.
+
+**Two processes.** The guardrails start in our process and continue inside the OpenCode process, because the plugin runs there. The two processes share the files in `guardrails/`:
+
+1. `GuardrailEngine.start` writes `settings.json` and runs the event `start`.
+2. The plugin calls `GuardrailEngine.load`, which reads the settings and the saved state.
+3. After OpenCode ends, `readOutcome` reads the results.
+
+### How the plugin connects to OpenCode
+
+`createPlugin` in `src/opencode/plugin.ts` uses three hooks:
+
+```ts
+await session.hook('experimental.idle', ...)   // stop
+await tool.hook('execute.before', ...)         // before-tool: an error prevents the call
+await tool.hook('execute.after', ...)          // after-tool: adds the reason to the result
+```
+
+The first hook is the important one. OpenCode calls it when the agent has nothing more to do:
+
+```ts
+const decision = await engine.stop(sessionID)
+if (decision.action === 'continue') await session.synthetic({ sessionID, text: decision.message })
+```
+
+`session.synthetic` adds a message, and the agent starts to work again. This loop is the full mechanism behind "the agent cannot finish until the tests pass".
+
+The hook runs only for the main agent. A sub-agent has a `parentID`, and the main agent is responsible for its work.
+
+### How the loop ends
+
+`GuardrailEngine.stop` counts consecutive blocks for each guardrail. After `max_blocks`, it asks the agent for a short report and then permits the end. The session has failed, and the exit code is 1.
+
+Three rules make this safe:
+
+- An error in a guardrail blocks (`#check`). It does not allow by accident.
+- `protected-files` runs first, so the other guardrails check the restored files.
+- An unattended session fails if the `stop` guardrails did not run (`guardrailFailures`). The hook is experimental, and a new OpenCode version might not have it.
+
+### The built-in guardrails
+
+| Name | How it works |
+| --- | --- |
+| `command` | Runs `fix` (optional), then `run`. An exit code that is not 0 blocks |
+| `protected-files` | Copies the files at the start and restores each difference |
+| `coverage-floor` | Compares the last percentage in the output with the value at the start |
+| `progressive-tests` | Python: `pytest-testmon`. C#: changed files, then their projects, then the test projects that use them |
+| `cdec` | Runs `cdec check`, and compares the duplicate pairs with those at the start |
+
+For C#, `snapshot` writes all files to a git tree with a separate index. The difference between two trees gives the changed files, also when nobody made a commit. The index of the user does not change.
+
+## 5. The worker
+
+`runWorker` in `src/worker/worker.ts` is a loop:
+
+```text
+ask the provider for a ticket (next)
+  none      -> wait, or exit after idle_timeout
+  a ticket  -> run one new session with the text of the ticket
+                 all guardrails allow -> git commit -> provider "complete"
+                 failed               -> save in a branch -> clean folder -> provider "fail"
+```
+
+`classify` makes the decision from the session result:
+
+| Result of the session | The worker |
+| --- | --- |
+| All guardrails allow | Commits and completes the ticket |
+| Failed guardrail, timeout, or `ask_for_help` | Escalates the ticket and continues with the next one |
+| OpenCode error, for example no connection to the model | Returns the ticket and stops. The next ticket would have the same problem |
+| Ctrl+C | Returns the ticket and stops |
+
+**Git.** `Repository` in `src/worker/git.ts` never uses `git reset --hard` or `git clean`. To get a clean folder, it commits everything to `agent/<ticket>-attempt-<n>` and goes back to the start. If this fails, the worker stops and leaves the folder as it is.
+
+**The agent does not control its own checks.** `prepareSessions` adds two rules to each session: no `git push` or `git commit`, and all files in `.agent_sessions/` are protected. The worker also reads all settings one time at the start.
+
+### The provider contract
+
+A provider is a command. The worker adds the operation as the last argument, writes one JSON object to its input, and reads one JSON object from its output:
+
+| Operation | Input (in addition to `identity` and `options`) | Output |
+| --- | --- | --- |
+| `next` | - | `{"ticket": {id, title, prompt, metadata}}` or `{"ticket": null}` |
+| `complete` | `ticket`, `report`, `commit` | `{}` |
+| `fail` | `ticket`, `message`, `report`, `branch`, `action`, `escalate` | `{}` |
+
+`Provider` in `src/worker/provider.ts` checks the output. The contract is a command and not a TypeScript interface, so a provider can use any language. A small script can also extend an existing provider. The [squad quick start](guides/squad-quick-start.md) does this to add pull requests.
+
+### The `lpm` provider
+
+`src/providers/lpm.ts` uses the `light-plan` package as a library:
+
+- `next` takes the first ticket of the queue with `claimIssue`, which is atomic. If a second worker with the same identity was faster, it takes the next ticket.
+- The prompt is the text of `lpm instructions <id>`. It contains the parents of the ticket and all comments, so a senior agent sees what the junior agent tried.
+- An escalation to an agent changes the assignee and does not set a flag, because `lpm` offers no flagged ticket. An escalation to a person sets the flag `help`.
+
+## 6. Worktrees and records
+
+`createWorktree` in `src/worktree.ts` runs `git worktree add`, then links, copies and runs commands. `findFolders` in `src/cli.ts` separates three folders that are the same without a worktree:
+
+| Folder | Content |
+| --- | --- |
+| Settings folder | Session types, guardrails and tools |
+| Workspace | The files that the agent changes |
+| Board folder | The main worktree. The provider runs here, because git usually ignores the board |
+
+`ActivityLog` in `src/opencode/activity.ts` collects usage and tool calls in the plugin. After the session, `saveRecord` adds one line to `sessions.jsonl` outside the project. `agent stats` reads this file.
+
+## 7. Decisions and their price
+
+| Decision | Reason | Price |
+| --- | --- | --- |
+| A temporary folder for each session | Isolation, and no change in the project | `apm` runs at each start (a few seconds) |
+| Start the OpenCode CLI, not its server API | Interactive and unattended sessions use the same path | Results return through files |
+| Pinned OpenCode version | The stop hook is experimental | An update needs work. See [Open items](open-items.md) |
+| The worker commits, not the agent | One commit for each ticket, only after the checks | The agent cannot structure its commits |
+| The worker never pushes | A mistake stays on the computer | Pull requests need an extra script |
+| Tool calls are allowed when no person is present | A worker cannot wait for an answer | The rules are not a sandbox |
+| No build step | Less to maintain | Not possible to publish to npm as it is |
+
+## 8. Where to start a change
+
+| You want to | Start here |
+| --- | --- |
+| Add a key to `session.yml` | `sessionSettings` in `src/config.ts`, then `openCodeConfig` |
+| Add a built-in guardrail | A function in `src/guardrails/`, `BUILT_IN` in `engine.ts`, and `BUILT_IN` in `config.ts` |
+| Support a different board | A new provider command. The worker does not change |
+| Support a different harness | A new folder next to `src/opencode/`, and a replacement for `startOpenCode` and `openCodeConfig` |
+| Update OpenCode | `package.json`, then `npm test`. The end-to-end tests start the real program |
+
+**Tests.** `test/fake-model.ts` is a small server that acts as a model. `test/session-project.ts` creates a project that uses it. Thus the tests run the real OpenCode, `apm`, `git` and `lpm`, but no real model.
