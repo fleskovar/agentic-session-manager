@@ -23,9 +23,17 @@ agent session new reviewer
 agent session new developer --prompt "Add a test for applyOverrides"
 ```
 
-A session type is a file `.agent_sessions/session_types/<name>/session.yml`. This project has two examples. The [specification](docs/spec/mvp.md) describes all keys. The [plan](docs/spec/plan.md) shows the parts that do not exist yet: workers, worktrees and reports.
+A session type is a file `.agent_sessions/session_types/<name>/session.yml`. This project has two examples. The [specification](docs/spec/mvp.md) describes all keys. The [plan](docs/spec/plan.md) shows the parts that do not exist yet: worktrees and reports.
 
 A guardrail is a check, for example "all tests pass". The agent cannot finish until its guardrails pass. This project has two examples in `.agent_sessions/guardrails/`.
+
+A worker does the tickets of a [light-plan](https://www.npmjs.com/package/light-plan) board with no person present:
+
+```sh
+agent run developer
+```
+
+It makes one local commit for each finished ticket and never pushes. See [Worker](docs/features/worker.md) for the worker file and the escalation settings.
 
 A session type runs commands on your computer. Read a session type from another person before you use it.
 

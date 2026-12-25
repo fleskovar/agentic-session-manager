@@ -6,9 +6,12 @@ import { dirname, join, resolve } from 'node:path'
 import { stringify } from 'yaml'
 import { toOpenCodeAgent } from './agent-file.ts'
 import { UserError, type SessionType } from './config.ts'
-import { GuardrailEngine, readOutcome, type GuardrailFailure } from './guardrails/engine.ts'
+import { GuardrailEngine, readOutcome, type EngineOutcome, type GuardrailFailure } from './guardrails/engine.ts'
 import type { GuardrailSettings } from './guardrails/types.ts'
+import { readActivity } from './opencode/activity.ts'
 
+/** OpenCode gets this time to stop its processes before the tool kills it. */
+const STOP_TIME_MS = 10_000
 const PLUGIN_SOURCE = join(import.meta.dirname, 'opencode/plugin.ts')
 
 export type SessionOptions = {
@@ -20,6 +23,10 @@ export type SessionOptions = {
   /** With a prompt, the agent does one task with no person present. Without it, OpenCode opens its interface. */
   prompt?: string
   keepFolder: boolean
+  /** Adds a tool that lets the agent give the task to a different agent or person. */
+  canAskForHelp?: boolean
+  /** Stops OpenCode when it aborts. */
+  signal?: AbortSignal
 }
 
 export type SessionResult = {
@@ -27,18 +34,24 @@ export type SessionResult = {
   exitCode: number
   /** The guardrails that blocked the last result of the agent. */
   failures: GuardrailFailure[]
+  /** The reason why the agent asked for help. */
+  helpRequest?: string
+  /** The last message of the agent. */
+  report: string
 }
 
-export async function runSession({ project, sessionType, guardrails, tools, prompt, keepFolder }: SessionOptions): Promise<SessionResult> {
+export async function runSession({ project, sessionType, guardrails, tools, prompt, keepFolder, canAskForHelp = false, signal }: SessionOptions): Promise<SessionResult> {
   const folder = mkdtempSync(join(tmpdir(), `agent-session-${sessionType.name}-`))
   try {
     const configFolder = createConfigFolder(folder, project, sessionType)
     for (const command of sessionType.setup) runSetupCommand(command, project)
     const engineFolder = join(folder, 'guardrails')
-    await startGuardrails(engineFolder, { project, tools, guardrails })
+    await startGuardrails(engineFolder, { project, canAskForHelp, tools, guardrails })
     writePlugin(configFolder, engineFolder)
-    const exitCode = await startOpenCode({ project, sessionType, prompt, configFolder })
-    return { exitCode, failures: guardrailFailures(engineFolder, guardrails, { exitCode, isUnattended: prompt !== undefined }) }
+    const exitCode = await startOpenCode({ project, sessionType, prompt, configFolder, signal })
+    const outcome = readOutcome(engineFolder)
+    const failures = guardrailFailures(outcome, guardrails, { exitCode, isUnattended: prompt !== undefined })
+    return { exitCode, failures, helpRequest: outcome.helpRequest, report: readActivity(folder).report }
   } finally {
     if (keepFolder) console.error(`Session folder: ${folder}`)
     else rmSync(folder, { recursive: true, force: true })
@@ -177,18 +190,17 @@ function writePlugin(configFolder: string, engineFolder: string): void {
 
 type EndOfSession = { exitCode: number; isUnattended: boolean }
 
-function guardrailFailures(engineFolder: string, guardrails: GuardrailSettings[], { exitCode, isUnattended }: EndOfSession): GuardrailFailure[] {
+function guardrailFailures({ checked, failures }: EngineOutcome, guardrails: GuardrailSettings[], { exitCode, isUnattended }: EndOfSession): GuardrailFailure[] {
   const hasStopGuardrail = guardrails.some(({ hooks }) => hooks.includes('stop'))
   if (!hasStopGuardrail) return []
-  const { checked, failures } = readOutcome(engineFolder)
   // The hook that starts these guardrails is experimental. If it does not run, the work is not verified.
   if (isUnattended && exitCode === 0 && !checked) return [{ name: 'agent-sessions', reason: 'The session ended, but the guardrails did not check the result.' }]
   return failures
 }
 
-type StartOptions = Pick<SessionOptions, 'project' | 'sessionType' | 'prompt'> & { configFolder: string }
+type StartOptions = Pick<SessionOptions, 'project' | 'sessionType' | 'prompt' | 'signal'> & { configFolder: string }
 
-function startOpenCode({ project, sessionType, prompt, configFolder }: StartOptions): Promise<number> {
+function startOpenCode({ project, sessionType, prompt, configFolder, signal }: StartOptions): Promise<number> {
   // "--auto" allows each tool call that no rule denies, because nobody can answer a question.
   const args = prompt === undefined
     ? ['--standalone']
@@ -199,10 +211,21 @@ function startOpenCode({ project, sessionType, prompt, configFolder }: StartOpti
   const ignoreInterrupt = () => {}
   const forwardTermination = () => child.kill('SIGTERM')
   process.on('SIGINT', ignoreInterrupt).on('SIGTERM', forwardTermination)
+  let killTimer: NodeJS.Timeout | undefined
+  const stop = () => {
+    child.kill('SIGTERM')
+    killTimer = setTimeout(() => child.kill('SIGKILL'), STOP_TIME_MS)
+  }
+  if (signal?.aborted) stop()
+  signal?.addEventListener('abort', stop, { once: true })
   return new Promise<number>((resolve, reject) => {
     child.once('error', reject)
     child.once('exit', (code) => resolve(code ?? 1))
-  }).finally(() => process.off('SIGINT', ignoreInterrupt).off('SIGTERM', forwardTermination))
+  }).finally(() => {
+    clearTimeout(killTimer)
+    signal?.removeEventListener('abort', stop)
+    process.off('SIGINT', ignoreInterrupt).off('SIGTERM', forwardTermination)
+  })
 }
 
 function openCodePath(): string {

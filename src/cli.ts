@@ -1,16 +1,22 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util'
-import { applyOverrides, findProject, listSessionTypes, loadProjectConfig, loadSessionType, UserError } from './config.ts'
+import { applyOverrides, findProject, listSessionTypes, loadProjectConfig, loadSessionType, UserError, type SessionType } from './config.ts'
 import { loadGuardrails, selectGuardrails } from './guardrails/config.ts'
+import { runLpmProvider } from './providers/lpm.ts'
 import { runSession, type SessionResult } from './session.ts'
+import { loadWorker } from './worker/config.ts'
+import { runWorker } from './worker/worker.ts'
 
 const USAGE = `Usage
   agent session list                    Print the session types of the project
   agent session guardrails <name>       Print the guardrails of a session type
   agent session new <name> [options]    Start OpenCode with a session type
+  agent run <worker>                    Do the tickets of a worker file with no person present
+  agent provider lpm <operation>        Get or close a ticket on a light-plan board. A worker uses this command
 
 Options
   -p, --prompt <text>            Do one task with no person present, then exit
+  -w, --worker <worker>          Do tickets with this worker file and this session type
   -of, --overrides-file <path>   Replace settings of the session type for this session
   --guardrails-disable <names>   Do not run these guardrails in this session
   --guardrails-enable <names>    Also run these guardrails in this session
@@ -33,11 +39,15 @@ async function main(argv: string[]): Promise<number> {
     printGuardrails(project, loadSessionType(project, name).guardrails)
     return 0
   }
+  if (group === 'provider' && command === 'lpm' && name) {
+    await runLpmProvider(name, process.cwd())
+    return 0
+  }
+  if (group === 'run' && command) return startWorker(command, values)
   if (group === 'session' && command === 'new' && name) {
+    if (values.worker) return startWorker(values.worker, values, name)
     const project = findProject(process.cwd())
-    const sessionType = loadSessionType(project, name)
-    const overridesFile = values['overrides-file']
-    const changedType = overridesFile ? applyOverrides(sessionType, overridesFile) : sessionType
+    const changedType = loadChangedType(project, name, values)
     const names = selectGuardrails(changedType.guardrails, { enable: values['guardrails-enable'], disable: values['guardrails-disable'] })
     const result = await runSession({
       project,
@@ -52,6 +62,31 @@ async function main(argv: string[]): Promise<number> {
   throw new UserError(`Unknown command: ${positionals.join(' ')}\n\n${USAGE}`)
 }
 
+type Values = ReturnType<typeof parseArguments>['values']
+
+async function startWorker(nameOrFile: string, values: Values, sessionTypeName?: string): Promise<number> {
+  if (values.prompt !== undefined || values.keep) throw new UserError('A worker does not support --prompt or --keep.')
+  const project = findProject(process.cwd())
+  const worker = loadWorker(project, nameOrFile)
+  const guardrails = {
+    disable: [...worker.guardrails.disable, ...values['guardrails-disable']],
+    enable: [...worker.guardrails.enable, ...values['guardrails-enable']],
+  }
+  return runWorker({
+    project,
+    boardFolder: project,
+    worker: { ...worker, guardrails },
+    sessionType: loadChangedType(project, sessionTypeName ?? worker.session_type, values),
+    tools: loadProjectConfig(project).tools,
+  })
+}
+
+function loadChangedType(project: string, name: string, values: Values): SessionType {
+  const sessionType = loadSessionType(project, name)
+  const overridesFile = values['overrides-file']
+  return overridesFile ? applyOverrides(sessionType, overridesFile) : sessionType
+}
+
 function parseArguments(argv: string[]) {
   try {
     return parseArgs({
@@ -59,6 +94,7 @@ function parseArguments(argv: string[]) {
       allowPositionals: true,
       options: {
         prompt: { type: 'string', short: 'p' },
+        worker: { type: 'string', short: 'w' },
         'overrides-file': { type: 'string' },
         'guardrails-disable': { type: 'string', multiple: true, default: [] },
         'guardrails-enable': { type: 'string', multiple: true, default: [] },

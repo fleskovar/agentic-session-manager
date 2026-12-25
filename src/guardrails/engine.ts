@@ -19,6 +19,8 @@ export type EngineOutcome = {
   checked: boolean
   failures: GuardrailFailure[]
   counts: Record<string, { allow: number; block: number }>
+  /** The reason why the agent cannot do the task. */
+  helpRequest?: string
 }
 
 type LoadedGuardrail = GuardrailSettings & { check: Guardrail; state: Record<string, unknown>; folder: string }
@@ -56,8 +58,17 @@ export class GuardrailEngine {
     this.#guardrails = guardrails
   }
 
+  get canAskForHelp(): boolean {
+    return this.#settings.canAskForHelp
+  }
+
+  /** The work is not complete, so the stop guardrails do not check it. */
+  requestHelp(reason: string): void {
+    this.#saveOutcome({ checked: true, helpRequest: reason })
+  }
+
   async stop(session: string): Promise<StopDecision> {
-    if (this.#reportingSessions.delete(session)) return { action: 'finish' }
+    if (this.#outcome.helpRequest || this.#reportingSessions.delete(session)) return { action: 'finish' }
 
     const failures = await this.#run({ hook: 'stop' })
     const failed = new Set(failures.map(({ name }) => name))

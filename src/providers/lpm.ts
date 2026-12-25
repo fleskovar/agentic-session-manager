@@ -1,0 +1,168 @@
+import {
+  addComment, BoardError, claimIssue, ConflictError, createIssue, DocumentCache, findBoardPaths, findIssue, findResource, flagIssue,
+  instructionsFor, linkIssue, loadBoard, moveNode, nextTasks, pullBoard, terminalStatusId, updateNode,
+  type Issue, type LoadedBoard,
+} from 'light-plan'
+import { text } from 'node:stream/consumers'
+import { z } from 'zod'
+import { UserError } from '../config.ts'
+import type { Completion, Failure, ProviderInput, Ticket } from '../worker/provider.ts'
+
+/** Another worker can take the same ticket first. */
+const CLAIM_ATTEMPTS = 5
+
+const options = z.strictObject({
+  /** The status that puts a ticket back in the queue. The default is "ready", or the first status of the board. */
+  ready_status: z.string().optional(),
+  /** Also take the tickets that have no assignee. */
+  include_unassigned: z.boolean().default(false),
+})
+
+type Input = { identity: string; options: z.infer<typeof options> }
+
+/** Runs one operation: the input is a JSON object on stdin, and the output is a JSON object on stdout. */
+export async function runLpmProvider(operation: string, project: string): Promise<void> {
+  const { options: rawOptions, ...data } = JSON.parse(await text(process.stdin)) as ProviderInput
+  const checked = options.safeParse(rawOptions)
+  if (!checked.success) throw new UserError(`The options of the lpm provider are not valid:\n${z.prettifyError(checked.error)}`)
+  const input = { identity: data.identity, options: checked.data }
+  const board = new Board(project, input)
+  try {
+    console.log(JSON.stringify(run(board, operation, data)))
+  } catch (error) {
+    if (error instanceof BoardError) throw new UserError([error.message, ...error.details].join('\n'), { cause: error })
+    throw error
+  }
+}
+
+function run(board: Board, operation: string, data: object): object {
+  // The worker and this provider are two parts of one program, so the types agree.
+  if (operation === 'next') return { ticket: board.next() }
+  if (operation === 'complete') board.complete(data as Completion)
+  else if (operation === 'fail') board.fail(data as Failure)
+  else throw new UserError(`Unknown provider operation: ${operation}. Use next, complete or fail.`)
+  return {}
+}
+
+class Board {
+  readonly #paths
+  readonly #cache = new DocumentCache()
+  readonly #input: Input
+
+  constructor(project: string, input: Input) {
+    const paths = findBoardPaths(project)
+    if (!paths) throw new UserError(`There is no light-plan board in ${project}. Create one with "lpm init".`)
+    this.#paths = paths
+    this.#input = input
+  }
+
+  next(): Ticket | null {
+    try {
+      pullBoard(this.#paths, { maxAgeMs: 10_000 })
+    } catch (error) {
+      console.error(`Cannot update the board from its remote: ${error instanceof Error ? error.message : error}`)
+    }
+    const { identity, options: { include_unassigned } } = this.#input
+    for (let attempt = 1; attempt <= CLAIM_ATTEMPTS; attempt += 1) {
+      const board = this.#load()
+      if (!findResource(board, identity)) throw new UserError(`The board has no person or agent "${identity}".`)
+      // A finished review approves the work of other agents, so a worker does not do it.
+      const candidate = nextTasks(board, identity, { includeUnassigned: include_unassigned }).find(({ stage }) => stage === 'work')
+      if (!candidate) return null
+      try {
+        // A second worker with the same identity claimed it a moment ago.
+        if (claimIssue(board, candidate.issue, { assignee: identity }).alreadyHeld) continue
+      } catch (error) {
+        if (error instanceof ConflictError) continue
+        throw error
+      }
+      return this.#ticket(candidate.issue.id)
+    }
+    return null
+  }
+
+  complete({ ticket, report, commit }: Completion): void {
+    this.#comment(ticket, [report || 'The work is complete.', commit && `Commit: ${commit}`])
+    const board = this.#load()
+    const done = terminalStatusId(board.config)
+    if (!done) throw new UserError('The board has no status with "terminal: true".')
+    moveNode(board, this.#issue(board, ticket), { status: done })
+  }
+
+  fail({ ticket, message, report, branch, action, escalate }: Failure): void {
+    const comment = [message, report && `Last message of the agent:\n\n${report}`, branch && `The changes are in the local branch \`${branch}\`.`]
+    const status = this.#readyStatus()
+    if (action === 'retry') {
+      this.#comment(ticket, comment)
+      this.#move(ticket, { status })
+      return
+    }
+    if (escalate?.support_ticket) {
+      const support = this.#createSupportTicket(ticket, escalate.to, joinParts(comment))
+      this.#comment(ticket, [`This ticket waits for the support ticket ${support}.`, ...comment])
+      const board = this.#load()
+      linkIssue(board, this.#issue(board, ticket), { dependsOn: [support] })
+      this.#move(ticket, { status })
+      return
+    }
+    if (escalate?.kind === 'agent') {
+      this.#comment(ticket, comment)
+      // lpm offers no flagged ticket, so a flag would stop the next agent.
+      this.#move(ticket, { status, assignee: escalate.to })
+      return
+    }
+    if (escalate) this.#move(ticket, { assignee: escalate.to })
+    const board = this.#load()
+    flagIssue(board, this.#issue(board, ticket), { reason: 'help', comment: joinParts(comment), author: this.#author(board) })
+  }
+
+  #createSupportTicket(ticket: string, assignee: string, comment: string): string {
+    const board = this.#load()
+    const { type, title, parentId } = this.#issue(board, ticket)
+    const support = createIssue(board, { type, title: `Help with ${ticket}: ${title}`, parentId: parentId ?? undefined, assignee, status: this.#readyStatus() })
+    const body = `${ticket} waits for this ticket. Remove the cause that stops the work, then write the solution in a comment on ${ticket}.\n\n## What stopped the work\n\n${comment}\n`
+    const changed = this.#load()
+    updateNode(changed, this.#issue(changed, support.id), { body })
+    return support.id
+  }
+
+  #ticket(id: string): Ticket {
+    const board = this.#load()
+    const { title, type, attributes } = this.#issue(board, id)
+    return { id, title, prompt: instructionsFor(board, id, { includeComments: true }).text, metadata: { ...attributes, type } }
+  }
+
+  #comment(ticket: string, parts: (string | undefined)[]): void {
+    const board = this.#load()
+    addComment(board, ticket, { body: joinParts(parts), author: this.#author(board) })
+  }
+
+  #move(ticket: string, change: { status?: string; assignee?: string }): void {
+    const board = this.#load()
+    moveNode(board, this.#issue(board, ticket), change)
+  }
+
+  #readyStatus(): string {
+    const { statuses, default_status } = this.#load().config
+    return this.#input.options.ready_status ?? statuses.find(({ id }) => id === 'ready')?.id ?? default_status
+  }
+
+  #author(board: LoadedBoard): string {
+    return findResource(board, this.#input.identity)?.title ?? this.#input.identity
+  }
+
+  #issue(board: LoadedBoard, id: string): Issue {
+    const issue = findIssue(board, id)
+    if (!issue) throw new UserError(`${id} is not on the board.`)
+    return issue
+  }
+
+  /** Each change makes the loaded board old, so each operation reads it again. */
+  #load(): LoadedBoard {
+    return loadBoard(this.#paths, { cache: this.#cache })
+  }
+}
+
+function joinParts(parts: (string | undefined)[]): string {
+  return parts.filter(Boolean).join('\n\n')
+}

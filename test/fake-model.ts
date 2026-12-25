@@ -15,7 +15,7 @@ export type FakeModel = {
 
 /**
  * An OpenAI-compatible server that records what the agent sent. It answers "done", but a prompt "RUN <command>" gets
- * one call of the shell tool first.
+ * one call of the shell tool first. A prompt "HELP <reason>" gets one call of the tool ask_for_help.
  */
 export async function startFakeModel(): Promise<FakeModel> {
   const requests: ChatRequest[] = []
@@ -29,9 +29,9 @@ export async function startFakeModel(): Promise<FakeModel> {
       `data: ${JSON.stringify({ id: '1', object: 'chat.completion.chunk', created: 1, model: 'fake', choices: [{ index: 0, ...choice }], usage })}\n\n`
     response.writeHead(200, { 'content-type': 'text/event-stream' })
     const last = chat.messages.at(-1)
-    const [, command] = (last?.role === 'user' && /RUN ([^"\\]+)/.exec(JSON.stringify(last.content))) || []
-    const shellCall = { index: 0, id: 'call', type: 'function', function: { name: 'shell', arguments: JSON.stringify({ command, description: 'Test' }) } }
-    const delta = chat.tools?.length && command ? { tool_calls: [shellCall] } : { content: 'done' }
+    const [, action, value] = (last?.role === 'user' && /(RUN|HELP) ([^"\\]+)/.exec(JSON.stringify(last.content))) || []
+    const call = action === 'RUN' ? { name: 'shell', arguments: JSON.stringify({ command: value, description: 'Test' }) } : { name: 'ask_for_help', arguments: JSON.stringify({ reason: value }) }
+    const delta = chat.tools?.length && value ? { tool_calls: [{ index: 0, id: 'call', type: 'function', function: call }] } : { content: 'done' }
     response.write(chunk({ delta: { role: 'assistant', ...delta }, finish_reason: null }))
     response.write(chunk({ delta: {}, finish_reason: 'tool_calls' in delta ? 'tool_calls' : 'stop' }, { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 }))
     response.end('data: [DONE]\n\n')

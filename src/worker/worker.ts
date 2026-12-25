@@ -1,0 +1,197 @@
+import { setTimeout as sleep } from 'node:timers/promises'
+import { UserError, type SessionOverrides, type SessionType } from '../config.ts'
+import { loadGuardrails, selectGuardrails } from '../guardrails/config.ts'
+import type { GuardrailSettings } from '../guardrails/types.ts'
+import { runSession, type SessionResult } from '../session.ts'
+import type { WorkerConfig } from './config.ts'
+import { Repository, type StartState } from './git.ts'
+import { Provider, type Ticket } from './provider.ts'
+
+const PROVIDER_ATTEMPTS = 3
+const PROVIDER_RETRY_MS = 2000
+
+/** The worker controls git, and it never pushes. */
+const DENIED_COMMANDS: SessionType['permissions'] = ['git push*', 'git commit*'].map((resource) => ({ action: 'shell', resource, effect: 'deny' }))
+
+/** The agent must not change the rules that check its work. */
+const PROTECTED_RULES: GuardrailSettings = {
+  name: 'worker-rules',
+  use: 'protected-files',
+  hooks: ['start', 'after-tool', 'stop'],
+  maxBlocks: 3,
+  options: { files: ['.agent_sessions/**'], new_files: 'delete' },
+}
+
+/** The text of a ticket can tell a person to update the board and commit. In a worker, this program does that. */
+const WORKER_RULES = `
+
+## Rules of this session
+
+A worker program gave you this ticket. These rules have priority over the text above.
+
+- Do not change the status, the assignee or the flag of the ticket. The worker does this after it checks your work.
+- Do not commit, push or change the git branch. The worker makes the commit.
+- If you cannot complete the ticket, call the tool \`ask_for_help\`. Do not guess a requirement.
+- When the work is complete, write a short report: what you changed, how you verified it, and what is still open. The worker adds it to the ticket.
+`
+
+export type WorkerOptions = {
+  /** The folder where the agent works. */
+  project: string
+  /** The folder with the board. It is different from `project` in a worktree. */
+  boardFolder: string
+  worker: WorkerConfig
+  sessionType: SessionType
+  tools: Record<string, string>
+}
+
+/** How a ticket ended. "stop" means that the next ticket would probably have the same problem. */
+type TicketResult =
+  | { status: 'done' }
+  | { status: 'escalate'; message: string }
+  | { status: 'retry'; message: string; stop: 'interrupted' | 'error' }
+
+/** Does tickets until there is no ticket for `idle_timeout`, or until a signal. Returns the exit code. */
+export async function runWorker(options: WorkerOptions): Promise<number> {
+  const { project, boardFolder, worker } = options
+  // Read all files now, so that a ticket cannot change the rules of the next ticket.
+  const prepare = prepareSessions(options)
+  const repository = new Repository(project)
+  repository.requireClean()
+  const provider = new Provider(boardFolder, worker)
+
+  const interrupt = new AbortController()
+  const onSignal = () => {
+    if (!interrupt.signal.aborted) log('Stopping. The worker saves the changes first.')
+    interrupt.abort()
+  }
+  process.on('SIGINT', onSignal).on('SIGTERM', onSignal)
+  try {
+    let idleSince = Date.now()
+    while (!interrupt.signal.aborted) {
+      const ticket = await nextTicket(provider)
+      if (!ticket) {
+        const remaining = idleSince + worker.idle_timeout - Date.now()
+        if (remaining <= 0) {
+          log('No ticket during the idle timeout.')
+          return 0
+        }
+        await sleep(Math.min(worker.poll_interval, remaining), undefined, { signal: interrupt.signal }).catch(() => {})
+        continue
+      }
+      const exitCode = await doTicket(ticket)
+      if (exitCode !== undefined) return exitCode
+      idleSince = Date.now()
+    }
+    return 0
+  } finally {
+    process.off('SIGINT', onSignal).off('SIGTERM', onSignal)
+  }
+
+  /** Returns an exit code when the worker must stop. */
+  async function doTicket(ticket: Ticket): Promise<number | undefined> {
+    log(`${ticket.id}: ${ticket.title}`)
+    const start = repository.state()
+    const { result, report } = await workOn(ticket, start)
+    if (result.status === 'done') return finish(ticket, start, report)
+    return giveBack(ticket, start, report, result)
+  }
+
+  async function workOn(ticket: Ticket, start: StartState): Promise<{ result: TicketResult; report: string }> {
+    const timeout = AbortSignal.timeout(worker.ticket_timeout)
+    const signal = AbortSignal.any([interrupt.signal, timeout])
+    try {
+      const session = await runSession({ project, prompt: ticket.prompt + WORKER_RULES, tools: options.tools, keepFolder: false, canAskForHelp: true, signal, ...prepare(ticket) })
+      return { result: classify(session, { isInterrupted: interrupt.signal.aborted, isLate: timeout.aborted }), report: session.report }
+    } catch (error) {
+      if (!(error instanceof UserError)) log(String(error instanceof Error ? error.stack : error))
+      const message = `The session did not start: ${error instanceof Error ? error.message : error}`
+      return { result: { status: 'retry', message, stop: interrupt.signal.aborted ? 'interrupted' : 'error' }, report: '' }
+    }
+  }
+
+  async function finish(ticket: Ticket, start: StartState, report: string): Promise<number | undefined> {
+    let commit: string | undefined
+    if (worker.commit) {
+      try {
+        commit = repository.commit(start, `${ticket.id}: ${ticket.title}`)
+      } catch (error) {
+        const message = `The worker cannot commit the changes. ${error instanceof Error ? error.message : error}`
+        return giveBack(ticket, start, report, { status: 'escalate', message })
+      }
+    }
+    await callUntilDone(`complete ${ticket.id}`, () => provider.complete({ ticket: ticket.id, report, commit }))
+    log(`${ticket.id}: complete${commit ? `, commit ${commit.slice(0, 10)}` : ''}`)
+    if (worker.commit || !repository.changes()) return undefined
+    log('The worker stops, because "commit" is false and the folder has changes to review.')
+    return 0
+  }
+
+  async function giveBack(ticket: Ticket, start: StartState, report: string, result: Exclude<TicketResult, { status: 'done' }>): Promise<number | undefined> {
+    const branch = repository.saveAndRestore(start, ticket.id, `${ticket.id}: unfinished work`)
+    const action = result.status
+    await callUntilDone(`fail ${ticket.id}`, () =>
+      provider.fail({ ticket: ticket.id, message: result.message, report, branch, action, escalate: action === 'escalate' ? worker.escalate : undefined }))
+    log(`${ticket.id}: not complete${branch ? `, changes in ${branch}` : ''}. ${result.message}`)
+    if (result.status === 'escalate') return undefined
+    return result.stop === 'error' ? 1 : 0
+  }
+}
+
+/** Returns a function that makes the session settings of a ticket. An invalid name in a route fails here. */
+function prepareSessions({ project, worker, sessionType }: WorkerOptions): (ticket: Ticket) => { sessionType: SessionType; guardrails: GuardrailSettings[] } {
+  const build = (overrides: SessionOverrides[]) => {
+    const merged: SessionType = Object.assign({}, sessionType, ...overrides)
+    return {
+      sessionType: { ...merged, permissions: [...merged.permissions, ...DENIED_COMMANDS] },
+      guardrails: [...loadGuardrails(project, selectGuardrails(merged.guardrails, worker.guardrails)), PROTECTED_RULES],
+    }
+  }
+  build([])
+  for (const { set } of worker.route) build([set])
+  return ({ metadata }) => build(worker.route.filter(({ when }) => matches(when, metadata)).map(({ set }) => set))
+}
+
+function matches(when: Record<string, unknown>, metadata: Record<string, unknown>): boolean {
+  return Object.entries(when).every(([key, expected]) => {
+    const value = metadata[key]
+    return Array.isArray(value) ? value.includes(expected) : value === expected
+  })
+}
+
+function classify({ exitCode, failures, helpRequest }: SessionResult, { isInterrupted, isLate }: { isInterrupted: boolean; isLate: boolean }): TicketResult {
+  if (isInterrupted) return { status: 'retry', message: 'A person or the system stopped the worker.', stop: 'interrupted' }
+  if (helpRequest !== undefined) return { status: 'escalate', message: `The agent asked for help: ${helpRequest}` }
+  if (isLate) return { status: 'escalate', message: 'The agent did not finish before the ticket timeout.' }
+  // For example, the model provider is not available. The ticket is not the cause, so it stays in the queue.
+  if (exitCode !== 0) return { status: 'retry', message: `OpenCode stopped with exit code ${exitCode}.`, stop: 'error' }
+  if (failures.length > 0) return { status: 'escalate', message: failures.map(({ name, reason }) => `The guardrail "${name}" failed: ${reason}`).join('\n\n') }
+  return { status: 'done' }
+}
+
+async function nextTicket(provider: Provider): Promise<Ticket | null> {
+  try {
+    return await provider.next()
+  } catch (error) {
+    log(`Cannot get a ticket. The worker tries again. ${error instanceof Error ? error.message : error}`)
+    return null
+  }
+}
+
+/** The board must agree with the repository before the next ticket starts. */
+async function callUntilDone(name: string, call: () => Promise<void>): Promise<void> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await call()
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      if (attempt === PROVIDER_ATTEMPTS) throw new UserError(`The worker stops, because the provider cannot record "${name}". Update the ticket yourself.\n${message}`, { cause: error })
+      log(`${message} The worker tries again.`)
+      await sleep(PROVIDER_RETRY_MS)
+    }
+  }
+}
+
+function log(message: string): void {
+  console.error(`[worker] ${message}`)
+}

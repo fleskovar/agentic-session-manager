@@ -11,7 +11,7 @@ async function startEngine(source: string, changes: Partial<GuardrailSettings> =
   const project = createFolder({ 'guardrail.ts': source })
   const folder = createFolder({})
   const guardrail: GuardrailSettings = { name: 'custom', use: join(project, 'guardrail.ts'), hooks: ['stop'], maxBlocks: 3, options: {}, ...changes }
-  await GuardrailEngine.start(folder, { project, tools: {}, guardrails: [guardrail] })
+  await GuardrailEngine.start(folder, { project, canAskForHelp: false, tools: {}, guardrails: [guardrail] })
   return { project, folder, engine: await GuardrailEngine.load(folder) }
 }
 
@@ -84,7 +84,7 @@ test('the agent gets the reasons of all guardrails in one message', async () => 
   const project = createFolder({ 'a.ts': `export default () => ({ verdict: 'block', reason: 'first' })`, 'b.ts': `export default () => ({ verdict: 'block', reason: 'second' })` })
   const folder = createFolder({})
   const settings = (name: string): GuardrailSettings => ({ name, use: join(project, `${name}.ts`), hooks: ['stop'], maxBlocks: 3, options: {} })
-  await GuardrailEngine.start(folder, { project, tools: {}, guardrails: [settings('a'), settings('b')] })
+  await GuardrailEngine.start(folder, { project, canAskForHelp: false, tools: {}, guardrails: [settings('a'), settings('b')] })
   const decision = await (await GuardrailEngine.load(folder)).stop('s')
   assert.deepEqual(decision, { action: 'continue', message: 'Guardrail "a": first\n\nGuardrail "b": second' })
 })
@@ -121,7 +121,7 @@ test('a command that is too slow is stopped and blocks', async () => {
 test('a command gets the event on its input and the tools as names in braces', async () => {
   const project = createFolder({})
   const folder = createFolder({})
-  await GuardrailEngine.start(folder, { project, tools: { reader: 'cat' }, guardrails: [{ name: 'input', use: 'command', hooks: ['before-tool'], maxBlocks: 3, options: { run: '{reader}; echo {other}; exit 1' } }] })
+  await GuardrailEngine.start(folder, { project, canAskForHelp: false, tools: { reader: 'cat' }, guardrails: [{ name: 'input', use: 'command', hooks: ['before-tool'], maxBlocks: 3, options: { run: '{reader}; echo {other}; exit 1' } }] })
   const result = await (await GuardrailEngine.load(folder)).beforeTool('shell', { command: 'ls' })
   assert.match(result.verdict === 'block' ? result.reason : '', /\{"hook":"before-tool","tool":"shell","input":\{"command":"ls"\}\}\{other\}/)
 })

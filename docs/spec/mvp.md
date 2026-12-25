@@ -142,6 +142,9 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 - **W9.** The `lpm` provider escalates to a person with the same comment and assignee, and flags the ticket with the reason `help`.
 - **W10.** With `support_ticket: true`, the provider creates a new ticket for the escalation target. The original ticket waits for it.
 - **W11.** `idle_timeout` and Ctrl+C stop the worker. Ctrl+C does not lose the changes of the current ticket.
+- **W12.** The agent of a worker can call the tool `ask_for_help` with a reason. The session ends, the `stop` guardrails do not run, and the worker escalates the ticket.
+- **W13.** A session error that no guardrail caused returns the ticket to the queue and stops the worker with exit code 1. Thus a model provider that is not available does not escalate all tickets.
+- **W14.** A worker session always denies `git push` and `git commit`, and always restores changes in `.agent_sessions/`.
 
 ### 5.4 Worktrees
 

@@ -1,0 +1,205 @@
+import { findIssue, listComments, loadBoard, findBoardPaths } from 'light-plan'
+import assert from 'node:assert/strict'
+import { execFileSync, spawn } from 'node:child_process'
+import { cpSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { after, before, describe, test } from 'node:test'
+import { startFakeModel, type FakeModel } from './fake-model.ts'
+import { createSessionProject } from './session-project.ts'
+import { createFolder } from './support.ts'
+
+// Requirements W3 and W8 to W10 of docs/spec/mvp.md, on a real light-plan board.
+
+const ROOT = join(import.meta.dirname, '..')
+const LPM = join(ROOT, 'node_modules/.bin/lpm')
+
+type ProviderResult = { code: number | null; output: any; stderr: string }
+
+const HOME = createFolder({})
+
+function runLpm(project: string, ...args: string[]): string {
+  return execFileSync(LPM, args, { cwd: project, env: { ...process.env, LPM_HOME: HOME }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+}
+
+/** A board with the agents RS-1 (Junior) and RS-2 (Senior), the person RS-3 (Ana), and two stories for Junior: T-4 and T-5. */
+function createBoardTemplate(): string {
+  const project = createFolder({})
+  const lpm = (...args: string[]) => runLpm(project, ...args)
+  lpm('init', '--template', 'scrum', '--prefix', 'T', '--local', '--no-omni', '--no-git')
+  for (const name of ['Junior', 'Senior', 'Ana']) lpm('new', 'person', name)
+  lpm('new', 'program', 'Program')
+  lpm('new', 'epic', 'Epic', '--parent', 'T-1')
+  lpm('new', 'feature', 'Feature', '--parent', 'T-2')
+  lpm('new', 'user_story', 'First', '--parent', 'T-3', '--status', 'ready', '--assignee', 'RS-1', '--set', 'priority=high')
+  lpm('new', 'bug', 'Second', '--parent', 'T-3', '--status', 'ready', '--assignee', 'RS-1', '--set', 'priority=low')
+
+  return join(project, '.lpm')
+}
+
+const TEMPLATE = createBoardTemplate()
+
+function createBoard(project = createFolder({})) {
+  cpSync(TEMPLATE, join(project, '.lpm'), { recursive: true })
+  const load = () => loadBoard(findBoardPaths(project)!)
+  const issue = (id: string) => {
+    const { status, assignee, flag, depends_on } = findIssue(load(), id)!
+    return { status, assignee, flag, depends_on }
+  }
+  const comments = (id: string) => listComments(load(), id).map(({ author, body }) => `${author}: ${body}`)
+  const call = (operation: string, input: object = {}) => new Promise<ProviderResult>((resolve) => {
+    const child = spawn(process.execPath, [join(ROOT, 'src/cli.ts'), 'provider', 'lpm', operation], { cwd: project, env: { ...process.env, LPM_HOME: HOME } })
+    let stdout = ''
+    let stderr = ''
+    child.stdout.on('data', (data) => { stdout += data })
+    child.stderr.on('data', (data) => { stderr += data })
+    child.once('close', (code) => resolve({ code, stderr, output: stdout ? JSON.parse(stdout) : undefined }))
+    child.stdin.end(JSON.stringify({ identity: 'RS-1', options: {}, ...input }))
+  })
+  return { issue, comments, call }
+}
+
+const FAILURE = { ticket: 'T-4', message: 'The tests fail.', report: 'I tried two solutions.', branch: 'agent/T-4-attempt-1', action: 'escalate' }
+
+let model: FakeModel
+before(async () => { model = await startFakeModel() })
+after(() => model.close())
+
+describe('lpm provider', { concurrency: 5 }, () => {
+  test('W3: next claims the ticket with the highest priority, and returns null when there is none', async () => {
+    const { call, issue } = createBoard()
+    const first = await call('next')
+    assert.equal(first.output.ticket.id, 'T-4', first.stderr)
+    assert.equal(first.output.ticket.title, 'First')
+    assert.match(first.output.ticket.prompt, /T-4/)
+    assert.equal(first.output.ticket.metadata.type, 'user_story')
+    assert.equal(first.output.ticket.metadata.priority, 'high')
+    assert.equal(issue('T-4').status, 'in_progress')
+    // The first ticket is still in progress, so two workers with one identity do not share a ticket.
+    assert.equal((await call('next')).output.ticket.id, 'T-5')
+    assert.deepEqual((await call('next')).output, { ticket: null })
+  })
+
+  test('W3: two calls at the same time get different tickets', async () => {
+    const { call } = createBoard()
+    const results = await Promise.all([call('next'), call('next')])
+    assert.deepEqual(results.map(({ output }) => output.ticket?.id).sort(), ['T-4', 'T-5'])
+  })
+
+  test('complete closes the ticket and writes the report and the commit', async () => {
+    const { call, issue, comments } = createBoard()
+    await call('next')
+    const { code, stderr } = await call('complete', { ticket: 'T-4', report: 'I added a file.', commit: 'abc123' })
+    assert.equal(code, 0, stderr)
+    assert.equal(issue('T-4').status, 'done')
+    assert.deepEqual(comments('T-4'), ['Junior: I added a file.\n\nCommit: abc123'])
+  })
+
+  test('W8: an escalation to an agent gives the ticket to that agent, who gets it with the history', async () => {
+    const { call, issue, comments } = createBoard()
+    await call('next')
+    await call('fail', { ...FAILURE, escalate: { to: 'RS-2', kind: 'agent', support_ticket: false } })
+    assert.deepEqual(issue('T-4'), { status: 'ready', assignee: 'RS-2', flag: null, depends_on: [] })
+    assert.match(comments('T-4')[0] ?? '', /The tests fail\.[^]*I tried two solutions\.[^]*agent\/T-4-attempt-1/)
+
+    const { output } = await call('next', { identity: 'RS-2' })
+    assert.equal(output.ticket.id, 'T-4')
+    assert.match(output.ticket.prompt, /I tried two solutions\./)
+  })
+
+  test('W9: an escalation to a person flags the ticket, and no agent gets it', async () => {
+    const { call, issue, comments } = createBoard()
+    await call('next')
+    await call('fail', { ...FAILURE, escalate: { to: 'RS-3', kind: 'person', support_ticket: false } })
+    const { assignee, flag } = issue('T-4')
+    assert.deepEqual({ assignee, flag }, { assignee: 'RS-3', flag: 'help' })
+    assert.equal(comments('T-4').length, 1)
+    assert.deepEqual((await call('next', { identity: 'RS-3' })).output, { ticket: null })
+  })
+
+  test('a failure without an escalation target flags the ticket and keeps the assignee', async () => {
+    const { call, issue } = createBoard()
+    await call('next')
+    await call('fail', FAILURE)
+    const { assignee, flag } = issue('T-4')
+    assert.deepEqual({ assignee, flag }, { assignee: 'RS-1', flag: 'help' })
+  })
+
+  test('W10: a support ticket goes to the target, and the first ticket waits for it', async () => {
+    const { call, issue } = createBoard()
+    await call('next')
+    const { code, stderr } = await call('fail', { ...FAILURE, escalate: { to: 'RS-2', kind: 'agent', support_ticket: true } })
+    assert.equal(code, 0, stderr)
+    assert.deepEqual(issue('T-4'), { status: 'ready', assignee: 'RS-1', flag: null, depends_on: ['T-6'] })
+    assert.equal((await call('next')).output.ticket.id, 'T-5')
+
+    const support = await call('next', { identity: 'RS-2' })
+    assert.equal(support.output.ticket.id, 'T-6')
+    assert.match(support.output.ticket.prompt, /T-4 waits for this ticket[^]*The tests fail\./)
+    await call('complete', { identity: 'RS-2', ticket: 'T-6', report: 'Solved.' })
+    assert.equal((await call('next')).output.ticket.id, 'T-4')
+  })
+
+  test('a retry puts the ticket back in the queue of the same agent', async () => {
+    const { call, issue } = createBoard()
+    await call('next')
+    await call('fail', { ...FAILURE, action: 'retry' })
+    assert.deepEqual(issue('T-4'), { status: 'ready', assignee: 'RS-1', flag: null, depends_on: [] })
+  })
+
+  test('an unknown identity and an unknown option stop the call with a message', async () => {
+    const { call } = createBoard()
+    const identity = await call('next', { identity: 'RS-9' })
+    assert.equal(identity.code, 1)
+    assert.match(identity.stderr, /RS-9/)
+    const option = await call('next', { options: { unassigned: true } })
+    assert.equal(option.code, 1)
+    assert.match(option.stderr, /unassigned/)
+  })
+
+  test('a worker completes one ticket and escalates the other through a senior agent to a person', async () => {
+    const { project, git, agent } = createSessionProject(model, {
+      settings: 'guardrails: [check]\n',
+      files: {
+        '.gitignore': '.lpm\n',
+        '.agent_sessions/guardrails/check/guardrail.yml': 'use: command\nmax_blocks: 0\noptions: { run: "test ! -e bad.txt" }\n',
+        ...worker('junior', 'RS-1', '{ to: RS-2, kind: agent }'),
+        ...worker('senior', 'RS-2', '{ to: RS-3, kind: person }'),
+      },
+    })
+    const { issue, comments } = createBoard(project)
+    // The fake model reads its command from the first "RUN" in the brief.
+    for (const [id, command] of [['T-4', 'echo good > good.txt'], ['T-5', 'echo bad > bad.txt']] as const) {
+      const body = join(createFolder({ 'body.md': `RUN ${command}\n` }), 'body.md')
+      runLpm(project, 'set', id, '--body-file', body)
+    }
+    writeFileSync(join(project, 'a.txt'), 'original\n')
+    git('add', '--all')
+    git('commit', '--quiet', '--message', 'start')
+
+    const junior = await agent('run', 'junior')
+    assert.equal(junior.code, 0, junior.stderr)
+    assert.equal(issue('T-4').status, 'done')
+    assert.equal(issue('T-5').assignee, 'RS-2')
+
+    const senior = await agent('run', 'senior')
+    assert.equal(senior.code, 0, senior.stderr)
+    const { assignee, flag } = issue('T-5')
+    assert.deepEqual({ assignee, flag }, { assignee: 'RS-3', flag: 'help' })
+    assert.equal(comments('T-5').length, 2)
+    assert.equal(git('log', '--format=%s', 'main'), 'T-4: First\nstart\n')
+    assert.deepEqual(git('branch', '--format=%(refname:short)').trim().split('\n'), ['agent/T-5-attempt-1', 'agent/T-5-attempt-2', 'main'])
+    assert.equal(git('status', '--porcelain'), '')
+  })
+})
+
+function worker(name: string, identity: string, escalate: string): Record<string, string> {
+  return {
+    [`.agent_sessions/workers/${name}.yml`]: `session_type: dev
+identity: ${identity}
+provider: { command: [agent, provider, lpm] }
+poll_interval: 1s
+idle_timeout: 1s
+escalate: ${escalate}
+`,
+  }
+}

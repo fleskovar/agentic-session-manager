@@ -8,7 +8,7 @@ import { createFolder } from './support.ts'
 async function protect(files: string[], options: Record<string, unknown> = {}) {
   const project = createFolder({ 'tests/a.test.ts': 'original', 'tests/deep/b.test.ts': 'deep', 'src/a.ts': 'code', 'node_modules/x/tests/c.test.ts': 'library' })
   const folder = createFolder({})
-  await GuardrailEngine.start(folder, { project, tools: {}, guardrails: [{ name: 'protected', use: 'protected-files', hooks: ['start', 'after-tool', 'stop'], maxBlocks: 3, options: { files, ...options } }] })
+  await GuardrailEngine.start(folder, { project, canAskForHelp: false, tools: {}, guardrails: [{ name: 'protected', use: 'protected-files', hooks: ['start', 'after-tool', 'stop'], maxBlocks: 3, options: { files, ...options } }] })
   return { engine: await GuardrailEngine.load(folder), file: (path: string) => join(project, path) }
 }
 

@@ -1,0 +1,51 @@
+# Worker
+
+A person starts a worker, and the worker does the tickets of a queue with no person present. A finished ticket has one local commit. A ticket that the worker cannot finish goes to a different agent or to a person.
+
+## Behavior
+
+- `agent run <name>` reads `.agent_sessions/workers/<name>.yml`. It also accepts the path of a file.
+- `agent session new <type> --worker <name>` does the same with a different session type.
+- The worker does not start when the project folder has uncommitted changes. It ignores `.lpm`.
+- Each ticket gets a new session. The worker commits only after all `stop` guardrails allow. It never pushes.
+- The agent can call `ask_for_help` with a reason. The `stop` guardrails do not run then.
+- These results start an escalation: a failed guardrail, `ask_for_help`, `ticket_timeout` and a failed commit.
+- The worker saves unfinished changes in the local branch `agent/<ticket>-attempt-<n>`. Then it restores the start state.
+- A session error, for example a model provider that is not available, returns the ticket and stops the worker with exit code 1.
+- Ctrl+C saves the changes and returns the ticket. `idle_timeout` stops the worker with exit code 0.
+- With `commit: false`, the worker stops after the first ticket with changes, so that a person can review them.
+- `route` changes session settings for tickets with matching metadata, for example `when: { type: bug }`.
+
+## Escalation
+
+`escalate` names the next owner. Give each worker a different target to build a chain, for example a junior agent, a senior agent and a person.
+
+| Setting | Result on the light-plan board |
+| --- | --- |
+| `kind: agent` | Comment, new assignee, status `ready` |
+| `kind: person` | Comment, new assignee, flag `help` |
+| `support_ticket: true` | A new ticket for the target. The first ticket waits for it and stays with the worker. |
+| No `escalate` | Comment and flag `help` |
+
+## Code
+
+- `src/worker/worker.ts`, `runWorker`: the loop and the result of each ticket.
+- `src/worker/git.ts`, `Repository`: commit, save and restore.
+- `src/worker/provider.ts`, `Provider`: the JSON contract with a provider command.
+- `src/worker/config.ts`, `loadWorker`: the worker file.
+- `src/providers/lpm.ts`, `runLpmProvider`: the operations `next`, `complete` and `fail` on a light-plan board.
+- Tests: `test/worker.test.ts`, `test/lpm-provider.test.ts`
+
+## Rules
+
+- The worker saves changes before it restores the folder. It does not use `git reset --hard` or `git clean`.
+- The worker denies `git push` and `git commit`, and it protects `.agent_sessions/`. Without this rule, the agent could change the checks of its own work.
+- The lpm provider does not flag a ticket for an agent, because `lpm` offers no flagged ticket.
+- The lpm provider does not take reviews, because a finished review approves work.
+- A ticket stays in progress when the worker process is killed. A person must return it to the queue.
+- Board actions that `lpm` fires do not run at the time of a change by the provider.
+
+## Related
+
+- [Agent sessions](agent-sessions.md): the session of each ticket.
+- [Guardrails](guardrails.md): the checks before the commit.

@@ -37,6 +37,13 @@ const sessionSettings = z.strictObject({
   opencode: opencodeSettings.default({}),
 })
 
+type SessionSettings = z.infer<typeof sessionSettings>
+
+/** Settings that replace those of a session type. It has no defaults, because a default would replace a value too. */
+export const sessionOverrides = z.strictObject(
+  Object.fromEntries(Object.entries(sessionSettings.shape).map(([key, schema]) => [key, (schema instanceof z.ZodDefault ? schema.unwrap() : schema).optional()])),
+) as unknown as z.ZodType<SessionOverrides>
+
 const projectConfig = z.strictObject({
   /** Commands of external tools. A guardrail command uses them as {name}. */
   tools: z.record(z.string(), z.string()).default({}),
@@ -44,7 +51,9 @@ const projectConfig = z.strictObject({
 
 export type ProjectConfig = z.infer<typeof projectConfig>
 
-export type SessionType = z.infer<typeof sessionSettings> & {
+export type SessionOverrides = Partial<SessionSettings>
+
+export type SessionType = SessionSettings & {
   readonly name: string
   /** Relative package paths in the file start from this folder. */
   readonly folder: string
@@ -81,11 +90,7 @@ export function loadSessionType(project: string, name: string): SessionType {
 
 /** Each key in the overrides file replaces the full value of that key. */
 export function applyOverrides(sessionType: SessionType, file: string): SessionType {
-  const settings = readYaml(file, z.strictObject(sessionSettings.shape).partial())
-  const keys = Object.keys(parseYaml(file) ?? {})
-  // Zod adds the defaults of absent keys, and these must not replace the values of the session type.
-  const present = Object.fromEntries(Object.entries(settings).filter(([key]) => keys.includes(key)))
-  return { ...sessionType, ...present }
+  return { ...sessionType, ...readYaml(file, sessionOverrides) }
 }
 
 function sessionTypeNames(project: string): string[] {

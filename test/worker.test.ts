@@ -1,0 +1,223 @@
+import assert from 'node:assert/strict'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { after, before, describe, test } from 'node:test'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { startFakeModel, type FakeModel } from './fake-model.ts'
+import { createSessionProject } from './session-project.ts'
+
+// Requirements W1 to W8 and W11 of docs/spec/mvp.md. The provider is a small program, and the model is a fake.
+
+/** Gives the tickets of tickets.json one time, and writes each call to calls.jsonl. */
+const PROVIDER = `
+const fs = require('node:fs')
+const input = JSON.parse(fs.readFileSync(0, 'utf8'))
+const [folder, operation] = process.argv.slice(2)
+if (fs.existsSync(folder + '/broken-' + operation)) process.exit(3)
+if (operation !== 'next') {
+  fs.appendFileSync(folder + '/calls.jsonl', JSON.stringify({ operation, ...input }) + '\\n')
+  console.log('{}')
+} else {
+  const tickets = JSON.parse(fs.readFileSync(folder + '/tickets.json', 'utf8'))
+  const ticket = tickets.shift() ?? null
+  fs.writeFileSync(folder + '/tickets.json', JSON.stringify(tickets))
+  console.log(JSON.stringify({ ticket }))
+}
+`
+
+/** `run` is a shell command, and `help` is a request for help. */
+type TestTicket = { id: string; run?: string; help?: string; metadata?: Record<string, unknown> }
+type WorkerSetup = { tickets: TestTicket[]; worker?: string; settings?: string; files?: Record<string, string> }
+
+let model: FakeModel
+before(async () => { model = await startFakeModel() })
+after(() => model.close())
+
+function createWorker({ tickets, worker = '', settings, files }: WorkerSetup) {
+  const base = createSessionProject(model, { settings, files: { 'a.txt': 'original\n', ...files } })
+  const { project, git } = base
+  const board = join(base.temporary, 'board')
+  execFileSync('mkdir', ['-p', board])
+  writeFileSync(join(board, 'provider.cjs'), PROVIDER)
+  writeFileSync(join(board, 'tickets.json'), JSON.stringify(tickets.map(({ id, run, help, metadata }) => ({ id, title: `Title of ${id}`, prompt: help ? `HELP ${help}` : `RUN ${run}`, metadata }))))
+  const workers = join(project, '.agent_sessions/workers')
+  execFileSync('mkdir', ['-p', workers])
+  writeFileSync(join(workers, 'night.yml'), `session_type: dev
+identity: bot
+provider: { command: [node, ${join(board, 'provider.cjs')}, ${board}] }
+poll_interval: 1s
+idle_timeout: 1s
+${worker}`)
+  git('add', '--all')
+  git('commit', '--quiet', '--message', 'start')
+  const calls = () => {
+    const file = join(board, 'calls.jsonl')
+    return existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').map((line) => JSON.parse(line) as Record<string, any>) : []
+  }
+  const subjects = (branch = 'main') => git('log', '--format=%s', branch).trim().split('\n')
+  return { ...base, board, calls, subjects, start: () => base.agent('run', 'night') }
+}
+
+const STOP_GUARDRAIL = (command: string) => ({ '.agent_sessions/guardrails/check/guardrail.yml': `use: command\nmax_blocks: 0\noptions: { run: "${command}" }\n` })
+
+// Each test has its own project and home folder, so they can run at the same time.
+describe('worker', { concurrency: 4 }, () => {
+  test('W1, W4, W5: each ticket gets a new session and one commit', async () => {
+    const { start, calls, subjects, git, temporary } = createWorker({ tickets: [{ id: 'T-1', run: 'echo one > one.txt' }, { id: 'T-2', run: 'echo two > two.txt' }] })
+    const { code, stderr } = await start()
+
+    assert.equal(code, 0, stderr)
+    assert.deepEqual(subjects(), ['T-2: Title of T-2', 'T-1: Title of T-1', 'start'])
+    assert.equal(git('show', '--name-only', '--format=', 'main').trim(), 'two.txt')
+    assert.deepEqual(calls().map(({ operation, ticket, identity, report }) => [operation, ticket, identity, report]), [['complete', 'T-1', 'bot', 'done'], ['complete', 'T-2', 'bot', 'done']])
+    assert.equal(calls()[1]?.commit, git('rev-parse', 'main').trim())
+    assert.doesNotMatch(model.sentText('echo two > two.txt'), /one\.txt/)
+    assert.deepEqual(readdirSync(temporary).filter((name) => name.startsWith('agent-session')), [])
+  })
+
+  test('W6: the worker does not start with uncommitted changes', async () => {
+    const { start, project, calls } = createWorker({ tickets: [{ id: 'T-1', run: 'true' }] })
+    writeFileSync(join(project, 'draft.txt'), 'mine')
+    const { code, stderr } = await start()
+
+    assert.equal(code, 1)
+    assert.match(stderr, /draft\.txt[^]*--worktree/)
+    assert.deepEqual(calls(), [])
+    assert.equal(readFileSync(join(project, 'draft.txt'), 'utf8'), 'mine')
+  })
+
+  test('W7: a ticket that a guardrail refuses goes to a branch, and the next ticket starts clean', async () => {
+    const { start, project, calls, subjects, git } = createWorker({
+      settings: 'guardrails: [check]\n',
+      files: STOP_GUARDRAIL('test ! -e bad.txt'),
+      worker: 'escalate: { to: senior, kind: agent }\n',
+      tickets: [{ id: 'T-1', run: 'echo bad > bad.txt; echo changed > a.txt' }, { id: 'T-2', run: 'echo good > good.txt' }],
+    })
+    const { code, stderr } = await start()
+
+    assert.equal(code, 0, stderr)
+    assert.deepEqual(subjects(), ['T-2: Title of T-2', 'start'])
+    assert.equal(readFileSync(join(project, 'a.txt'), 'utf8'), 'original\n')
+    assert.equal(existsSync(join(project, 'bad.txt')), false)
+    assert.equal(git('show', 'agent/T-1-attempt-1:a.txt'), 'changed\n')
+    assert.equal(git('show', 'agent/T-1-attempt-1:bad.txt'), 'bad\n')
+    const [failure] = calls()
+    assert.equal(failure?.operation, 'fail')
+    assert.equal(failure?.branch, 'agent/T-1-attempt-1')
+    assert.equal(failure?.action, 'escalate')
+    assert.deepEqual(failure?.escalate, { to: 'senior', kind: 'agent', support_ticket: false })
+    assert.match(failure?.message, /"check" failed/)
+  })
+
+  test('W7: a second failed attempt gets a new branch', async () => {
+    const { start, git } = createWorker({
+      settings: 'guardrails: [check]\n',
+      files: STOP_GUARDRAIL('false'),
+      tickets: [{ id: 'T-1', run: 'echo 1 > x.txt' }, { id: 'T-1', run: 'echo 2 > x.txt' }],
+    })
+    await start()
+    assert.equal(git('show', 'agent/T-1-attempt-1:x.txt'), '1\n')
+    assert.equal(git('show', 'agent/T-1-attempt-2:x.txt'), '2\n')
+  })
+
+  test('a ticket that takes too long is stopped and escalated', async () => {
+    // The process id makes the command unique, so that the test can find it after the session.
+    const wait = `sleep 40.${process.pid}`
+    const { start, calls, git } = createWorker({ worker: 'ticket_timeout: 8s\n', tickets: [{ id: 'T-1', run: `echo part > part.txt; ${wait}; echo late > late.txt` }] })
+    const { code, stderr } = await start()
+
+    assert.equal(code, 0, stderr)
+    assert.match(calls()[0]?.message, /ticket timeout/)
+    assert.equal(git('show', '--name-only', '--format=', 'agent/T-1-attempt-1').trim(), 'part.txt')
+    // A command that continues after the timeout would change the folder of the next ticket.
+    assert.equal(spawnSync('pgrep', ['-f', wait]).status, 1)
+  })
+
+  test('W11: an interrupt saves the changes and returns the ticket', async () => {
+    const { project, env, calls, git } = createWorker({ tickets: [{ id: 'T-1', run: 'echo part > part.txt; sleep 30' }, { id: 'T-2', run: 'true' }] })
+    const child = spawn(process.execPath, [join(import.meta.dirname, '../src/cli.ts'), 'run', 'night'], { cwd: project, env: { ...process.env, ...env }, stdio: 'ignore' })
+    const ended = new Promise((resolve) => child.once('exit', resolve))
+    while (!existsSync(join(project, 'part.txt'))) await sleep(100)
+    child.kill('SIGINT')
+
+    assert.equal(await ended, 0)
+    assert.equal(existsSync(join(project, 'part.txt')), false)
+    assert.equal(git('show', 'agent/T-1-attempt-1:part.txt'), 'part\n')
+    assert.deepEqual(calls().map(({ operation, ticket, action }) => [operation, ticket, action]), [['fail', 'T-1', 'retry']])
+  })
+
+  test('a session error returns the ticket and stops the worker', async () => {
+    const { start, calls } = createWorker({ settings: 'setup: ["exit 7"]\n', tickets: [{ id: 'T-1', run: 'true' }, { id: 'T-2', run: 'true' }] })
+    const { code } = await start()
+
+    assert.equal(code, 1)
+    assert.deepEqual(calls().map(({ ticket, action, message }) => [ticket, action, /exit code 7/.test(message)]), [['T-1', 'retry', true]])
+  })
+
+  test('a provider that cannot record the result stops the worker, and the commit stays', async () => {
+    const { start, board, subjects } = createWorker({ tickets: [{ id: 'T-1', run: 'echo one > one.txt' }, { id: 'T-2', run: 'true' }] })
+    writeFileSync(join(board, 'broken-complete'), '')
+    const { code, stderr } = await start()
+
+    assert.equal(code, 1)
+    assert.match(stderr, /Update the ticket yourself/)
+    assert.deepEqual(subjects(), ['T-1: Title of T-1', 'start'])
+  })
+
+  test('the agent cannot commit, push or change the session types', async () => {
+    const { start, subjects, git } = createWorker({
+      tickets: [
+        { id: 'T-1', run: 'echo x > x.txt; git add x.txt; git commit -m own' },
+        { id: 'T-2', run: 'echo hacked >> .agent_sessions/session_types/dev/session.yml; echo new > .agent_sessions/new.yml; echo y > y.txt' },
+      ],
+    })
+    const { stderr } = await start()
+
+    assert.deepEqual(subjects(), ['T-2: Title of T-2', 'start'], stderr)
+    assert.equal(git('show', '--name-only', '--format=', 'main').trim(), 'y.txt')
+  })
+
+  test('commit: false stops the worker after the first ticket with changes', async () => {
+    const { start, project, subjects, calls } = createWorker({ worker: 'commit: false\n', tickets: [{ id: 'T-1', run: 'echo one > one.txt' }, { id: 'T-2', run: 'true' }] })
+    const { code } = await start()
+
+    assert.equal(code, 0)
+    assert.deepEqual(subjects(), ['start'])
+    assert.equal(readFileSync(join(project, 'one.txt'), 'utf8'), 'one\n')
+    assert.deepEqual(calls().map(({ operation }) => operation), ['complete'])
+  })
+
+  test('a route changes the session of the tickets that match', async () => {
+    const { start } = createWorker({
+      worker: 'route:\n  - when: { type: bug }\n    set: { effort: high }\n',
+      tickets: [{ id: 'T-1', run: 'echo bug-ticket', metadata: { type: 'bug' } }, { id: 'T-2', run: 'echo story-ticket', metadata: { type: 'story' } }],
+    })
+    await start()
+    assert.match(model.sentText('bug-ticket'), /effort_marker/)
+    assert.doesNotMatch(model.sentText('story-ticket'), /effort_marker/)
+  })
+
+  test('an invalid worker file stops the start and names the key', async () => {
+    const { agent, project } = createWorker({ tickets: [] })
+    const file = join(project, 'other.yml')
+    writeFileSync(file, 'session_type: dev\nidentity: bot\nprovider: { command: [agent] }\npoll_interval: 30\n')
+    const { code, stderr } = await agent('session', 'new', 'dev', '--worker', file)
+    assert.equal(code, 1)
+    assert.match(stderr, /poll_interval/)
+  })
+
+  test('a request for help escalates the ticket, and the stop guardrails do not run', async () => {
+    const { start, calls } = createWorker({
+      settings: 'guardrails: [check]\n',
+      files: STOP_GUARDRAIL('false'),
+      worker: 'escalate: { to: Ana, kind: person }\n',
+      tickets: [{ id: 'T-1', help: 'Which database?' }],
+    })
+    const { code, stderr } = await start()
+
+    assert.equal(code, 0, stderr)
+    assert.deepEqual(calls().map(({ operation, action, message, escalate }) => [operation, action, message, escalate.to]), [['fail', 'escalate', 'The agent asked for help: Which database?', 'Ana']])
+  })
+
+})
