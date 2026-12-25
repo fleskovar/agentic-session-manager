@@ -1,0 +1,30 @@
+# Agent sessions
+
+A person starts an OpenCode agent with the model, the assets and the permissions of a session type. The project files do not change, so a person can try a new set of assets without risk to the present set.
+
+## Behavior
+
+- `agent session list` prints the session types of the closest project folder.
+- `agent session new <name>` opens the OpenCode interface. `--prompt` does one task and exits.
+- `project_assets` selects the project assets that the agent sees: `none`, `instructions` (the default) or `all`.
+- The values `none` and `instructions` also hide the personal skills of the user.
+- `setup` commands run in the project folder before the agent. A command that fails stops the start.
+- `--overrides-file` replaces the full value of each key that the file contains.
+- The tool deletes the session folder at the end. `--keep` keeps it.
+- Sessions can run at the same time. On a new computer, let the first session start before you start a second one, because OpenCode creates its database then.
+- An invalid file, an unknown name or a model that is not available gives exit code 1.
+
+## Code
+
+- `src/cli.ts`: arguments and output.
+- `src/config.ts`, `loadSessionType`, `applyOverrides`: files and validation.
+- `src/session.ts`, `runSession`: session folder, `apm`, OpenCode configuration and process.
+- `src/agent-file.ts`, `toOpenCodeAgent`: conversion of Claude Code agent files.
+- Tests: `test/config.test.ts`, `test/agent-file.test.ts`, `test/session.test.ts`
+
+## Rules
+
+- The session permits only the provider of its model. Without this rule, OpenCode can send the code to a different provider.
+- Write each `deny` rule as a permission and as a policy. An agent file can override a permission, but not a policy.
+- A Claude Code tool with no equivalent stays denied. A guess can give an agent more access than its author permitted.
+- The end-to-end tests use a fake model and a blocked proxy. They must not call a real provider.

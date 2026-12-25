@@ -1,0 +1,26 @@
+{
+  "name": "agent-sessions",
+  "version": "0.1.0",
+  "description": "Start OpenCode agents with a selected set of assets and guardrails",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "agent": "src/cli.ts"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test 'test/**/*.test.ts'",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@opencode/cli": "2.6.7",
+    "yaml": "2.9.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "typescript": "7.1.2"
+  }
+}

@@ -1,0 +1,176 @@
+# Agent sessions: MVP specification
+
+Status: baseline, 2026-12-25.
+If the two documents disagree, obey this document.
+
+## 1. Purpose
+
+`agent` is a command-line tool. It starts an OpenCode agent on a project with a selected set of skills, sub-agents, MCP servers and guardrails. The project folder does not change. The set comes from a temporary folder.
+
+## 2. Terms
+
+| Term | Meaning |
+| --- | --- |
+| Session type | A YAML file that names the model, the permissions, the agent package and the guardrails of a session. |
+| Session | One run of a session type. Each session has its own temporary folder. |
+| Session folder | The temporary folder of one session. OpenCode reads its configuration from this folder. |
+| Agent package | The skills, sub-agents, instructions and MCP servers that `apm` installs into the session folder. |
+| Guardrail | A check that runs at a fixed point of the session and returns `allow` or `block`. |
+| Worker | A loop that gets tickets from a provider and runs one new session for each ticket. |
+| Provider | A command that gives tickets to a worker and records their results. |
+| Escalation | The transfer of a ticket that a worker cannot finish to a different agent or person. |
+
+## 3. Decisions
+
+| Topic | Decision |
+| --- | --- |
+| Scope | Interactive sessions, guardrails, and a worker with an `lpm` provider. |
+| Harness | OpenCode V2, through its CLI, at a pinned version. The two modes start OpenCode in the same way. |
+| Language | TypeScript on Node. |
+| Guardrail logic | TypeScript functions with no OpenCode types, and a `command` guardrail that needs only YAML. |
+| Project assets | Configurable for each session type. The default hides project assets and keeps the project instructions. |
+| Ticket state | The worker changes it through the provider. The agent does not. |
+| Workspace | The current folder. `--worktree` selects a new git worktree. |
+| Git | One local commit for each finished ticket. The worker never pushes. |
+| Unfinished work | The worker commits it to a local branch and returns to a clean state. |
+| Permissions | With no person present, a tool call is allowed unless a rule denies it. An interactive session uses the OpenCode defaults. |
+
+## 4. Files
+
+```text
+.agent_sessions/
+├─ config.yml                      paths of external tools
+├─ guardrails/<name>/guardrail.yml  and, if necessary, guardrail.ts
+├─ session_types/<name>/session.yml
+└─ workers/<name>.yml
+```
+
+### 4.1 session.yml
+
+```yaml
+description: Writes and tests code
+model: anthropic/claude-sonnet-5-6
+effort: high                  # an OpenCode model variant
+project_assets: instructions  # none | instructions | all
+apm:                          # the dependencies block of apm.yml
+  - fleskovar/agent_assets/packages/software-developer
+mcp: []
+permissions:
+  - { action: shell, resource: "git push *", effect: deny }
+setup:                        # commands that run in the project folder
+  - npm ci
+guardrails: [tests, protected-tests]
+opencode: {}                  # more OpenCode settings, for example a custom provider
+```
+
+### 4.2 guardrail.yml
+
+```yaml
+use: command                  # a built-in guardrail, or ./guardrail.ts
+on: stop                      # stop | before-tool | after-tool
+max_blocks: 3
+options:
+  run: npm test
+dependencies:
+  python: [pytest-testmon]
+```
+
+### 4.3 Worker file
+
+```yaml
+session_type: developer
+identity: RS-2                # the agent on the board
+provider: { command: [agent, provider, lpm], options: {} }
+poll_interval: 30s
+idle_timeout: 30m             # the worker exits after this time without a ticket
+ticket_timeout: 60m
+commit: true
+escalate: { to: RS-3, kind: agent, support_ticket: false }  # kind: agent | person
+guardrails: { disable: [], enable: [] }
+route:                        # ticket metadata to session parameters
+  - when: { type: bug }
+    set: { effort: high }
+```
+
+## 5. Requirements
+
+### 5.1 Sessions
+
+- **S1.** `agent session list` prints each session type and its description.
+- **S2.** `agent session new <name>` creates the session folder, installs the agent package, runs `setup`, and starts OpenCode in the project folder.
+- **S3.** The tool writes no file in the project folder, except files that `setup` commands or guardrails write.
+- **S4.** `project_assets: none` hides project skills, sub-agents, plugins, MCP servers and instructions. `instructions` hides the same assets, but loads the root `AGENTS.md`, or `CLAUDE.md` if there is no `AGENTS.md`. These two values also hide the personal skills of the user. `all` hides no project asset.
+- **S5.** Each session has a different folder. Two sessions of one project can run at the same time.
+- **S6.** The tool deletes the session folder when the session ends. `--keep` keeps it.
+- **S7.** An invalid file stops the start. The message names the file, the key and the valid values.
+- **S8.** The session uses only the provider in `model`. If the model is not available, the session fails. It never uses a different model.
+- **S9.** `--overrides-file` (`-of`) merges a YAML file over the session type. `--guardrails-disable` and `--guardrails-enable` change the guardrails of one session.
+- **S11.** `--prompt <text>` does one task with no person present, then exits. The worker uses the same path.
+- **S12.** No agent file can override a `deny` rule of the session type.
+- **S10.** `agent session guardrails <name>` lists the guardrails of a session type.
+
+### 5.2 Guardrails
+
+- **G1.** A guardrail receives an event and its options. It returns `allow`, or `block` with a reason. The agent reads the reason.
+- **G2.** `stop` runs when the agent is ready to finish. A `block` keeps the agent at work. `before-tool` can prevent a tool call. `after-tool` can add text to the result.
+- **G3.** A guardrail that throws an error blocks. It does not allow by accident.
+- **G4.** After `max_blocks` consecutive blocks on `stop`, the session ends as failed. The default is 3. An interactive session shows the guardrail that fails. A worker escalates the ticket.
+- **G5.** A guardrail can keep state for the duration of a session.
+- **G6.** All `stop` guardrails run, and the agent receives all reasons in one message.
+- **G7.** `agent guardrails install` installs the dependencies of the guardrails after confirmation. `agent guardrails prune` offers to delete dependencies that no guardrail needs. The tool deletes only dependencies that it installed.
+
+| Built-in guardrail | Behaviour |
+| --- | --- |
+| `command` | Runs a command. An exit code that is not 0 blocks, and the end of the output is the reason. An optional `fix` command runs first. |
+| `protected-files` | Restores changed files that match a list, and tells the agent that the change is forbidden. It keeps the content that each file had at the start of the session, also when that content was not committed. |
+| `coverage-floor` | Blocks when the coverage is more than X points below the value at the start of the session. |
+| `progressive-tests` | Runs only the tests that the changes affect. Python uses `pytest-testmon`. C# uses the project references in `.csproj` files. |
+| `cdec` | Runs `cdec check`, with parameters for the rule files and for duplicate code. |
+
+Tests, linters and type checkers are examples of the `command` guardrail.
+
+### 5.3 Worker
+
+- **W1.** `agent session new <name> --worker <file>` starts a worker. `agent run <file>` does the same with the session type in the file.
+- **W2.** The worker calls the provider with one of the operations `next`, `complete` or `fail`. The input is one JSON object on stdin. The output is one JSON object on stdout.
+- **W3.** `next` claims a ticket and returns `id`, `title`, `prompt` and `metadata`, or returns `{"ticket": null}`.
+- **W4.** The worker calls `complete` only after all `stop` guardrails allow.
+- **W5.** Each ticket gets a new session.
+- **W6.** The worker does not start in a folder that has uncommitted changes. The message suggests `--worktree`.
+- **W7.** On failure, the worker commits the changes to `agent/<ticket>-attempt-<n>`, restores the start state, and calls `fail` with the reason and the branch.
+- **W8.** The `lpm` provider escalates to an agent with a comment, a new assignee and the status `ready`. It does not flag the ticket, because `lpm` does not offer flagged tickets.
+- **W9.** The `lpm` provider escalates to a person with the same comment and assignee, and flags the ticket with the reason `help`.
+- **W10.** With `support_ticket: true`, the provider creates a new ticket for the escalation target. The original ticket waits for it.
+- **W11.** `idle_timeout` and Ctrl+C stop the worker. Ctrl+C does not lose the changes of the current ticket.
+
+### 5.4 Worktrees
+
+- **T1.** `agent worktree new <name>` creates a git worktree. The key `worktree` in `config.yml` lists the paths to link, the paths to copy and the commands to run.
+- **T2.** `--no-link` copies nothing and links nothing, and runs only the commands. Use it for an independent environment.
+
+### 5.5 Records
+
+- **R1.** Each session appends one JSON record to a log outside the project folder. The record contains the session type, the model, the duration, the cost, the tokens, the tools, the skills, the sub-agents and the guardrail results.
+- **R2.** `agent stats` prints totals for each session type and model.
+
+## 6. Security
+
+- A session type runs commands from its files. Treat a session type from the internet as code. Read it before you use it.
+- The default permission is `allow`, also for a worker with no person present. The included session types deny `git push`. A deny rule is not a sandbox.
+- Hidden assets are not secret. The agent can still read a file in the project folder.
+
+## 7. Not in the MVP
+
+- A marketplace or registry for session types and guardrails.
+- An adapter for Claude Code or other harnesses.
+- Publication to npm. Node does not run TypeScript files from `node_modules`, so a published package needs a build step.
+- Providers other than `lpm`. The contract in 5.3 permits them.
+
+## 8. Risks
+
+| Risk | Control |
+| --- | --- |
+| The `stop` guardrail uses the OpenCode hook `experimental.idle`, which can change. | The OpenCode version is pinned. An end-to-end test covers the hook. |
+| OpenCode selected a hosted model when the configured model was not usable (observed with version 2.6.7). | S8. A test checks that the session fails. |
+| `apm install` does not install instructions for OpenCode. | The tool runs `apm compile` and adds the result to the OpenCode configuration. |
+| OpenCode ignores an agent file with a Claude Code `tools` list, and shows no warning (observed with version 2.6.7). | The tool converts the list to permissions. A tool with no equivalent stays denied, and the tool prints a warning. |

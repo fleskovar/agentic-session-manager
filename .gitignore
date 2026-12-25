@@ -8,3 +8,4 @@ apm_modules/
 .lpm-apm/
 apm_modules/
 .mcp.json
+node_modules/

@@ -1,0 +1,35 @@
+# Agent sessions
+
+`agent` starts an OpenCode agent on a project with a selected set of skills, sub-agents, MCP servers and permissions. It keeps this set in a temporary folder, so the project files do not change.
+
+## Requirements
+
+- Node 24 or later
+- [`apm`](https://github.com/microsoft/apm)
+- Credentials for a model provider. For example, set `ANTHROPIC_API_KEY`.
+
+## Install
+
+```sh
+npm install
+npm link
+```
+
+## Use
+
+```sh
+agent session list
+agent session new reviewer
+agent session new developer --prompt "Add a test for applyOverrides"
+```
+
+A session type is a file `.agent_sessions/session_types/<name>/session.yml`. This project has two examples. The [specification](docs/spec/mvp.md) describes all keys. The [plan](docs/spec/plan.md) shows the parts that do not exist yet: guardrails, workers, worktrees and reports.
+
+A session type runs commands on your computer. Read a session type from another person before you use it.
+
+## Develop
+
+```sh
+npm test
+npm run typecheck
+```
