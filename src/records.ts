@@ -1,11 +1,11 @@
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { SessionType } from './config.ts'
-import type { EngineOutcome } from './guardrails/engine.ts'
+import type { EngineOutcome, VerdictCounts } from './guardrails/engine.ts'
 import type { Activity } from './opencode/activity.ts'
 import { stateFolder } from './state.ts'
 
-export type SessionRecord = {
+export interface SessionRecord {
   /** The start time in ISO 8601 format. */
   time: string
   project: string
@@ -20,14 +20,22 @@ export type SessionRecord = {
   asked_for_help: boolean
   /** In US dollars, from the prices that OpenCode knows. */
   cost: number
-  tokens: { input: number; output: number; reasoning: number; cache_read: number; cache_write: number }
+  tokens: TokenCounts
   tools: Record<string, number>
   skills: Record<string, number>
   agents: Record<string, number>
-  guardrails: EngineOutcome['counts']
+  guardrails: Record<string, VerdictCounts>
 }
 
-type EndedSession = {
+export interface TokenCounts {
+  input: number
+  output: number
+  reasoning: number
+  cache_read: number
+  cache_write: number
+}
+
+interface EndedSession {
   start: Date
   project: string
   sessionType: SessionType

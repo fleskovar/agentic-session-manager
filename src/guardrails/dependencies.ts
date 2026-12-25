@@ -3,12 +3,17 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { UserError } from '../config.ts'
 import { projectStateFolder } from '../state.ts'
-import { guardrailNames, loadGuardrails } from './config.ts'
+import { guardrailNames, loadGuardrails, type GuardrailDependencies } from './config.ts'
 
-const ECOSYSTEMS = ['python', 'npm'] as const
-type Ecosystem = (typeof ECOSYSTEMS)[number]
+type Ecosystem = 'python' | 'npm'
 
-type DependencyOptions = { project: string; tools: Record<string, string>; confirm: (question: string) => Promise<boolean> }
+const ECOSYSTEMS: readonly Ecosystem[] = ['python', 'npm']
+
+interface DependencyOptions {
+  project: string
+  tools: Record<string, string>
+  confirm: (question: string) => Promise<boolean>
+}
 
 /** Installs what is missing, and records it, so that "prune" never deletes a dependency of the user. */
 export async function installDependencies(options: DependencyOptions): Promise<void> {
@@ -86,16 +91,14 @@ function run(project: string, command: string, stdout: 'pipe' | 2 = 2): string {
   return result.stdout ?? ''
 }
 
-type Installed = Record<Ecosystem, string[]>
-
 /** Outside the project, because the installed packages can be different on each computer. */
 function installedFile(project: string): string {
   return join(projectStateFolder(project), 'installed.json')
 }
 
-function readInstalled(project: string): Installed {
+function readInstalled(project: string): GuardrailDependencies {
   const file = installedFile(project)
-  return { python: [], npm: [], ...(existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Partial<Installed>) : {}) }
+  return { python: [], npm: [], ...(existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Partial<GuardrailDependencies>) : {}) }
 }
 
 function writeInstalled(project: string, ecosystem: Ecosystem, names: string[]): void {

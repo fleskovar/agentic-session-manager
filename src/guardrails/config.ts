@@ -10,8 +10,13 @@ const seconds = z.number().positive()
 
 const numberPattern = z.string().refine(isPatternWithGroup, 'use a regular expression with one group that contains the number')
 
+interface BuiltInGuardrail {
+  options: z.ZodType<Record<string, unknown>>
+  hooks?: Hook[]
+}
+
 /** The options of each built-in guardrail, and the hooks that it needs. Without hooks, the user selects them with "on". */
-const BUILT_IN: Record<string, { options: z.ZodType<Record<string, unknown>>; hooks?: Hook[] }> = {
+const BUILT_IN: Record<string, BuiltInGuardrail> = {
   command: { options: z.strictObject({ run: z.string(), fix: z.string().optional(), timeout: seconds.optional() }) },
   'protected-files': {
     options: z.strictObject({ files: z.array(z.string()).min(1), new_files: z.enum(['allow', 'delete']).optional() }),
@@ -58,9 +63,15 @@ function isPatternWithGroup(pattern: string): boolean {
   }
 }
 
-export type GuardrailDefinition = GuardrailSettings & {
+export interface GuardrailDefinition extends GuardrailSettings {
   description: string
-  dependencies: { python: string[]; npm: string[] }
+  dependencies: GuardrailDependencies
+}
+
+/** The packages that a guardrail needs. */
+export interface GuardrailDependencies {
+  python: string[]
+  npm: string[]
 }
 
 export function guardrailNames(project: string): string[] {
@@ -74,7 +85,10 @@ export function loadGuardrails(project: string, names: readonly string[]): Guard
   return [...new Set(names)].map((name) => loadGuardrail(project, name))
 }
 
-type GuardrailChanges = { enable: readonly string[]; disable: readonly string[] }
+export interface GuardrailChanges {
+  enable: readonly string[]
+  disable: readonly string[]
+}
 
 /** The guardrails of one session. A name that has no effect is probably a typing error, so it stops the start. */
 export function selectGuardrails(names: readonly string[], { enable, disable }: GuardrailChanges): string[] {

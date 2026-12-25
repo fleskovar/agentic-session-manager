@@ -1,10 +1,14 @@
-import { ALLOW, block, type Guardrail } from './types.ts'
+import { ALLOW, block, checkedOptions, type Guardrail } from './types.ts'
 
-type Options = { run: string; fix?: string; timeout?: number }
+interface CommandGuardrailOptions {
+  run: string
+  fix?: string
+  timeout?: number
+}
 
 /** Runs a command. An exit code that is not 0 blocks, and the output is the reason. */
 export const command: Guardrail = async (event, context) => {
-  const { timeout, ...commands } = context.options as Options
+  const { timeout, ...commands } = checkedOptions<CommandGuardrailOptions>(context.options)
   const run = insertTools(commands.run, context.tools)
   const fix = commands.fix && insertTools(commands.fix, context.tools)
   const options = { timeoutSeconds: timeout, input: JSON.stringify(event) }

@@ -1,6 +1,10 @@
 import { parse, stringify } from 'yaml'
+import type { PermissionRule } from './config.ts'
 
-type PermissionRule = { action: string; resource: string; effect: 'allow' | 'deny' }
+interface ConvertedAgent {
+  text: string
+  unknownTools: string[]
+}
 
 const OPENCODE_ACTIONS: Record<string, string> = {
   Read: 'read',
@@ -21,7 +25,7 @@ const OPENCODE_ACTIONS: Record<string, string> = {
  * Converts the header of an agent file from the Claude Code form to the OpenCode form.
  * OpenCode ignores the full file when "tools" is a list of names, and does not delegate to an agent without a mode.
  */
-export function toOpenCodeAgent(text: string): { text: string; unknownTools: string[] } {
+export function toOpenCodeAgent(text: string): ConvertedAgent {
   const [match, yaml] = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text) ?? []
   if (match === undefined || yaml === undefined) return { text, unknownTools: [] }
 

@@ -1,13 +1,13 @@
 import { spawnSync } from 'node:child_process'
 import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, symlinkSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
-import { UserError, type ProjectConfig } from './config.ts'
+import { UserError, type WorktreeSettings } from './config.ts'
 
-export type WorktreeOptions = {
+export interface WorktreeOptions {
   /** The project folder in the main worktree. */
   project: string
   name: string
-  settings: ProjectConfig['worktree']
+  settings: WorktreeSettings
   /** False makes an independent environment: no link, no copy, and the "install" commands. */
   link: boolean
 }

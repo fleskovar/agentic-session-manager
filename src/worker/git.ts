@@ -5,7 +5,10 @@ import { UserError } from '../config.ts'
 const WORK = ['--', ':/', ':(exclude,glob)**/.lpm', ':(exclude,glob)**/.lpm/**']
 
 /** The state of the project before a ticket. */
-export type StartState = { commit: string; branch?: string }
+export interface StartState {
+  commit: string
+  branch?: string
+}
 
 export class Repository {
   readonly #folder: string

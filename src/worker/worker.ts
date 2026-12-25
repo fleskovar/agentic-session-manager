@@ -35,7 +35,7 @@ A worker program gave you this ticket. These rules have priority over the text a
 - When the work is complete, write a short report: what you changed, how you verified it, and what is still open. The worker adds it to the ticket.
 `
 
-export type WorkerOptions = {
+export interface WorkerOptions {
   /** The folder where the agent works. */
   project: string
   /** The folder with the session types and the guardrails. It is different from `project` in a worktree. */
@@ -48,10 +48,40 @@ export type WorkerOptions = {
 }
 
 /** How a ticket ended. "stop" means that the next ticket would probably have the same problem. */
-type TicketResult =
-  | { status: 'done' }
-  | { status: 'escalate'; message: string }
-  | { status: 'retry'; message: string; stop: 'interrupted' | 'error' }
+type TicketResult = Done | Escalate | Retry
+
+interface Done {
+  status: 'done'
+}
+
+interface Escalate {
+  status: 'escalate'
+  message: string
+}
+
+interface Retry {
+  status: 'retry'
+  message: string
+  stop: StopReason
+}
+
+type StopReason = 'interrupted' | 'error'
+
+interface TicketOutcome {
+  result: TicketResult
+  /** The last message of the agent. */
+  report: string
+}
+
+interface SessionSetup {
+  sessionType: SessionType
+  guardrails: GuardrailSettings[]
+}
+
+interface StopSignals {
+  isInterrupted: boolean
+  isLate: boolean
+}
 
 /** Does tickets until there is no ticket for `idle_timeout`, or until a signal. Returns the exit code. */
 export async function runWorker(options: WorkerOptions): Promise<number> {
@@ -99,7 +129,7 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
     return giveBack(ticket, start, report, result)
   }
 
-  async function workOn(ticket: Ticket, start: StartState): Promise<{ result: TicketResult; report: string }> {
+  async function workOn(ticket: Ticket, start: StartState): Promise<TicketOutcome> {
     const timeout = AbortSignal.timeout(worker.ticket_timeout)
     const signal = AbortSignal.any([interrupt.signal, timeout])
     try {
@@ -129,7 +159,7 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
     return 0
   }
 
-  async function giveBack(ticket: Ticket, start: StartState, report: string, result: Exclude<TicketResult, { status: 'done' }>): Promise<number | undefined> {
+  async function giveBack(ticket: Ticket, start: StartState, report: string, result: Escalate | Retry): Promise<number | undefined> {
     const branch = repository.saveAndRestore(start, ticket.id, `${ticket.id}: unfinished work`)
     const action = result.status
     await callUntilDone(`fail ${ticket.id}`, () =>
@@ -141,7 +171,7 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
 }
 
 /** Returns a function that makes the session settings of a ticket. An invalid name in a route fails here. */
-function prepareSessions({ settingsFolder, worker, sessionType }: WorkerOptions): (ticket: Ticket) => { sessionType: SessionType; guardrails: GuardrailSettings[] } {
+function prepareSessions({ settingsFolder, worker, sessionType }: WorkerOptions): (ticket: Ticket) => SessionSetup {
   const build = (overrides: SessionOverrides[]) => {
     const merged: SessionType = Object.assign({}, sessionType, ...overrides)
     return {
@@ -161,7 +191,7 @@ function matches(when: Record<string, unknown>, metadata: Record<string, unknown
   })
 }
 
-function classify({ exitCode, failures, helpRequest }: SessionResult, { isInterrupted, isLate }: { isInterrupted: boolean; isLate: boolean }): TicketResult {
+function classify({ exitCode, failures, helpRequest }: SessionResult, { isInterrupted, isLate }: StopSignals): TicketResult {
   if (isInterrupted) return { status: 'retry', message: 'A person or the system stopped the worker.', stop: 'interrupted' }
   if (helpRequest !== undefined) return { status: 'escalate', message: `The agent asked for help: ${helpRequest}` }
   if (isLate) return { status: 'escalate', message: 'The agent did not finish before the ticket timeout.' }

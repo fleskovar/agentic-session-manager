@@ -1,10 +1,17 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-export type Usage = { cost: number; input: number; output: number; reasoning: number; cacheRead: number; cacheWrite: number }
+export interface Usage {
+  cost: number
+  input: number
+  output: number
+  reasoning: number
+  cacheRead: number
+  cacheWrite: number
+}
 
 /** What the agent did in a session. The plugin writes it, and the tool reads it after OpenCode ends. */
-export type Activity = {
+export interface Activity {
   /** The last total of each OpenCode session: the main agent and each sub-agent. */
   usage: Record<string, Usage>
   /** The number of calls for each name. */

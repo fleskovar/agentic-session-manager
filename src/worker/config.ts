@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { z } from 'zod'
-import { readYaml, sessionOverrides, UserError } from '../config.ts'
+import { readYaml, sessionOverrides, UserError, type SessionOverrides } from '../config.ts'
+import type { GuardrailChanges } from '../guardrails/config.ts'
 
 const WORKERS = '.agent_sessions/workers'
 const MILLISECONDS = { s: 1000, m: 60_000, h: 3_600_000 }
@@ -36,8 +37,38 @@ const workerFile = z.strictObject({
   message: 'use a different agent or person than "identity". Otherwise the worker gets the same ticket again.',
 })
 
-export type WorkerConfig = z.infer<typeof workerFile>
-export type Escalation = z.infer<typeof escalation>
+/** The content of a worker file. The times are in milliseconds. */
+export interface WorkerConfig {
+  session_type: string
+  identity: string
+  provider: ProviderCommand
+  poll_interval: number
+  idle_timeout: number
+  ticket_timeout: number
+  commit: boolean
+  escalate?: Escalation
+  guardrails: GuardrailChanges
+  route: Route[]
+}
+
+export interface ProviderCommand {
+  command: string[]
+  options: Record<string, unknown>
+}
+
+export interface Escalation {
+  to: string
+  kind: OwnerKind
+  support_ticket: boolean
+}
+
+export type OwnerKind = 'agent' | 'person'
+
+/** Changes the session settings for the tickets that match. */
+export interface Route {
+  when: Record<string, string | number | boolean>
+  set: SessionOverrides
+}
 
 /** `nameOrFile` is a name in the workers folder of the project, or the path of a file. */
 export function loadWorker(project: string, nameOrFile: string): WorkerConfig {

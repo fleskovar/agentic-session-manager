@@ -17,22 +17,44 @@ const BUILT_IN: Record<string, Guardrail> = {
   cdec,
 }
 
-export type GuardrailFailure = { name: string; reason: string }
+export interface GuardrailFailure {
+  name: string
+  reason: string
+}
 
 /** What the agent must do after the stop guardrails: finish, or continue with a message. */
-export type StopDecision = { action: 'finish' } | { action: 'continue'; message: string }
+export type StopDecision = Finish | Continue
+
+export interface Finish {
+  action: 'finish'
+}
+
+export interface Continue {
+  action: 'continue'
+  message: string
+}
 
 /** The result that the tool reads after OpenCode ends. */
-export type EngineOutcome = {
+export interface EngineOutcome {
   /** False when the agent finished before the stop guardrails could run. */
   checked: boolean
   failures: GuardrailFailure[]
-  counts: Record<string, { allow: number; block: number }>
+  counts: Record<string, VerdictCounts>
   /** The reason why the agent cannot do the task. */
   helpRequest?: string
 }
 
-type LoadedGuardrail = GuardrailSettings & { check: Guardrail; state: Record<string, unknown>; folder: string }
+/** How often a guardrail gave each verdict. */
+export interface VerdictCounts {
+  allow: number
+  block: number
+}
+
+interface LoadedGuardrail extends GuardrailSettings {
+  check: Guardrail
+  state: Record<string, unknown>
+  folder: string
+}
 
 /** Runs guardrails. It contains no knowledge of OpenCode, so a different harness can use it. */
 export class GuardrailEngine {
@@ -123,7 +145,8 @@ export class GuardrailEngine {
     return failures
   }
 
-  async #check({ check, state, folder, options }: LoadedGuardrail, event: GuardrailEvent): Promise<GuardrailResult> {
+  async #check(guardrail: LoadedGuardrail, event: GuardrailEvent): Promise<GuardrailResult> {
+    const { check, state, folder, options } = guardrail
     const { project, tools } = this.#settings
     try {
       const result = await check(event, { project, options, state, folder, tools, run: (text, commandOptions) => runCommand(text, project, commandOptions) })

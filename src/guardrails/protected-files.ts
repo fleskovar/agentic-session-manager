@@ -1,8 +1,11 @@
 import { copyFileSync, existsSync, globSync, lstatSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { ALLOW, block, type Guardrail, type GuardrailContext } from './types.ts'
+import { ALLOW, block, checkedOptions, type Guardrail, type GuardrailContext } from './types.ts'
 
-type Options = { files: string[]; new_files?: 'allow' | 'delete' }
+interface ProtectedFilesOptions {
+  files: string[]
+  new_files?: 'allow' | 'delete'
+}
 
 const IGNORED_FOLDERS = new Set(['node_modules', '.git'])
 
@@ -24,14 +27,14 @@ function restoreFiles(context: GuardrailContext): string[] {
   const changed = original.filter((file) => !hasSameContent(join(context.project, file), join(context.folder, file)))
   for (const file of changed) copy(join(context.folder, file), join(context.project, file))
 
-  const { new_files = 'allow' } = context.options as Options
+  const { new_files = 'allow' } = checkedOptions<ProtectedFilesOptions>(context.options)
   const added = new_files === 'delete' ? matchingFiles(context).filter((file) => !original.includes(file)) : []
   for (const file of added) rmSync(join(context.project, file), { force: true })
   return [...changed, ...added]
 }
 
 function matchingFiles({ project, options }: GuardrailContext): string[] {
-  const { files } = options as Options
+  const { files } = checkedOptions<ProtectedFilesOptions>(options)
   const exclude = (path: string) => IGNORED_FOLDERS.has(path.split('/').at(-1) ?? '')
   return globSync(files, { cwd: project, exclude }).filter((file) => lstatSync(join(project, file)).isFile()).sort()
 }

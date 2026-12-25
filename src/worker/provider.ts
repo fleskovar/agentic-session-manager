@@ -14,10 +14,20 @@ const ticket = z.object({
 })
 const nextOutput = z.object({ ticket: ticket.nullable() })
 
-export type Ticket = z.infer<typeof ticket>
+export interface Ticket {
+  id: string
+  title: string
+  prompt: string
+  metadata: Record<string, unknown>
+}
 
-export type Completion = { ticket: string; report: string; commit?: string }
-export type Failure = {
+export interface Completion {
+  ticket: string
+  report: string
+  commit?: string
+}
+
+export interface Failure {
   ticket: string
   /** Why the ticket is not complete, for the person or the agent that reads the board. */
   message: string
@@ -26,13 +36,18 @@ export type Failure = {
   /** The local branch that has the unfinished changes. */
   branch?: string
   /** "retry": the ticket has no defect, for example when a person stopped the worker. It goes back to the queue. */
-  action: 'escalate' | 'retry'
+  action: FailureAction
   /** The new owner. An escalation without it waits for any person. */
   escalate?: Escalation
 }
 
+export type FailureAction = 'escalate' | 'retry'
+
 /** The input of a provider command. */
-export type ProviderInput = { identity: string; options: Record<string, unknown> }
+export interface ProviderInput {
+  identity: string
+  options: Record<string, unknown>
+}
 
 /** Calls the provider command: one JSON object on stdin, one JSON object on stdout. */
 export class Provider {

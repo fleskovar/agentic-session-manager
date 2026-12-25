@@ -2,13 +2,18 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, matchesGlob, normalize } from 'node:path'
 import { projectStateFolder } from '../state.ts'
-import { ALLOW, block, type CommandResult, type Guardrail, type GuardrailContext, type GuardrailResult } from './types.ts'
+import { ALLOW, block, checkedOptions, type CommandResult, type Guardrail, type GuardrailContext, type GuardrailResult } from './types.ts'
 
-type Options = { language: 'python' | 'csharp'; args?: string; timeout?: number; test_projects?: string[] }
+interface ProgressiveTestsOptions {
+  language: 'python' | 'csharp'
+  args?: string
+  timeout?: number
+  test_projects?: string[]
+}
 
 /** Runs only the tests that the changes of the agent affect. */
 export const progressiveTests: Guardrail = (event, context) => {
-  const { language } = context.options as Options
+  const { language } = checkedOptions<ProgressiveTestsOptions>(context.options)
   if (language === 'python') return event.hook === 'start' ? checkTestmon(context) : runPythonTests(context)
   return event.hook === 'start' ? startCSharp(context) : runCSharpTests(context)
 }
@@ -19,7 +24,7 @@ async function checkTestmon({ tools, run }: GuardrailContext): Promise<Guardrail
 }
 
 async function runPythonTests({ project, tools, options, run }: GuardrailContext): Promise<GuardrailResult> {
-  const { args = '', timeout } = options as Options
+  const { args = '', timeout } = checkedOptions<ProgressiveTestsOptions>(options)
   // Later sessions use this file too, so that they do not run all tests again.
   const env = { TESTMON_DATAFILE: join(projectStateFolder(project), 'testmon.sqlite') }
   const command = `${tools.python ?? 'python'} -m pytest --testmon ${args}`.trim()
@@ -28,7 +33,7 @@ async function runPythonTests({ project, tools, options, run }: GuardrailContext
   return result.code === 5 && !result.timedOut ? ALLOW : testResult(command, result)
 }
 
-type Project = {
+interface CSharpProject {
   /** The path of the .csproj file from the repository folder. */
   file: string
   isTest: boolean
@@ -48,7 +53,7 @@ function startCSharp(context: GuardrailContext): GuardrailResult {
 }
 
 async function runCSharpTests(context: GuardrailContext): Promise<GuardrailResult> {
-  const { args = '', timeout } = context.options as Options
+  const { args = '', timeout } = checkedOptions<ProgressiveTestsOptions>(context.options)
   const tree = snapshot(context)
   const changes = git(context.project, ['diff', '--no-renames', '--name-only', '--relative', String(context.state.testedTree), tree])
   const changedFiles = lines(changes).filter((file) => !/(^|\/)(bin|obj)\//.test(file))
@@ -64,7 +69,7 @@ async function runCSharpTests(context: GuardrailContext): Promise<GuardrailResul
 }
 
 /** The test projects that use a changed file, directly or through other projects. */
-export function affectedTestProjects(projects: readonly Project[], changedFiles: readonly string[]): string[] {
+export function affectedTestProjects(projects: readonly CSharpProject[], changedFiles: readonly string[]): string[] {
   const affected = new Set<string>()
   for (const file of changedFiles) {
     const users = projects.filter((project) => owns(project, file, projects) || project.linkedFiles.some((linked) => matchesGlob(file, linked)))
@@ -80,7 +85,7 @@ export function affectedTestProjects(projects: readonly Project[], changedFiles:
 }
 
 /** A project contains each file below its folder, except the files of a project in a deeper folder. */
-function owns(project: Project, file: string, projects: readonly Project[]): boolean {
+function owns(project: CSharpProject, file: string, projects: readonly CSharpProject[]): boolean {
   const folders = projects.map(({ file: name }) => dirname(name)).filter((folder) => folder === '.' || file.startsWith(`${folder}/`))
   const deepest = folders.reduce((longest, folder) => (folder !== '.' && folder.length > longest.length ? folder : longest), '.')
   return folders.length > 0 && dirname(project.file) === deepest
@@ -88,8 +93,8 @@ function owns(project: Project, file: string, projects: readonly Project[]): boo
 
 // ponytail: reads the XML with regular expressions, so it does not evaluate MSBuild conditions or properties.
 // If a solution needs them, use "dotnet msbuild -getItem:ProjectReference".
-function readProjects(context: GuardrailContext, tree: string): Project[] {
-  const { test_projects = [] } = context.options as Options
+function readProjects(context: GuardrailContext, tree: string): CSharpProject[] {
+  const { test_projects = [] } = checkedOptions<ProgressiveTestsOptions>(context.options)
   const root = context.project
   const files = lines(git(root, ['ls-tree', '-r', '--name-only', tree])).filter((file) => file.endsWith('.csproj') && existsSync(join(root, file)))
   return files.map((file) => {

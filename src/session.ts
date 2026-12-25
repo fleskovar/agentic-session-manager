@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { stringify } from 'yaml'
 import { toOpenCodeAgent } from './agent-file.ts'
-import { UserError, type SessionType } from './config.ts'
+import { UserError, type PackageReference, type PermissionRule, type SessionType } from './config.ts'
 import { GuardrailEngine, readOutcome, type EngineOutcome, type GuardrailFailure } from './guardrails/engine.ts'
 import type { GuardrailSettings } from './guardrails/types.ts'
 import { readActivity } from './opencode/activity.ts'
@@ -16,7 +16,7 @@ import { saveRecord } from './records.ts'
 const STOP_TIME_MS = 10_000
 const PLUGIN_SOURCE = join(import.meta.dirname, 'opencode/plugin.ts')
 
-export type SessionOptions = {
+export interface SessionOptions {
   /** The folder where the agent works. */
   project: string
   sessionType: SessionType
@@ -33,7 +33,7 @@ export type SessionOptions = {
   signal?: AbortSignal
 }
 
-export type SessionResult = {
+export interface SessionResult {
   /** The exit code of OpenCode. */
   exitCode: number
   /** The guardrails that blocked the last result of the agent. */
@@ -98,9 +98,7 @@ function installAgentPackage(folder: string, { name, apm, mcp, folder: sessionTy
   if (apm.length > 0) runApm(['compile', '--target', 'opencode'], folder)
 }
 
-type Dependency = SessionType['apm'][number]
-
-function absoluteDependency(dependency: Dependency, base: string): Dependency {
+function absoluteDependency(dependency: PackageReference, base: string): PackageReference {
   if (typeof dependency === 'string') return /^\.\.?\//.test(dependency) ? resolve(base, dependency) : dependency
   // In a git dependency, "path" is a folder in that repository.
   if (typeof dependency.path !== 'string' || 'git' in dependency) return dependency
@@ -140,7 +138,11 @@ function projectInstructions(project: string, { project_assets }: SessionType): 
   return file ? [file] : []
 }
 
-type InstalledAssets = { skillIds: string[]; instructions: string[]; mcpServers: Record<string, unknown> }
+interface InstalledAssets {
+  skillIds: string[]
+  instructions: string[]
+  mcpServers: Record<string, unknown>
+}
 
 function openCodeConfig(sessionType: SessionType, { skillIds, instructions, mcpServers }: InstalledAssets): object {
   const [provider = ''] = sessionType.model.split('/')
@@ -167,7 +169,7 @@ function openCodeConfig(sessionType: SessionType, { skillIds, instructions, mcpS
  * The permissions of an agent file have priority over the permissions of the session, but no agent can override a
  * policy. An "allow" policy only cancels an earlier "deny" policy, so the order of the rules keeps its meaning.
  */
-function toPolicy({ action, resource, effect }: SessionType['permissions'][number]): object {
+function toPolicy({ action, resource, effect }: PermissionRule): object {
   return { action: 'tool.use', resource: `${action}:${resource}`, effect: effect === 'deny' ? 'deny' : 'allow' }
 }
 
@@ -201,7 +203,10 @@ function writePlugin(configFolder: string, engineFolder: string): void {
   writeFileSync(join(plugins, 'agent-sessions.ts'), source)
 }
 
-type EndOfSession = { exitCode: number; isUnattended: boolean }
+interface EndOfSession {
+  exitCode: number
+  isUnattended: boolean
+}
 
 function guardrailFailures({ checked, failures }: EngineOutcome, guardrails: GuardrailSettings[], { exitCode, isUnattended }: EndOfSession): GuardrailFailure[] {
   const hasStopGuardrail = guardrails.some(({ hooks }) => hooks.includes('stop'))
@@ -211,7 +216,9 @@ function guardrailFailures({ checked, failures }: EngineOutcome, guardrails: Gua
   return failures
 }
 
-type StartOptions = Pick<SessionOptions, 'project' | 'sessionType' | 'prompt' | 'signal'> & { configFolder: string }
+interface StartOptions extends Pick<SessionOptions, 'project' | 'sessionType' | 'prompt' | 'signal'> {
+  configFolder: string
+}
 
 function startOpenCode({ project, sessionType, prompt, configFolder, signal }: StartOptions): Promise<number> {
   // "--auto" allows each tool call that no rule denies, because nobody can answer a question.

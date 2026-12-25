@@ -64,7 +64,10 @@ export function createPlugin(engineFolder: string): PluginDefinition {
   }
 }
 
-type Message = { type: string; content?: unknown }
+interface Message {
+  type: string
+  content?: unknown
+}
 
 function lastText(messages: readonly Message[]): string {
   const content = messages.findLast(({ type }) => type === 'assistant')?.content
@@ -72,8 +75,15 @@ function lastText(messages: readonly Message[]): string {
   return parts.flatMap(({ type, text }) => (type === 'text' && text ? [text] : [])).join('\n').trim()
 }
 
-type ToolResult = { output?: unknown; content?: string | readonly unknown[] }
-type ContentPart = { type: 'text'; text: string }
+interface ToolResult {
+  output?: unknown
+  content?: string | readonly unknown[]
+}
+
+interface ContentPart {
+  type: 'text'
+  text: string
+}
 
 function contentParts({ output, content }: ToolResult): ContentPart[] {
   if (typeof content === 'string') return [{ type: 'text', text: content }]

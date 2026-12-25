@@ -1,13 +1,18 @@
 import { insertTools } from './command.ts'
-import { ALLOW, block, type Guardrail } from './types.ts'
+import { ALLOW, block, checkedOptions, type Guardrail } from './types.ts'
 
-type Options = { run: string; pattern?: string; max_decrease?: number; timeout?: number }
+interface CoverageFloorOptions {
+  run: string
+  pattern?: string
+  max_decrease?: number
+  timeout?: number
+}
 
 const PERCENTAGE = '(\\d+(?:\\.\\d+)?)\\s*%'
 
 /** Compares the test coverage with the coverage at the start of the session. */
 export const coverageFloor: Guardrail = async (event, { options, state, tools, run }) => {
-  const { run: command, pattern = PERCENTAGE, max_decrease = 0, timeout } = options as Options
+  const { run: command, pattern = PERCENTAGE, max_decrease = 0, timeout } = checkedOptions<CoverageFloorOptions>(options)
   const text = insertTools(command, tools)
   const { code, output, timedOut } = await run(text, { timeoutSeconds: timeout })
   if (timedOut) return block(`"${text}" did not finish before the time limit.\n${output}`)

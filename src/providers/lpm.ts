@@ -11,19 +11,27 @@ import type { Completion, Failure, ProviderInput, Ticket } from '../worker/provi
 /** Another worker can take the same ticket first. */
 const CLAIM_ATTEMPTS = 5
 
-const options = z.strictObject({
+const lpmOptions = z.strictObject({
   /** The status that puts a ticket back in the queue. The default is "ready", or the first status of the board. */
   ready_status: z.string().optional(),
   /** Also take the tickets that have no assignee. */
   include_unassigned: z.boolean().default(false),
 })
 
-type Input = { identity: string; options: z.infer<typeof options> }
+interface LpmOptions {
+  ready_status?: string
+  include_unassigned: boolean
+}
+
+interface LpmInput {
+  identity: string
+  options: LpmOptions
+}
 
 /** Runs one operation: the input is a JSON object on stdin, and the output is a JSON object on stdout. */
 export async function runLpmProvider(operation: string, project: string): Promise<void> {
   const { options: rawOptions, ...data } = JSON.parse(await text(process.stdin)) as ProviderInput
-  const checked = options.safeParse(rawOptions)
+  const checked = lpmOptions.safeParse(rawOptions)
   if (!checked.success) throw new UserError(`The options of the lpm provider are not valid:\n${z.prettifyError(checked.error)}`)
   const input = { identity: data.identity, options: checked.data }
   const board = new Board(project, input)
@@ -44,12 +52,17 @@ function run(board: Board, operation: string, data: object): object {
   return {}
 }
 
+interface TicketMove {
+  status?: string
+  assignee?: string
+}
+
 class Board {
   readonly #paths
   readonly #cache = new DocumentCache()
-  readonly #input: Input
+  readonly #input: LpmInput
 
-  constructor(project: string, input: Input) {
+  constructor(project: string, input: LpmInput) {
     const paths = findBoardPaths(project)
     if (!paths) throw new UserError(`There is no light-plan board in ${project}. Create one with "lpm init".`)
     this.#paths = paths
@@ -81,7 +94,8 @@ class Board {
     return null
   }
 
-  complete({ ticket, report, commit }: Completion): void {
+  complete(completion: Completion): void {
+    const { ticket, report, commit } = completion
     this.#comment(ticket, [report || 'The work is complete.', commit && `Commit: ${commit}`])
     const board = this.#load()
     const done = terminalStatusId(board.config)
@@ -89,7 +103,8 @@ class Board {
     moveNode(board, this.#issue(board, ticket), { status: done })
   }
 
-  fail({ ticket, message, report, branch, action, escalate }: Failure): void {
+  fail(failure: Failure): void {
+    const { ticket, message, report, branch, action, escalate } = failure
     const comment = [message, report && `Last message of the agent:\n\n${report}`, branch && `The changes are in the local branch \`${branch}\`.`]
     const status = this.#readyStatus()
     if (action === 'retry') {
@@ -137,7 +152,7 @@ class Board {
     addComment(board, ticket, { body: joinParts(parts), author: this.#author(board) })
   }
 
-  #move(ticket: string, change: { status?: string; assignee?: string }): void {
+  #move(ticket: string, change: TicketMove): void {
     const board = this.#load()
     moveNode(board, this.#issue(board, ticket), change)
   }

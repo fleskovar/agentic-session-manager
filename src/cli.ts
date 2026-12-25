@@ -110,7 +110,7 @@ async function startWorker(nameOrFile: string, values: Values, sessionTypeName?:
   })
 }
 
-type Folders = {
+interface Folders {
   /** The folder with the settings: session types, guardrails and tools. */
   project: string
   /** The folder where the agent works. */

@@ -1,12 +1,45 @@
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { ALLOW, block, type CommandResult, type Guardrail, type GuardrailContext } from './types.ts'
+import { ALLOW, block, checkedOptions, type CommandResult, type Guardrail, type GuardrailContext } from './types.ts'
 
-type Options = { rules?: string[]; duplicates?: { threshold: number; min_tokens: number; source?: string }; timeout?: number }
+interface CdecOptions {
+  rules?: string[]
+  duplicates?: DuplicateOptions
+  timeout?: number
+}
 
-type Violation = { rule_id: string; severity: string; message: string; key: string; location?: { file?: string; start_line?: number } }
-type Unit = { qualname: string; path: string; line: number }
-type Pair = { score: number; hint: string; a: Unit; b: Unit }
+interface DuplicateOptions {
+  threshold: number
+  min_tokens: number
+  source?: string
+}
+
+/** The names of the next types and their members come from the JSON report of cdec. */
+interface Violation {
+  rule_id: string
+  severity: string
+  message: string
+  key: string
+  location?: CodeLocation
+}
+
+interface CodeLocation {
+  file?: string
+  start_line?: number
+}
+
+interface CodeUnit {
+  qualname: string
+  path: string
+  line: number
+}
+
+interface DuplicatePair {
+  score: number
+  hint: string
+  a: CodeUnit
+  b: CodeUnit
+}
 
 /** Checks the architecture rules, and prevents new duplicate code. */
 export const cdec: Guardrail = async (event, context) => {
@@ -24,7 +57,7 @@ export const cdec: Guardrail = async (event, context) => {
 }
 
 async function violations(context: GuardrailContext): Promise<string[]> {
-  const { rules = [] } = context.options as Options
+  const { rules = [] } = checkedOptions<CdecOptions>(context.options)
   const { report, result } = await runCdec(context, `check --format json${rules.map((file) => ` --rules-file ${quote(file)}`).join('')}`)
   if (result.code === 0) return []
   const found = (report as { violations?: Violation[] } | undefined)?.violations?.filter(({ severity }) => severity === 'error') ?? []
@@ -32,20 +65,25 @@ async function violations(context: GuardrailContext): Promise<string[]> {
   return found.map(({ rule_id, message, key, location }) => `${place(location?.file, location?.start_line)}${message} (rule ${rule_id}, ${key})`)
 }
 
-async function duplicates(context: GuardrailContext): Promise<Pair[]> {
-  const options = (context.options as Options).duplicates
+async function duplicates(context: GuardrailContext): Promise<DuplicatePair[]> {
+  const options = checkedOptions<CdecOptions>(context.options).duplicates
   if (!options) return []
   const source = options.source ? ` ${quote(options.source)}` : ''
   const { report, result } = await runCdec(context, `abstractions${source} --format json --threshold ${options.threshold} --min-tokens ${options.min_tokens}`)
   if (result.code !== 0 || !Array.isArray(report)) throw new Error(`cdec abstractions failed with exit code ${result.code}.\n${result.output}`)
-  return report as Pair[]
+  return report as DuplicatePair[]
+}
+
+interface CdecRun {
+  report: unknown
+  result: CommandResult
 }
 
 /** The report goes through a file, because the output of a command is limited to its last part. */
-async function runCdec({ folder, tools, options, run }: GuardrailContext, args: string): Promise<{ report: unknown; result: CommandResult }> {
+async function runCdec({ folder, tools, options, run }: GuardrailContext, args: string): Promise<CdecRun> {
   const file = join(folder, 'report.json')
   rmSync(file, { force: true })
-  const result = await run(`${tools.cdec ?? 'cdec'} ${args} > "$REPORT_FILE"`, { timeoutSeconds: (options as Options).timeout, env: { REPORT_FILE: file } })
+  const result = await run(`${tools.cdec ?? 'cdec'} ${args} > "$REPORT_FILE"`, { timeoutSeconds: checkedOptions<CdecOptions>(options).timeout, env: { REPORT_FILE: file } })
   if (result.timedOut) throw new Error('cdec did not finish before the time limit.')
   const text = existsSync(file) ? readFileSync(file, 'utf8') : ''
   try {
@@ -57,11 +95,11 @@ async function runCdec({ folder, tools, options, run }: GuardrailContext, args: 
 }
 
 /** Without line numbers, because an edit above a function moves it. */
-function pairId({ a, b }: Pair): string {
+function pairId({ a, b }: DuplicatePair): string {
   return [a, b].map(({ path, qualname }) => `${path}:${qualname}`).sort().join(' ')
 }
 
-function describePair({ a, b, score, hint }: Pair): string {
+function describePair({ a, b, score, hint }: DuplicatePair): string {
   return `${place(a.path, a.line)}\`${a.qualname}\` does the same job as \`${b.qualname}\` (${b.path}:${b.line}), score ${score}. ${hint}`
 }
 
