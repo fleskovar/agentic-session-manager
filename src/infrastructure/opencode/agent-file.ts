@@ -24,12 +24,14 @@ const OPENCODE_ACTIONS: Record<string, string> = {
 /**
  * Converts the header of an agent file from the Claude Code form to the OpenCode form.
  * OpenCode ignores the full file when "tools" is a list of names, and does not delegate to an agent without a mode.
+ * In OpenCode, the model of the file has priority over opencode.json, so `sessionModel` must replace it here.
  */
-export function toOpenCodeAgent(text: string): ConvertedAgent {
+export function toOpenCodeAgent(text: string, sessionModel?: string): ConvertedAgent {
   const [match, yaml] = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text) ?? []
   if (match === undefined || yaml === undefined) return { text, unknownTools: [] }
 
-  const { tools, model, ...header } = parse(yaml) as Record<string, unknown>
+  const { tools, model: fileModel, ...header } = parse(yaml) as Record<string, unknown>
+  const model = sessionModel ?? fileModel
   const toolNames = parseToolNames(tools)
   const converted = {
     mode: 'subagent',

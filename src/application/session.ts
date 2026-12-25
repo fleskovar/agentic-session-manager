@@ -2,7 +2,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { stringify } from 'yaml'
 import type { EngineOutcome, GuardrailFailure, GuardrailSettings } from '../domain/guardrail.ts'
 import type { PackageReference, PermissionRule, SessionResult, SessionType } from '../domain/session.ts'
@@ -71,7 +71,7 @@ function createConfigFolder(folder: string, project: string, sessionType: Sessio
   const sharedSkills = join(folder, '.agents/skills')
   const skills = join(configFolder, 'skills')
   if (existsSync(sharedSkills)) renameSync(sharedSkills, skills)
-  convertAgentFiles(join(configFolder, 'agents'))
+  convertAgentFiles(join(configFolder, 'agents'), agentSettings(sessionType))
 
   const instructions = [join(folder, 'AGENTS.md'), ...projectInstructions(project, sessionType)].filter(existsSync)
   const config = openCodeConfig(sessionType, { skillIds: fileNames(skills), instructions, mcpServers: installedMcpServers(folder) })
@@ -101,10 +101,10 @@ function runApm(args: string[], folder: string): void {
   if (status !== 0) throw new UserError(`"apm ${args.join(' ')}" failed with exit code ${status}:\n${stdout}${stderr}`)
 }
 
-function convertAgentFiles(agentsFolder: string): void {
+function convertAgentFiles(agentsFolder: string, settings: AgentSettings): void {
   for (const name of fileNames(agentsFolder)) {
     const file = join(agentsFolder, name)
-    const { text, unknownTools } = toOpenCodeAgent(readFileSync(file, 'utf8'))
+    const { text, unknownTools } = toOpenCodeAgent(readFileSync(file, 'utf8'), settings[basename(name, '.md')]?.model)
     writeFileSync(file, text)
     if (unknownTools.length > 0) console.error(`Warning: ${name} cannot use these tools, because OpenCode has no equivalent: ${unknownTools.join(', ')}`)
   }
@@ -135,17 +135,17 @@ interface InstalledAssets {
 }
 
 function openCodeConfig(sessionType: SessionType, { skillIds, instructions, mcpServers }: InstalledAssets): object {
-  const [provider = ''] = sessionType.model.split('/')
-  const agents = (sessionType.opencode.agents ?? {}) as Record<string, object>
+  const settings = agentSettings(sessionType)
+  // The root "model" ignores the variant, so the primary agent needs the full reference.
+  const agents: AgentSettings = { ...settings, build: { ...settings.build, model: modelReference(sessionType) } }
   return {
     ...sessionType.opencode,
     model: sessionType.model,
-    // The root "model" ignores the variant, so the primary agent needs the full reference.
-    agents: { ...agents, build: { ...agents.build, model: modelReference(sessionType) } },
+    agents,
     permissions: sessionType.permissions,
     // Without these rules, OpenCode can select a hosted model when the model of the session is not usable.
     policies: [
-      ...allowOnly('provider.use', [provider]),
+      ...allowOnly('provider.use', modelProviders(agents)),
       // The isolation settings of OpenCode do not hide the skills in ~/.agents/skills.
       ...(sessionType.project_assets === 'all' ? [] : allowOnly('skill.use', skillIds)),
       ...sessionType.permissions.map(toPolicy),
@@ -153,6 +153,18 @@ function openCodeConfig(sessionType: SessionType, { skillIds, instructions, mcpS
     instructions,
     mcp: { servers: mcpServers },
   }
+}
+
+/** The settings of each agent in the "opencode" section. `loadSessionType` checks the form of "model". */
+type AgentSettings = Record<string, Partial<Pick<SessionType, 'model'>>>
+
+function agentSettings({ opencode }: SessionType): AgentSettings {
+  return (opencode.agents ?? {}) as AgentSettings
+}
+
+function modelProviders(agents: AgentSettings): string[] {
+  const providers = Object.values(agents).flatMap(({ model }) => model?.split('/', 1) ?? [])
+  return [...new Set(providers)]
 }
 
 /**

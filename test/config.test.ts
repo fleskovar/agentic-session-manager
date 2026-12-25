@@ -79,3 +79,23 @@ test('an unknown key in an overrides file names that file', () => {
   const project = createFolder({ [sessionFile('reviewer')]: MODEL, 'bad.yml': 'efort: low\n' })
   assert.throws(() => applyOverrides(loadSessionType(project, 'reviewer'), join(project, 'bad.yml')), /bad\.yml.*efort/s)
 })
+
+// S7: OpenCode ignores these values without a warning. The sub-agent then uses the model of the session.
+test('a sub-agent model without a provider is invalid', () => {
+  const project = createFolder({ [sessionFile('reviewer')]: `${MODEL}opencode: { agents: { explore: { model: haiku } } }\n` })
+  assert.throws(() => loadSessionType(project, 'reviewer'), /opencode\.agents\.explore\.model.*provider\/model#effort/s)
+})
+
+// S7
+test('a sub-agent model can have an effort', () => {
+  const agents = { explore: { model: 'anthropic/claude-haiku-5-5#low', description: 'Finds code' } }
+  const project = createFolder({ [sessionFile('reviewer')]: `${MODEL}opencode: ${JSON.stringify({ agents })}\n` })
+  assert.deepEqual(loadSessionType(project, 'reviewer').opencode, { agents })
+})
+
+// S7
+test('the agent keys of OpenCode 1 are invalid and name the new key', () => {
+  const load = (opencode: string) => loadSessionType(createFolder({ [sessionFile('reviewer')]: `${MODEL}opencode: ${opencode}\n` }), 'reviewer')
+  assert.throws(() => load('{ agent: { explore: {} } }'), /opencode\.agent: .*"agents"/)
+  assert.throws(() => load('{ agents: { explore: { prompt: Search } } }'), /opencode\.agents\.explore\.prompt: .*"system"/)
+})

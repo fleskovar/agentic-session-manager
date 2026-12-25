@@ -17,7 +17,16 @@ const permissionRule = z.strictObject({
 /** Settings with their own key in session.yml. A second source for them could weaken a rule without a warning. */
 const MANAGED_OPENCODE_KEYS = ['model', 'mcp', 'permissions', 'policies', 'instructions', 'plugins']
 
-const opencodeSettings = z.record(z.string(), z.unknown()).superRefine((settings, context) => {
+/** OpenCode ignores a value with a different form, and the sub-agent then uses the model of the session. */
+const opencodeAgent = z.looseObject({
+  model: z.string().regex(/^[^/\s#]+\/[^\s#]+(#[^\s#]+)?$/, 'use the form provider/model or provider/model#effort').optional(),
+  prompt: z.never('OpenCode 2 ignores this key. Use "system".').optional(),
+})
+
+const opencodeSettings = z.looseObject({
+  agents: z.record(z.string(), opencodeAgent).optional(),
+  agent: z.never('OpenCode 2 has a different name for this key. Use "agents".').optional(),
+}).superRefine((settings, context) => {
   for (const key of MANAGED_OPENCODE_KEYS.filter((managed) => managed in settings)) {
     context.addIssue({ code: 'custom', path: [key], message: 'the session type manages this setting. Remove it from "opencode".' })
   }

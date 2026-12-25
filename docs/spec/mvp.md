@@ -61,7 +61,9 @@ permissions:
 setup:                        # commands that run in the project folder
   - npm ci
 guardrails: [tests, protected-tests]
-opencode: {}                  # more OpenCode settings, for example a custom provider
+opencode:                     # more OpenCode settings, for example a custom provider
+  agents:                     # the model of each sub-agent. Without a model, it uses the model of the session
+    explore: { model: anthropic/claude-haiku-5-5 }
 ```
 
 ### 4.2 guardrail.yml
@@ -106,7 +108,8 @@ route:                        # ticket metadata to session parameters
 - **S5.** Each session has a different folder. Two sessions of one project can run at the same time.
 - **S6.** The tool deletes the session folder when the session ends. `--keep` keeps it.
 - **S7.** An invalid file stops the start. The message names the file, the key and the valid values.
-- **S8.** The session uses only the provider in `model`. If the model is not available, the session fails. It never uses a different model.
+- **S8.** The session uses only the providers that `session.yml` names, in `model` and in the models of `opencode.agents`. If the model of the session is not available, the session fails. If the model of a sub-agent is not available, its task fails. The tool never selects a different model.
+- **S13.** `opencode.agents.<name>.model` selects the model of a sub-agent, in the form `provider/model` or `provider/model#effort`. It has priority over the model in the agent file of a package.
 - **S9.** `--overrides-file` (`-of`) merges a YAML file over the session type. `--guardrails-disable` and `--guardrails-enable` change the guardrails of one session.
 - **S11.** `--prompt <text>` does one task with no person present, then exits. The worker uses the same path.
 - **S12.** No agent file can override a `deny` rule of the session type.

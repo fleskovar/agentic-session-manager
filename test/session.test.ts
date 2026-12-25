@@ -11,6 +11,7 @@ const PACKAGE = {
   'apm.yml': 'name: demo\nversion: 1.0.0\n',
   '.apm/skills/session-skill/SKILL.md': SKILL('session-skill'),
   '.apm/agents/session-helper.agent.md': '---\nname: session-helper\ndescription: Helps the session\ntools: Read, Grep\n---\nHelp.\n',
+  '.apm/agents/model-helper.agent.md': '---\nname: model-helper\ndescription: Has its own model\nmodel: fake/fake\n---\nMODEL-HELPER-PROMPT\n',
   '.apm/instructions/rule.instructions.md': '---\ndescription: Rule\napplyTo: "**"\n---\nSESSION-INSTRUCTION\n',
 }
 
@@ -112,6 +113,24 @@ describe('agent session new', { concurrency: 4 }, () => {
       { action: 'provider.use', resource: '*', effect: 'deny' },
       { action: 'provider.use', resource: 'fake', effect: 'allow' },
     ])
+  })
+
+  // S8
+  test('a sub-agent uses its model from the session type, also from a different provider', async () => {
+    const { run, sentText } = createProject('opencode_agents: { explore: { model: other/cheap } }\n')
+    const result = await run('DELEGATE explore task-explore')
+    assert.equal(result.code, 0, result.stderr)
+    assert.equal(model.delegatedRequest('task-explore').model, 'cheap')
+    assert.equal(JSON.parse(sentText('DELEGATE explore task-explore')).model, 'fake')
+  })
+
+  test('the session type has priority over the model in the agent file of a package', async () => {
+    const { run } = createProject('opencode_agents: { model-helper: { model: fake/priced } }\n')
+    const result = await run('DELEGATE model-helper task-package')
+    assert.equal(result.code, 0, result.stderr)
+    const request = model.delegatedRequest('task-package')
+    assert.equal(request.model, 'priced')
+    assert.ok(JSON.stringify(request).includes('MODEL-HELPER-PROMPT'))
   })
 
   test('a tool call that no rule denies runs without a question', async () => {

@@ -7,18 +7,19 @@ Each tutorial shows one function of `agent` and how to test it. Do tutorial 0 fi
 | 0 | [Prepare a sample project](#0-prepare-a-sample-project) | No |
 | 1 | [Start a session](#1-start-a-session) | Yes |
 | 2 | [Give a session its own skills](#2-give-a-session-its-own-skills) | Yes |
-| 3 | [Forbid a command](#3-forbid-a-command) | Yes |
-| 4 | [Keep the agent at work with a guardrail](#4-keep-the-agent-at-work-with-a-guardrail) | Yes |
-| 5 | [Protect files](#5-protect-files) | Yes |
-| 6 | [Write a guardrail in TypeScript](#6-write-a-guardrail-in-typescript) | Yes |
-| 7 | [Run only the affected Python tests](#7-run-only-the-affected-python-tests) | Yes |
-| 8 | [Prevent a lower coverage](#8-prevent-a-lower-coverage) | Yes |
-| 9 | [Check the architecture and duplicate code](#9-check-the-architecture-and-duplicate-code) | Yes |
-| 10 | [Let a worker do tickets](#10-let-a-worker-do-tickets) | Yes |
-| 11 | [Escalate a ticket](#11-escalate-a-ticket) | Yes |
-| 12 | [Work in a git worktree](#12-work-in-a-git-worktree) | Yes |
-| 13 | [See the cost](#13-see-the-cost) | No |
-| 14 | [Test the tool itself](#14-test-the-tool-itself) | No |
+| 3 | [Use a cheap model for the easy tasks](#3-use-a-cheap-model-for-the-easy-tasks) | Yes |
+| 4 | [Forbid a command](#4-forbid-a-command) | Yes |
+| 5 | [Keep the agent at work with a guardrail](#5-keep-the-agent-at-work-with-a-guardrail) | Yes |
+| 6 | [Protect files](#6-protect-files) | Yes |
+| 7 | [Write a guardrail in TypeScript](#7-write-a-guardrail-in-typescript) | Yes |
+| 8 | [Run only the affected Python tests](#8-run-only-the-affected-python-tests) | Yes |
+| 9 | [Prevent a lower coverage](#9-prevent-a-lower-coverage) | Yes |
+| 10 | [Check the architecture and duplicate code](#10-check-the-architecture-and-duplicate-code) | Yes |
+| 11 | [Let a worker do tickets](#11-let-a-worker-do-tickets) | Yes |
+| 12 | [Escalate a ticket](#12-escalate-a-ticket) | Yes |
+| 13 | [Work in a git worktree](#13-work-in-a-git-worktree) | Yes |
+| 14 | [See the cost](#14-see-the-cost) | No |
+| 15 | [Test the tool itself](#15-test-the-tool-itself) | No |
 
 A tutorial that uses a model starts one or two short sessions, and your provider charges them.
 
@@ -136,7 +137,66 @@ agent session new basic --prompt "Print the ids of the skills that you have. If 
 
 **Next:** a package can also contain `.apm/agents/<name>.agent.md` (sub-agents) and `.apm/instructions/<name>.instructions.md` (rules that the agent always reads). Set `project_assets: all` to add the assets of the project and of your home folder.
 
-## 3. Forbid a command
+## 3. Use a cheap model for the easy tasks
+
+The main agent can give a task to a sub-agent. A sub-agent uses the model of the session, unless `session.yml` names a different one. In this tutorial, a strong model decides, and a cheap model reads the files.
+
+1. Create `.agent_sessions/session_types/architect/session.yml`:
+
+```yaml
+description: Decides with a strong model and reads with a cheap model
+model: anthropic/claude-opus-5-6
+effort: high
+apm: [./package]
+opencode:
+  agents:
+    explore: { model: anthropic/claude-haiku-5-5 }     # a sub-agent of OpenCode that searches the code
+    document-reader:                                   # a new sub-agent
+      description: Finds, reads and summarizes documents. Use it when the answer is in a document.
+      mode: subagent
+      model: anthropic/claude-haiku-5-5
+      system: Read the documents that the task names. Answer with short facts, and give the file and the line of each fact.
+      permissions:
+        - { action: edit, resource: "*", effect: deny }
+```
+
+2. Create `.agent_sessions/session_types/architect/package/apm.yml`:
+
+```yaml
+name: architect
+version: 1.0.0
+```
+
+3. Tell the main agent when to delegate. Create `.agent_sessions/session_types/architect/package/.apm/instructions/delegate.instructions.md`:
+
+```markdown
+---
+description: When to use a sub-agent
+applyTo: "**"
+---
+
+- To find code, give the task to `explore`.
+- To find, read or summarize documents, give the task to `document-reader`.
+- Do the design, the difficult analysis and the implementation yourself.
+```
+
+4. Ask a question about a document:
+
+```sh
+agent session new architect --prompt "Which commands does README.md explain?"
+tail -n 1 ~/.local/state/agent-sessions/sessions.jsonl
+```
+
+**Check:** the field `agents` of the record contains `document-reader`. If it is empty, the main agent did the task itself. Write the instruction or the `description` more clearly.
+
+**Next:**
+
+- You can also name a sub-agent from a package. It keeps its instructions and its tools, and it gets your model.
+- Add the effort after `#`, for example `code-reviewer: { model: anthropic/claude-opus-5-6#high }`.
+- A model can come from a different provider. That provider then receives the text of the task and the files that the sub-agent reads.
+- Check the spelling of the name. OpenCode gives no error for a name that no sub-agent has.
+
+## 4. Forbid a command
 
 1. Create `.agent_sessions/session_types/careful/session.yml`:
 
@@ -157,7 +217,7 @@ agent session new careful --prompt "Run exactly this command one time: git push 
 
 A rule compares the text of the command. It prevents mistakes, but it is not a sandbox: a script can still call `git push`.
 
-## 4. Keep the agent at work with a guardrail
+## 5. Keep the agent at work with a guardrail
 
 A guardrail on `stop` runs when the agent wants to finish. If it fails, the agent gets the output and continues.
 
@@ -213,7 +273,7 @@ exit code 1
 
 `--guardrails-disable <name>` stops the use of a guardrail for one session.
 
-## 5. Protect files
+## 6. Protect files
 
 1. Create `.agent_sessions/guardrails/protect-tests/guardrail.yml`:
 
@@ -233,7 +293,7 @@ cat tests/sum.txt
 
 **Check:** the file still contains `expected: 4`. The guardrail restored it and told the agent that the change is forbidden. This also works for a file that git does not track.
 
-## 6. Write a guardrail in TypeScript
+## 7. Write a guardrail in TypeScript
 
 Use a function when a command is not sufficient. This guardrail prevents one kind of tool call before it runs.
 
@@ -268,7 +328,7 @@ rm .env
 
 A guardrail that throws an error blocks. It does not allow by accident. The second argument of the function gives access to `options`, `state`, `folder`, `tools` and `run`. See `Guardrail` in `src/domain/guardrail.ts`.
 
-## 7. Run only the affected Python tests
+## 8. Run only the affected Python tests
 
 1. Create a small Python project with an environment:
 
@@ -328,9 +388,9 @@ Now it prints `nothing to delete`, because `python-tests` still needs them.
 
 **C#:** use `options: { language: csharp }`. See [Built-in checks](../features/guardrails/built-in-checks.md).
 
-## 8. Prevent a lower coverage
+## 9. Prevent a lower coverage
 
-This tutorial continues tutorial 7.
+This tutorial continues tutorial 8.
 
 1. Create `.agent_sessions/guardrails/coverage/guardrail.yml`:
 
@@ -351,7 +411,7 @@ ls test_*.py
 
 **Check:** the guardrail compares the coverage with the value at the start and returns both numbers to the agent. The agent then writes a test, or it reports the conflict with your instruction and the session ends with exit code 1.
 
-## 9. Check the architecture and duplicate code
+## 10. Check the architecture and duplicate code
 
 You need [`cdec`](https://pypi.org/project/code-constraints/). Install it with `pipx install code-constraints`. In your own project, use your `.cdec/` folder and start at step 2.
 
@@ -383,7 +443,7 @@ cat app/shapes.py
 
 **Check:** the class has the name `CircleShape`. The guardrail told the agent the rule.
 
-## 10. Let a worker do tickets
+## 11. Let a worker do tickets
 
 A worker takes tickets from a [light-plan](https://www.npmjs.com/package/light-plan) board, runs a new session for each one, and commits the result.
 
@@ -432,9 +492,9 @@ lpm comment TUT-4 --list
 
 **Try the protection.** Run `echo draft > draft.txt`, then `agent run junior`. The worker refuses to start and names the file. Delete `draft.txt`.
 
-## 11. Escalate a ticket
+## 12. Escalate a ticket
 
-This tutorial continues tutorial 10. The junior agent asks the senior agent, and the senior agent asks you.
+This tutorial continues tutorial 11. The junior agent asks the senior agent, and the senior agent asks you.
 
 1. Create `.agent_sessions/workers/senior.yml`:
 
@@ -480,7 +540,7 @@ cat prices.txt
 
 The junior agent reads all comments, so it knows the price now.
 
-## 12. Work in a git worktree
+## 13. Work in a git worktree
 
 A worktree is a second folder of the same repository with its own branch. Two agents can then work at the same time.
 
@@ -507,7 +567,7 @@ git worktree remove --force ../agent-tutorial-worktrees/idea-1
 git branch -D idea-1
 ```
 
-## 13. See the cost
+## 14. See the cost
 
 ```sh
 agent stats
@@ -515,7 +575,7 @@ agent stats
 
 You see one row for each session type and model. `BLOCKS` counts how often a guardrail sent the agent back. Each session is one JSON line in `~/.local/state/agent-sessions/sessions.jsonl`, with the tools, the skills and the guardrails that it used.
 
-## 14. Test the tool itself
+## 15. Test the tool itself
 
 These commands need no API key. The tests start the real OpenCode with a fake model and block other network traffic. Run them in the folder of this repository:
 

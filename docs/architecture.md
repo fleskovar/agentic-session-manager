@@ -120,7 +120,7 @@ A relative path such as `./package` starts from the folder of the session type. 
 
 OpenCode has *permissions*, which an agent file can override, and *policies*, which nothing can override. `openCodeConfig` writes each rule of `session.yml` as both (`toPolicy`). Without the policy, a sub-agent from a package could permit what the session denies.
 
-A policy also permits only the provider of the selected model. During development, OpenCode used a hosted model when the configured model was not available. With the policy, the session fails, and the code does not go to a different provider.
+A policy also permits only the providers of the models in `session.yml` (`modelProviders`). During development, OpenCode used a hosted model when the configured model was not available. With the policy, the session fails, and the code does not go to a different provider.
 
 ## 4. Guardrails
 

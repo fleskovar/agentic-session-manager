@@ -8,6 +8,9 @@ A person starts an OpenCode agent with the model, the assets and the permissions
 - `agent session new <name>` opens the OpenCode interface. `--prompt` does one task and exits.
 - `project_assets` selects the project assets that the agent sees: `none`, `instructions` (the default) or `all`.
 - The values `none` and `instructions` also hide the personal skills of the user.
+- `opencode.agents.<name>.model` selects the model of a sub-agent, for example `anthropic/claude-haiku-5-5` or `anthropic/claude-opus-5-6#high`. It has priority over the model in the agent file of a package.
+- A sub-agent without a model uses the model and the effort of the session.
+- If the model of a sub-agent is not available, its task fails and the main agent gets the error. The session continues.
 - `setup` commands run in the project folder before the agent. A command that fails stops the start.
 - `--overrides-file` replaces the full value of each key that the file contains.
 - The tool deletes the session folder at the end. `--keep` keeps it.
@@ -25,7 +28,9 @@ A person starts an OpenCode agent with the model, the assets and the permissions
 
 ## Rules
 
-- The session permits only the provider of its model. Without this rule, OpenCode can send the code to a different provider.
+- The session permits only the providers that `session.yml` names. Without this rule, OpenCode can send the code to a different provider. The agent file of a package cannot add a provider.
+- Refuse a value that OpenCode ignores, for example the model `haiku` without a provider. The sub-agent would use the model of the session without a warning.
+- With `project_assets: all`, an agent file of the project keeps its own model. The tool does not change project files.
 - Write each `deny` rule as a permission and as a policy. An agent file can override a permission, but not a policy.
 - A Claude Code tool with no equivalent stays denied. A guess can give an agent more access than its author permitted.
 - The end-to-end tests use a fake model and a blocked proxy. They must not call a real provider.
