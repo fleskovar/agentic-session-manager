@@ -1,7 +1,9 @@
 #!/usr/bin/env node
+import { createInterface } from 'node:readline/promises'
 import { parseArgs } from 'node:util'
 import { applyOverrides, findProject, listSessionTypes, loadProjectConfig, loadSessionType, UserError, type SessionType } from './config.ts'
 import { loadGuardrails, selectGuardrails } from './guardrails/config.ts'
+import { installDependencies, pruneDependencies } from './guardrails/dependencies.ts'
 import { runLpmProvider } from './providers/lpm.ts'
 import { runSession, type SessionResult } from './session.ts'
 import { loadWorker } from './worker/config.ts'
@@ -11,6 +13,8 @@ const USAGE = `Usage
   agent session list                    Print the session types of the project
   agent session guardrails <name>       Print the guardrails of a session type
   agent session new <name> [options]    Start OpenCode with a session type
+  agent guardrails install              Install the dependencies of the guardrails that the project does not have
+  agent guardrails prune                Delete the installed dependencies that no guardrail needs
   agent run <worker>                    Do the tickets of a worker file with no person present
   agent provider lpm <operation>        Get or close a ticket on a light-plan board. A worker uses this command
 
@@ -21,6 +25,7 @@ Options
   --guardrails-disable <names>   Do not run these guardrails in this session
   --guardrails-enable <names>    Also run these guardrails in this session
   --keep                         Keep the session folder and print its path
+  -y, --yes                      Install or delete dependencies without a question
   -h, --help                     Print this text`
 
 async function main(argv: string[]): Promise<number> {
@@ -41,6 +46,12 @@ async function main(argv: string[]): Promise<number> {
   }
   if (group === 'provider' && command === 'lpm' && name) {
     await runLpmProvider(name, process.cwd())
+    return 0
+  }
+  if (group === 'guardrails' && (command === 'install' || command === 'prune')) {
+    const project = findProject(process.cwd())
+    const options = { project, tools: loadProjectConfig(project).tools, confirm: values.yes ? async () => true : confirm }
+    await (command === 'install' ? installDependencies(options) : pruneDependencies(options))
     return 0
   }
   if (group === 'run' && command) return startWorker(command, values)
@@ -99,6 +110,7 @@ function parseArguments(argv: string[]) {
         'guardrails-disable': { type: 'string', multiple: true, default: [] },
         'guardrails-enable': { type: 'string', multiple: true, default: [] },
         keep: { type: 'boolean', default: false },
+        yes: { type: 'boolean', short: 'y', default: false },
         help: { type: 'boolean', short: 'h' },
       },
     })
@@ -121,6 +133,16 @@ function normalizeArguments(argv: string[]): string[] {
     if (listOption) return [`${listOption}=${argument}`]
     return [argument === '-of' ? '--overrides-file' : argument]
   })
+}
+
+async function confirm(question: string): Promise<boolean> {
+  if (!process.stdin.isTTY) throw new UserError(`${question}\nNo terminal is available for the answer. Use --yes to agree.`)
+  const terminal = createInterface({ input: process.stdin, output: process.stderr })
+  try {
+    return /^y(es)?$/i.test((await terminal.question(`${question} [y/N] `)).trim())
+  } finally {
+    terminal.close()
+  }
 }
 
 function reportResult({ exitCode, failures }: SessionResult): number {

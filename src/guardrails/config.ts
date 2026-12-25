@@ -8,12 +8,30 @@ const GUARDRAILS = '.agent_sessions/guardrails'
 
 const seconds = z.number().positive()
 
+const numberPattern = z.string().refine(isPatternWithGroup, 'use a regular expression with one group that contains the number')
+
 /** The options of each built-in guardrail, and the hooks that it needs. Without hooks, the user selects them with "on". */
 const BUILT_IN: Record<string, { options: z.ZodType<Record<string, unknown>>; hooks?: Hook[] }> = {
   command: { options: z.strictObject({ run: z.string(), fix: z.string().optional(), timeout: seconds.optional() }) },
   'protected-files': {
     options: z.strictObject({ files: z.array(z.string()).min(1), new_files: z.enum(['allow', 'delete']).optional() }),
     hooks: ['start', 'after-tool', 'stop'],
+  },
+  'coverage-floor': {
+    options: z.strictObject({ run: z.string(), pattern: numberPattern.optional(), max_decrease: z.number().min(0).max(100).optional(), timeout: seconds.optional() }),
+    hooks: ['start', 'stop'],
+  },
+  'progressive-tests': {
+    options: z.strictObject({ language: z.enum(['python', 'csharp']), args: z.string().optional(), timeout: seconds.optional(), test_projects: z.array(z.string()).optional() }),
+    hooks: ['start', 'stop'],
+  },
+  cdec: {
+    options: z.strictObject({
+      rules: z.array(z.string()).optional(),
+      duplicates: z.strictObject({ threshold: z.number().min(0).max(1), min_tokens: z.number().int().min(0), source: z.string().optional() }).optional(),
+      timeout: seconds.optional(),
+    }),
+    hooks: ['start', 'stop'],
   },
 }
 
@@ -30,6 +48,15 @@ const guardrailFile = z.strictObject({
   options: z.record(z.string(), z.unknown()).default({}),
   dependencies: z.strictObject({ python: z.array(z.string()).default([]), npm: z.array(z.string()).default([]) }).prefault({}),
 })
+
+function isPatternWithGroup(pattern: string): boolean {
+  try {
+    // The empty alternative always matches, so the result shows the number of groups.
+    return new RegExp(`${pattern}|`).exec('')?.length === 2
+  } catch {
+    return false
+  }
+}
 
 export type GuardrailDefinition = GuardrailSettings & {
   description: string

@@ -1,0 +1,74 @@
+import { existsSync, readFileSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { ALLOW, block, type CommandResult, type Guardrail, type GuardrailContext } from './types.ts'
+
+type Options = { rules?: string[]; duplicates?: { threshold: number; min_tokens: number; source?: string }; timeout?: number }
+
+type Violation = { rule_id: string; severity: string; message: string; key: string; location?: { file?: string; start_line?: number } }
+type Unit = { qualname: string; path: string; line: number }
+type Pair = { score: number; hint: string; a: Unit; b: Unit }
+
+/** Checks the architecture rules, and prevents new duplicate code. */
+export const cdec: Guardrail = async (event, context) => {
+  if (event.hook === 'start') {
+    // This finds a missing tool or an invalid rule file before the agent starts.
+    await violations(context)
+    // The agent is not responsible for the duplicates that existed before.
+    context.state.duplicates = (await duplicates(context)).map(pairId)
+    return ALLOW
+  }
+  const known = context.state.duplicates as string[]
+  const added = (await duplicates(context)).filter((pair) => !known.includes(pairId(pair)))
+  const problems = [...(await violations(context)), ...added.map(describePair)]
+  return problems.length === 0 ? ALLOW : block(`cdec found these problems:\n${problems.map((problem) => `- ${problem}`).join('\n')}\nCorrect the code. Do not change the rules or add an exception.`)
+}
+
+async function violations(context: GuardrailContext): Promise<string[]> {
+  const { rules = [] } = context.options as Options
+  const { report, result } = await runCdec(context, `check --format json${rules.map((file) => ` --rules-file ${quote(file)}`).join('')}`)
+  if (result.code === 0) return []
+  const found = (report as { violations?: Violation[] } | undefined)?.violations?.filter(({ severity }) => severity === 'error') ?? []
+  if (found.length === 0) throw new Error(`cdec check failed with exit code ${result.code}.\n${result.output}`)
+  return found.map(({ rule_id, message, key, location }) => `${place(location?.file, location?.start_line)}${message} (rule ${rule_id}, ${key})`)
+}
+
+async function duplicates(context: GuardrailContext): Promise<Pair[]> {
+  const options = (context.options as Options).duplicates
+  if (!options) return []
+  const source = options.source ? ` ${quote(options.source)}` : ''
+  const { report, result } = await runCdec(context, `abstractions${source} --format json --threshold ${options.threshold} --min-tokens ${options.min_tokens}`)
+  if (result.code !== 0 || !Array.isArray(report)) throw new Error(`cdec abstractions failed with exit code ${result.code}.\n${result.output}`)
+  return report as Pair[]
+}
+
+/** The report goes through a file, because the output of a command is limited to its last part. */
+async function runCdec({ folder, tools, options, run }: GuardrailContext, args: string): Promise<{ report: unknown; result: CommandResult }> {
+  const file = join(folder, 'report.json')
+  rmSync(file, { force: true })
+  const result = await run(`${tools.cdec ?? 'cdec'} ${args} > "$REPORT_FILE"`, { timeoutSeconds: (options as Options).timeout, env: { REPORT_FILE: file } })
+  if (result.timedOut) throw new Error('cdec did not finish before the time limit.')
+  const text = existsSync(file) ? readFileSync(file, 'utf8') : ''
+  try {
+    return { report: JSON.parse(text), result }
+  } catch {
+    // With a wrong configuration, cdec prints a message and no JSON object.
+    return { report: undefined, result: { ...result, code: result.code || 1, output: `${text}${result.output}` } }
+  }
+}
+
+/** Without line numbers, because an edit above a function moves it. */
+function pairId({ a, b }: Pair): string {
+  return [a, b].map(({ path, qualname }) => `${path}:${qualname}`).sort().join(' ')
+}
+
+function describePair({ a, b, score, hint }: Pair): string {
+  return `${place(a.path, a.line)}\`${a.qualname}\` does the same job as \`${b.qualname}\` (${b.path}:${b.line}), score ${score}. ${hint}`
+}
+
+function place(file?: string, line?: number): string {
+  return file ? `${file}${line ? `:${line}` : ''}: ` : ''
+}
+
+function quote(text: string): string {
+  return `'${text.replaceAll("'", `'\\''`)}'`
+}

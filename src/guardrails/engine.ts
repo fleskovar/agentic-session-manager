@@ -1,12 +1,21 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { cdec } from './cdec.ts'
 import { command } from './command.ts'
+import { coverageFloor } from './coverage-floor.ts'
+import { progressiveTests } from './progressive-tests.ts'
 import { protectedFiles } from './protected-files.ts'
 import { runCommand } from './run-command.ts'
 import { ALLOW, block, type EngineSettings, type Guardrail, type GuardrailEvent, type GuardrailResult, type GuardrailSettings } from './types.ts'
 
-const BUILT_IN: Record<string, Guardrail> = { command, 'protected-files': protectedFiles }
+const BUILT_IN: Record<string, Guardrail> = {
+  command,
+  'protected-files': protectedFiles,
+  'coverage-floor': coverageFloor,
+  'progressive-tests': progressiveTests,
+  cdec,
+}
 
 export type GuardrailFailure = { name: string; reason: string }
 
