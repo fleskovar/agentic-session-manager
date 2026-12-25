@@ -26,8 +26,9 @@ The members do not send messages to each other. They talk through the tickets of
 
 **What the tool does, and what you add.** `agent` contains the worker loop, the worktrees, the guardrails and the `lpm` provider. It does not contain pull requests: a worker makes local commits and never pushes. Step 5 adds a small provider script for that. You do not change the tool, because a worker accepts any provider command.
 
-> **Tested:** all files and commands from step 2 to step 9, with a scripted model, a local git repository as the remote, and a stand-in for `gh`.
-> **Not tested:** a real model, and real pull requests on GitHub. Do the first run on a test repository, and look at it while it works.
+> **Tested:** the files and the commands of steps 2 to 9, except `gh pr list` and `git pull` in step 9. The test used a scripted model, a local git repository as the remote, and a stand-in for `gh`.
+>
+> **Not tested:** a real model, real pull requests on GitHub, and the section "Choices". Do the first run on a test repository, and look at it while it works.
 
 ## 1. Install the tools
 
@@ -385,7 +386,7 @@ lpm flag clear APP-4 --comment "Answered."
 lpm move APP-4 --status ready --assignee RS-2
 ```
 
-For a larger review of the plan, start the lead without a worker. It reads the board and creates tickets:
+For a larger review of the plan, start the lead without a worker. It reads the board and creates tickets. Your folder must have no uncommitted changes, because the guardrail `read-only` checks it:
 
 ```sh
 LPM_USER=RS-3 agent session new lead --prompt "Read the board and the documentation. Which step has the most value now? Create at most 3 tickets for the developers, each with acceptance criteria. Also create a ticket for each document that does not agree with the code."
