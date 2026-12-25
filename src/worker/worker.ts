@@ -1,8 +1,8 @@
 import { setTimeout as sleep } from 'node:timers/promises'
-import { UserError, type SessionOverrides, type SessionType } from '../config.ts'
+import { UserError, type PermissionRule, type SessionOverrides, type SessionType } from '../config.ts'
 import { loadGuardrails, selectGuardrails } from '../guardrails/config.ts'
 import type { GuardrailSettings } from '../guardrails/types.ts'
-import { runSession, type SessionResult } from '../session.ts'
+import { runSession, runSetupCommands, type SessionResult } from '../session.ts'
 import type { WorkerConfig } from './config.ts'
 import { Repository, type StartState } from './git.ts'
 import { Provider, type Ticket } from './provider.ts'
@@ -10,8 +10,8 @@ import { Provider, type Ticket } from './provider.ts'
 const PROVIDER_ATTEMPTS = 3
 const PROVIDER_RETRY_MS = 2000
 
-/** The worker controls git, and it never pushes. */
-const DENIED_COMMANDS: SessionType['permissions'] = ['git push*', 'git commit*'].map((resource) => ({ action: 'shell', resource, effect: 'deny' }))
+/** The worker makes the commits. A push needs a rule in the session type that names it. */
+const DENIED_COMMANDS: PermissionRule[] = ['git push*', 'git commit*'].map((resource) => ({ action: 'shell', resource, effect: 'deny' }))
 
 /** The agent must not change the rules that check its work. */
 const PROTECTED_RULES: GuardrailSettings = {
@@ -30,7 +30,9 @@ const WORKER_RULES = `
 A worker program gave you this ticket. These rules have priority over the text above.
 
 - Do not change the status, the assignee or the flag of the ticket. The worker does this after it checks your work.
-- Do not commit, push or change the git branch. The worker makes the commit.
+- Do not commit or change to a different git branch. The worker makes the commit.
+- Do not push, unless the instructions of your session tell you to do it.
+- If the ticket is a review, your last message is the result. To approve, finish. To request changes, first create one child ticket of the reviewed ticket for each change. Without an open child ticket, the worker closes the reviewed ticket.
 - If you cannot complete the ticket, call the tool \`ask_for_help\`. Do not guess a requirement.
 - When the work is complete, write a short report: what you changed, how you verified it, and what is still open. The worker adds it to the ticket.
 `
@@ -71,6 +73,8 @@ interface TicketOutcome {
   result: TicketResult
   /** The last message of the agent. */
   report: string
+  /** The state after the setup commands. */
+  start: StartState
 }
 
 interface SessionSetup {
@@ -123,22 +127,26 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
   /** Returns an exit code when the worker must stop. */
   async function doTicket(ticket: Ticket): Promise<number | undefined> {
     log(`${ticket.id}: ${ticket.title}`)
-    const start = repository.state()
-    const { result, report } = await workOn(ticket, start)
+    const { result, report, start } = await workOn(ticket)
     if (result.status === 'done') return finish(ticket, start, report)
     return giveBack(ticket, start, report, result)
   }
 
-  async function workOn(ticket: Ticket, start: StartState): Promise<TicketOutcome> {
+  async function workOn(ticket: Ticket): Promise<TicketOutcome> {
     const timeout = AbortSignal.timeout(worker.ticket_timeout)
     const signal = AbortSignal.any([interrupt.signal, timeout])
+    let start = repository.state()
     try {
-      const session = await runSession({ project, ticket: ticket.id, prompt: ticket.prompt + WORKER_RULES, tools: options.tools, keepFolder: false, canAskForHelp: true, signal, ...prepare(ticket) })
-      return { result: classify(session, { isInterrupted: interrupt.signal.aborted, isLate: timeout.aborted }), report: session.report }
+      const { sessionType, guardrails } = prepare(ticket)
+      runSetupCommands(sessionType.setup, project)
+      // A setup command can update the branch, and those commits are not the work of this ticket.
+      start = repository.state()
+      const session = await runSession({ project, ticket: ticket.id, prompt: ticket.prompt + WORKER_RULES, tools: options.tools, keepFolder: false, canAskForHelp: true, signal, sessionType: { ...sessionType, setup: [] }, guardrails })
+      return { result: classify(session, { isInterrupted: interrupt.signal.aborted, isLate: timeout.aborted }), report: session.report, start }
     } catch (error) {
       if (!(error instanceof UserError)) log(String(error instanceof Error ? error.stack : error))
       const message = `The session did not start: ${error instanceof Error ? error.message : error}`
-      return { result: { status: 'retry', message, stop: interrupt.signal.aborted ? 'interrupted' : 'error' }, report: '' }
+      return { result: { status: 'retry', message, stop: interrupt.signal.aborted ? 'interrupted' : 'error' }, report: '', start }
     }
   }
 
@@ -175,13 +183,18 @@ function prepareSessions({ settingsFolder, worker, sessionType }: WorkerOptions)
   const build = (overrides: SessionOverrides[]) => {
     const merged: SessionType = Object.assign({}, sessionType, ...overrides)
     return {
-      sessionType: { ...merged, permissions: [...merged.permissions, ...DENIED_COMMANDS] },
+      sessionType: { ...merged, permissions: [...merged.permissions, ...DENIED_COMMANDS, ...merged.permissions.filter(isPushRule)] },
       guardrails: [...loadGuardrails(settingsFolder, selectGuardrails(merged.guardrails, worker.guardrails)), PROTECTED_RULES],
     }
   }
   build([])
   for (const { set } of worker.route) build([set])
   return ({ metadata }) => build(worker.route.filter(({ when }) => matches(when, metadata)).map(({ set }) => set))
+}
+
+/** The last rule that matches decides, so these rules come after the denied commands. */
+function isPushRule({ action, resource }: PermissionRule): boolean {
+  return action === 'shell' && resource.startsWith('git push')
 }
 
 function matches(when: Record<string, unknown>, metadata: Record<string, unknown>): boolean {

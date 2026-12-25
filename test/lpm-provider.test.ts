@@ -146,6 +146,78 @@ describe('lpm provider', { concurrency: 5 }, () => {
     assert.deepEqual(issue('T-4'), { status: 'ready', assignee: 'RS-1', flag: null, depends_on: [] })
   })
 
+  /** The feature T-3 belongs to Senior, and its two stories are done. */
+  async function createReview() {
+    const project = createFolder({})
+    const board = createBoard(project)
+    const lpm = (...args: string[]) => runLpm(project, ...args)
+    lpm('move', 'T-3', '--assignee', 'RS-2')
+    for (const ticket of ['T-4', 'T-5']) {
+      await board.call('next')
+      await board.call('complete', { ticket, report: 'Done.' })
+    }
+    return { ...board, lpm }
+  }
+
+  test('a finished feature goes to its assignee as a review, and the end of the review closes it', async () => {
+    const { call, issue, comments } = await createReview()
+    const { output, stderr } = await call('next', { identity: 'RS-2' })
+    assert.equal(output.ticket?.id, 'T-3', stderr)
+    assert.match(output.ticket.prompt, /Review brief/)
+    assert.equal(output.ticket.metadata.type, 'feature')
+
+    await call('complete', { identity: 'RS-2', ticket: 'T-3', report: 'Approved.' })
+    assert.equal(issue('T-3').status, 'done')
+    assert.deepEqual(comments('T-3'), ['Senior: Approved.'])
+  })
+
+  test('a review goes to no other agent, also when it has no assignee', async () => {
+    const { call, lpm } = await createReview()
+    assert.deepEqual((await call('next', { options: { include_unassigned: true } })).output, { ticket: null })
+    lpm('move', 'T-3', '--assignee', 'none')
+    assert.deepEqual((await call('next', { options: { include_unassigned: true } })).output, { ticket: null })
+  })
+
+  test('a review that adds a correction keeps the feature open, and starts again after the correction', async () => {
+    const { call, issue, comments, lpm } = await createReview()
+    await call('next', { identity: 'RS-2' })
+    lpm('new', 'bug', 'Correction', '--parent', 'T-3', '--status', 'ready', '--assignee', 'RS-1')
+    const { code, stderr } = await call('complete', { identity: 'RS-2', ticket: 'T-3', report: 'Changes requested: T-6.' })
+    assert.equal(code, 0, stderr)
+    assert.deepEqual([issue('T-3').status, issue('T-3').assignee], ['in_progress', 'RS-2'])
+    assert.deepEqual(comments('T-3'), ['Senior: Changes requested: T-6.'])
+    assert.deepEqual((await call('next', { identity: 'RS-2' })).output, { ticket: null })
+
+    assert.equal((await call('next')).output.ticket.id, 'T-6')
+    await call('complete', { ticket: 'T-6', report: 'Corrected.' })
+    const again = await call('next', { identity: 'RS-2' })
+    assert.equal(again.output.ticket.id, 'T-3')
+    assert.match(again.output.ticket.prompt, /Changes requested: T-6\./)
+  })
+
+  test('a review stays open when the correction is done before the reviewer finishes', async () => {
+    const { call, issue, lpm } = await createReview()
+    await call('next', { identity: 'RS-2' })
+    lpm('new', 'bug', 'Correction', '--parent', 'T-3', '--status', 'ready', '--assignee', 'RS-1')
+    await call('next')
+    await call('complete', { ticket: 'T-6', report: 'Corrected.' })
+    await call('complete', { identity: 'RS-2', ticket: 'T-3', report: 'Changes requested: T-6.' })
+    assert.equal(issue('T-3').status, 'to_review')
+  })
+
+  test('a failed review stays a review for the next agent, and after a retry', async () => {
+    const { call, issue } = await createReview()
+    await call('next', { identity: 'RS-2' })
+    await call('fail', { ...FAILURE, identity: 'RS-2', ticket: 'T-3', action: 'retry' })
+    assert.equal(issue('T-3').status, 'to_review')
+
+    await call('next', { identity: 'RS-2' })
+    await call('fail', { ...FAILURE, identity: 'RS-2', ticket: 'T-3', escalate: { to: 'RS-1', kind: 'agent', support_ticket: false } })
+    const { output } = await call('next')
+    assert.equal(output.ticket?.id, 'T-3')
+    assert.match(output.ticket.prompt, /Review brief/)
+  })
+
   test('an unknown identity and an unknown option stop the call with a message', async () => {
     const { call } = createBoard()
     const identity = await call('next', { identity: 'RS-9' })

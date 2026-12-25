@@ -178,6 +178,48 @@ describe('worker', { concurrency: 4 }, () => {
     assert.equal(git('show', '--name-only', '--format=', 'main').trim(), 'y.txt')
   })
 
+  /** Pushes to two branches of a local remote. Returns the branches that the remote got. */
+  async function pushedBranches(permission: string): Promise<string[]> {
+    const { start, git, temporary } = createWorker({
+      settings: `permissions:\n  - ${permission}\n`,
+      tickets: [{ id: 'T-1', run: 'git branch feature/a && git push origin feature/a' }, { id: 'T-2', run: 'git push origin main' }],
+    })
+    const remote = join(temporary, 'remote.git')
+    execFileSync('git', ['init', '--quiet', '--bare', remote])
+    git('remote', 'add', 'origin', remote)
+    const { code, stderr } = await start()
+    assert.equal(code, 0, stderr)
+    return execFileSync('git', ['-C', remote, 'branch', '--format=%(refname:short)'], { encoding: 'utf8' }).split('\n').filter(Boolean)
+  }
+
+  test('W14: a session type can allow a push, and only where its rule permits it', async () => {
+    assert.deepEqual(await pushedBranches('{ action: shell, resource: "git push origin feature/*", effect: allow }'), ['feature/a'])
+  })
+
+  test('W14: a rule that does not name git push allows no push', async () => {
+    assert.deepEqual(await pushedBranches('{ action: shell, resource: "*", effect: allow }'), [])
+  })
+
+  test('the commit of a ticket does not contain the changes that a setup command merged', async () => {
+    const { start, git, subjects } = createWorker({ settings: 'setup: ["git merge --ff-only newer"]\n', tickets: [{ id: 'T-1', run: 'echo one > one.txt' }] })
+    git('switch', '--quiet', '--create', 'newer')
+    git('commit', '--quiet', '--allow-empty', '--message', 'work of a colleague')
+    git('switch', '--quiet', 'main')
+    const { code, stderr } = await start()
+
+    assert.equal(code, 0, stderr)
+    assert.deepEqual(subjects(), ['T-1: Title of T-1', 'work of a colleague', 'start'])
+  })
+
+  test('a setup command that fails returns the ticket and stops the worker', async () => {
+    const { start, calls } = createWorker({ settings: 'setup: ["exit 7"]\n', tickets: [{ id: 'T-1', run: 'true' }] })
+    const { code } = await start()
+
+    assert.equal(code, 1)
+    assert.deepEqual(calls().map(({ operation, action }) => [operation, action]), [['fail', 'retry']])
+    assert.match(calls()[0]?.message, /setup command failed with exit code 7/)
+  })
+
   test('commit: false stops the worker after the first ticket with changes', async () => {
     const { start, project, subjects, calls } = createWorker({ worker: 'commit: false\n', tickets: [{ id: 'T-1', run: 'echo one > one.txt' }, { id: 'T-2', run: 'true' }] })
     const { code } = await start()

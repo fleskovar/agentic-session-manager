@@ -1,6 +1,7 @@
 import {
-  addComment, BoardError, claimIssue, ConflictError, createIssue, DocumentCache, findBoardPaths, findIssue, findResource, flagIssue,
-  instructionsFor, linkIssue, loadBoard, moveNode, nextTasks, pullBoard, terminalStatusId, updateNode,
+  addComment, BoardError, childrenOf, claimIssue, ConflictError, createIssue, DocumentCache, findBoardPaths, findIssue, findResource, flagIssue,
+  instructionsFor, isGatedType, linkIssue, loadBoard, moveNode, nextTasks, pullBoard, reviewWaitStatusId, reviewWorkStatusId,
+  terminalStatusId, updateNode,
   type Issue, type LoadedBoard,
 } from 'light-plan'
 import { text } from 'node:stream/consumers'
@@ -79,8 +80,8 @@ class Board {
     for (let attempt = 1; attempt <= CLAIM_ATTEMPTS; attempt += 1) {
       const board = this.#load()
       if (!findResource(board, identity)) throw new UserError(`The board has no person or agent "${identity}".`)
-      // A finished review approves the work of other agents, so a worker does not do it.
-      const candidate = nextTasks(board, identity, { includeUnassigned: include_unassigned }).find(({ stage }) => stage === 'work')
+      // A review approves the work of other agents, so it goes only to the agent that somebody selected.
+      const candidate = nextTasks(board, identity, { includeUnassigned: include_unassigned }).find(({ stage, issue }) => stage === 'work' || issue.assignee === identity)
       if (!candidate) return null
       try {
         // A second worker with the same identity claimed it a moment ago.
@@ -98,6 +99,8 @@ class Board {
     const { ticket, report, commit } = completion
     this.#comment(ticket, [report || 'The work is complete.', commit && `Commit: ${commit}`])
     const board = this.#load()
+    // The reviewer added a correction, so the board offers the review again when the correction is done.
+    if (isReopened(board, this.#issue(board, ticket))) return
     const done = terminalStatusId(board.config)
     if (!done) throw new UserError('The board has no status with "terminal: true".')
     moveNode(board, this.#issue(board, ticket), { status: done })
@@ -106,7 +109,7 @@ class Board {
   fail(failure: Failure): void {
     const { ticket, message, report, branch, action, escalate } = failure
     const comment = [message, report && `Last message of the agent:\n\n${report}`, branch && `The changes are in the local branch \`${branch}\`.`]
-    const status = this.#readyStatus()
+    const status = this.#returnStatus(ticket)
     if (action === 'retry') {
       this.#comment(ticket, comment)
       this.#move(ticket, { status })
@@ -157,6 +160,15 @@ class Board {
     moveNode(board, this.#issue(board, ticket), change)
   }
 
+  /** The status that puts the ticket back in its queue. A reopened ticket has the correct status already. */
+  #returnStatus(ticket: string): string | undefined {
+    const board = this.#load()
+    const issue = this.#issue(board, ticket)
+    if (isReopened(board, issue)) return undefined
+    const isReview = issue.status === reviewWorkStatusId(board.config)
+    return (isReview && reviewWaitStatusId(board.config)) || this.#readyStatus()
+  }
+
   #readyStatus(): string {
     const { statuses, default_status } = this.#load().config
     return this.#input.options.ready_status ?? statuses.find(({ id }) => id === 'ready')?.id ?? default_status
@@ -176,6 +188,12 @@ class Board {
   #load(): LoadedBoard {
     return loadBoard(this.#paths, { cache: this.#cache })
   }
+}
+
+/** True for a feature or an epic that is not in review now, because it got new work. */
+function isReopened(board: LoadedBoard, issue: Issue): boolean {
+  const hasChildren = childrenOf(board.issues, issue).length > 0
+  return isGatedType(board.config, issue.type) && hasChildren && issue.status !== reviewWorkStatusId(board.config)
 }
 
 function joinParts(parts: (string | undefined)[]): string {

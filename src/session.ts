@@ -49,7 +49,7 @@ export async function runSession({ project, sessionType, guardrails, tools, prom
   const start = new Date()
   try {
     const configFolder = createConfigFolder(folder, project, sessionType)
-    for (const command of sessionType.setup) runSetupCommand(command, project)
+    runSetupCommands(sessionType.setup, project)
     const engineFolder = join(folder, 'guardrails')
     await startGuardrails(engineFolder, { project, canAskForHelp, tools, guardrails })
     writePlugin(configFolder, engineFolder)
@@ -181,10 +181,12 @@ function modelReference({ model, effort }: SessionType): string {
   return effort ? `${model}#${effort}` : model
 }
 
-function runSetupCommand(command: string, project: string): void {
-  console.error(`Setup: ${command}`)
-  const { status, signal } = spawnSync(command, { cwd: project, shell: true, stdio: ['ignore', 2, 2] })
-  if (status !== 0) throw new UserError(`The setup command failed with ${signal ?? `exit code ${status}`}: ${command}`)
+export function runSetupCommands(commands: readonly string[], project: string): void {
+  for (const command of commands) {
+    console.error(`Setup: ${command}`)
+    const { status, signal } = spawnSync(command, { cwd: project, shell: true, stdio: ['ignore', 2, 2] })
+    if (status !== 0) throw new UserError(`The setup command failed with ${signal ?? `exit code ${status}`}: ${command}`)
+  }
 }
 
 async function startGuardrails(engineFolder: string, settings: Parameters<typeof GuardrailEngine.start>[1]): Promise<void> {
