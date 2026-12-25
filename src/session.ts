@@ -6,22 +6,39 @@ import { dirname, join, resolve } from 'node:path'
 import { stringify } from 'yaml'
 import { toOpenCodeAgent } from './agent-file.ts'
 import { UserError, type SessionType } from './config.ts'
+import { GuardrailEngine, readOutcome, type GuardrailFailure } from './guardrails/engine.ts'
+import type { GuardrailSettings } from './guardrails/types.ts'
 
-type SessionOptions = {
+const PLUGIN_SOURCE = join(import.meta.dirname, 'opencode/plugin.ts')
+
+export type SessionOptions = {
+  /** The folder where the agent works. */
   project: string
   sessionType: SessionType
+  guardrails: GuardrailSettings[]
+  tools: Record<string, string>
   /** With a prompt, the agent does one task with no person present. Without it, OpenCode opens its interface. */
   prompt?: string
   keepFolder: boolean
 }
 
-/** Runs one session and returns the exit code of OpenCode. */
-export async function runSession({ project, sessionType, prompt, keepFolder }: SessionOptions): Promise<number> {
+export type SessionResult = {
+  /** The exit code of OpenCode. */
+  exitCode: number
+  /** The guardrails that blocked the last result of the agent. */
+  failures: GuardrailFailure[]
+}
+
+export async function runSession({ project, sessionType, guardrails, tools, prompt, keepFolder }: SessionOptions): Promise<SessionResult> {
   const folder = mkdtempSync(join(tmpdir(), `agent-session-${sessionType.name}-`))
   try {
     const configFolder = createConfigFolder(folder, project, sessionType)
     for (const command of sessionType.setup) runSetupCommand(command, project)
-    return await startOpenCode({ project, sessionType, prompt, configFolder })
+    const engineFolder = join(folder, 'guardrails')
+    await startGuardrails(engineFolder, { project, tools, guardrails })
+    writePlugin(configFolder, engineFolder)
+    const exitCode = await startOpenCode({ project, sessionType, prompt, configFolder })
+    return { exitCode, failures: guardrailFailures(engineFolder, guardrails, { exitCode, isUnattended: prompt !== undefined }) }
   } finally {
     if (keepFolder) console.error(`Session folder: ${folder}`)
     else rmSync(folder, { recursive: true, force: true })
@@ -140,6 +157,33 @@ function runSetupCommand(command: string, project: string): void {
   console.error(`Setup: ${command}`)
   const { status, signal } = spawnSync(command, { cwd: project, shell: true, stdio: ['ignore', 2, 2] })
   if (status !== 0) throw new UserError(`The setup command failed with ${signal ?? `exit code ${status}`}: ${command}`)
+}
+
+async function startGuardrails(engineFolder: string, settings: Parameters<typeof GuardrailEngine.start>[1]): Promise<void> {
+  try {
+    await GuardrailEngine.start(engineFolder, settings)
+  } catch (error) {
+    throw new UserError(`The guardrails cannot start.\n${error instanceof Error ? error.message : error}`, { cause: error })
+  }
+}
+
+/** OpenCode loads each file in this folder as a plugin. */
+function writePlugin(configFolder: string, engineFolder: string): void {
+  const plugins = join(configFolder, 'plugins')
+  mkdirSync(plugins, { recursive: true })
+  const source = `import { createPlugin } from ${JSON.stringify(PLUGIN_SOURCE)}\nexport default createPlugin(${JSON.stringify(engineFolder)})\n`
+  writeFileSync(join(plugins, 'agent-sessions.ts'), source)
+}
+
+type EndOfSession = { exitCode: number; isUnattended: boolean }
+
+function guardrailFailures(engineFolder: string, guardrails: GuardrailSettings[], { exitCode, isUnattended }: EndOfSession): GuardrailFailure[] {
+  const hasStopGuardrail = guardrails.some(({ hooks }) => hooks.includes('stop'))
+  if (!hasStopGuardrail) return []
+  const { checked, failures } = readOutcome(engineFolder)
+  // The hook that starts these guardrails is experimental. If it does not run, the work is not verified.
+  if (isUnattended && exitCode === 0 && !checked) return [{ name: 'agent-sessions', reason: 'The session ended, but the guardrails did not check the result.' }]
+  return failures
 }
 
 type StartOptions = Pick<SessionOptions, 'project' | 'sessionType' | 'prompt'> & { configFolder: string }

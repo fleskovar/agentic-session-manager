@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { startFakeModel, type FakeModel } from './fake-model.ts'
-import { createFolder, runAgent, sessionFile } from './support.ts'
+import { createSessionProject } from './session-project.ts'
 
 const SKILL = (name: string) => `---\nname: ${name}\ndescription: Description of ${name}\n---\nText.\n`
 const PACKAGE = {
@@ -20,39 +20,17 @@ describe('agent session new', { concurrency: 4 }, () => {
   after(() => model.close())
 
   /** A project with its own assets, and a session type that uses the fake model and a local agent package. */
-  function createProject(settings = '', modelName = 'fake/fake') {
-    const temporary = createFolder({})
-    const home = createFolder({ '.claude/skills/home-skill/SKILL.md': SKILL('home-skill'), '.agents/skills/home-skill2/SKILL.md': SKILL('home-skill2') })
-    const project = createFolder({
+  const createProject = (settings = '', modelName = 'fake/fake') => createSessionProject(model, {
+    settings: `apm: [./package]\n${settings}`,
+    modelName,
+    home: { '.claude/skills/home-skill/SKILL.md': SKILL('home-skill'), '.agents/skills/home-skill2/SKILL.md': SKILL('home-skill2') },
+    files: {
       'AGENTS.md': 'PROJECT-INSTRUCTION\n',
       '.opencode/skills/project-skill/SKILL.md': SKILL('project-skill'),
       '.claude/skills/claude-skill/SKILL.md': SKILL('claude-skill'),
       ...Object.fromEntries(Object.entries(PACKAGE).map(([path, text]) => [`.agent_sessions/session_types/dev/package/${path}`, text])),
-      [sessionFile('dev')]: `model: ${modelName}
-apm: [./package]
-opencode:
-  providers:
-    fake:
-      name: Fake
-      package: "@opencode/ai/providers/openai-compatible"
-      settings: { baseURL: "${model.url}", apiKey: x }
-      models:
-        fake: { name: fake, limit: { context: 100000, output: 1000 }, variants: [{ id: high, body: { effort_marker: HIGH } }] }
-${settings}`,
-    })
-    execFileSync('git', ['init', '--quiet'], { cwd: project })
-    // The proxy address accepts no connection, so a session cannot reach a real provider.
-    const blocked = 'http://127.0.0.1:9'
-    const env = { HOME: home, TMPDIR: temporary, HTTP_PROXY: blocked, HTTPS_PROXY: blocked, NO_PROXY: '127.0.0.1,localhost', OPENCODE_DISABLE_MODELS_FETCH: '1' }
-    const run = (prompt: string, ...options: string[]) => runAgent(project, ['session', 'new', 'dev', '--prompt', prompt, ...options], env)
-    /** All text that the agent sent to the model for this prompt. */
-    const sentText = (prompt: string) => {
-      const request = model.requests.find(({ messages }) => messages.some(({ role, content }) => role === 'user' && JSON.stringify(content).includes(prompt)))
-      assert.ok(request, `The model got no request for "${prompt}".`)
-      return JSON.stringify(request)
-    }
-    return { project, temporary, run, sentText }
-  }
+    },
+  })
 
   const sessionFolders = (temporary: string) => readdirSync(temporary).filter((name) => name.startsWith('agent-session-'))
 
@@ -136,25 +114,19 @@ ${settings}`,
     ])
   })
 
-  /** The result of the shell command that the fake model requested. */
-  const toolResult = (command: string) => {
-    const request = model.requests.find(({ messages }) => messages.at(-1)?.role === 'tool' && JSON.stringify(messages).includes(`RUN ${command}`))
-    return JSON.stringify(request?.messages.at(-1)?.content)
-  }
-
   test('a tool call that no rule denies runs without a question', async () => {
     const { run } = createProject()
     await run('RUN echo free-$((40 + 2))')
-    assert.match(toolResult('echo free-'), /free-42/)
+    assert.match(model.toolResult('echo free-'), /free-42/)
   })
 
   // A downloaded agent must not weaken a rule of the session type.
   test('an agent that allows all commands cannot override a deny rule of the session', async () => {
-    const { run } = createProject(`  agents: { build: { permissions: [{ action: shell, resource: "*", effect: allow }] } }
+    const { run } = createProject(`opencode_agents: { build: { permissions: [{ action: shell, resource: "*", effect: allow }] } }
 permissions: [{ action: shell, resource: "echo secret *", effect: deny }]
 `)
     await run('RUN echo secret $((40 + 2))')
-    assert.match(toolResult('echo secret'), /Blocked by configuration policy/)
+    assert.match(model.toolResult('echo secret'), /Blocked by configuration policy/)
   })
 
   test('effort selects the variant of the model', async () => {

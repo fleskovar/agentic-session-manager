@@ -32,9 +32,17 @@ const sessionSettings = z.strictObject({
   mcp: z.array(z.union([z.string(), z.record(z.string(), z.unknown())])).default([]),
   permissions: z.array(permissionRule).default([]),
   setup: z.array(z.string()).default([]),
+  guardrails: z.array(z.string()).default([]),
   /** More OpenCode settings, for example a custom provider. */
   opencode: opencodeSettings.default({}),
 })
+
+const projectConfig = z.strictObject({
+  /** Commands of external tools. A guardrail command uses them as {name}. */
+  tools: z.record(z.string(), z.string()).default({}),
+})
+
+export type ProjectConfig = z.infer<typeof projectConfig>
 
 export type SessionType = z.infer<typeof sessionSettings> & {
   readonly name: string
@@ -51,6 +59,11 @@ export function findProject(start: string): string {
     folder = parent
   }
   return folder
+}
+
+export function loadProjectConfig(project: string): ProjectConfig {
+  const file = join(project, '.agent_sessions/config.yml')
+  return existsSync(file) ? readYaml(file, projectConfig) : projectConfig.parse({})
 }
 
 export function listSessionTypes(project: string): SessionType[] {
@@ -81,7 +94,7 @@ function sessionTypeNames(project: string): string[] {
     .sort()
 }
 
-function readYaml<Schema extends z.ZodType>(file: string, schema: Schema): z.infer<Schema> {
+export function readYaml<Schema extends z.ZodType>(file: string, schema: Schema): z.infer<Schema> {
   const result = schema.safeParse(parseYaml(file) ?? {})
   if (!result.success) throw new UserError(`${file} is not valid:\n${result.error.issues.map(describeIssue).join('\n')}`)
   return result.data

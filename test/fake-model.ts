@@ -3,7 +3,15 @@ import type { AddressInfo } from 'node:net'
 
 type ChatRequest = { model: string; messages: { role: string; content: unknown }[]; tools?: { function: { name: string } }[] }
 
-export type FakeModel = { url: string; requests: ChatRequest[]; close: () => void }
+export type FakeModel = {
+  url: string
+  requests: ChatRequest[]
+  /** All text that the agent sent in the first request with this prompt. */
+  sentText: (prompt: string) => string
+  /** The result of the shell command that the prompt "RUN <command>" requested. */
+  toolResult: (command: string) => string
+  close: () => void
+}
 
 /**
  * An OpenAI-compatible server that records what the agent sent. It answers "done", but a prompt "RUN <command>" gets
@@ -30,5 +38,15 @@ export async function startFakeModel(): Promise<FakeModel> {
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const { port } = server.address() as AddressInfo
-  return { url: `http://127.0.0.1:${port}/v1`, requests, close: () => server.close() }
+  const sentText = (prompt: string) => {
+    const request = requests.find(({ messages }) => messages.some(({ role, content }) => role === 'user' && JSON.stringify(content).includes(prompt)))
+    if (!request) throw new Error(`The model got no request for "${prompt}".`)
+    return JSON.stringify(request)
+  }
+  const toolResult = (command: string) => {
+    const request = requests.find(({ messages }) => messages.at(-1)?.role === 'tool' && JSON.stringify(messages).includes(`RUN ${command}`))
+    if (!request) throw new Error(`The model got no tool result for "${command}".`)
+    return JSON.stringify(request.messages.at(-1)?.content)
+  }
+  return { url: `http://127.0.0.1:${port}/v1`, requests, sentText, toolResult, close: () => server.close() }
 }

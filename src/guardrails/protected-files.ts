@@ -1,0 +1,51 @@
+import { copyFileSync, existsSync, globSync, lstatSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { ALLOW, block, type Guardrail, type GuardrailContext } from './types.ts'
+
+type Options = { files: string[]; new_files?: 'allow' | 'delete' }
+
+const IGNORED_FOLDERS = new Set(['node_modules', '.git'])
+
+/** Keeps the content that the files had at the start of the session, also when git does not have that content. */
+export const protectedFiles: Guardrail = (event, context) => {
+  if (event.hook === 'start') {
+    const files = matchingFiles(context)
+    for (const file of files) copy(join(context.project, file), join(context.folder, file))
+    context.state.files = files
+    return ALLOW
+  }
+  const changed = restoreFiles(context)
+  if (changed.length === 0) return ALLOW
+  return block(`You are not permitted to change these files. The tool restored them:\n${changed.map((file) => `- ${file}`).join('\n')}\nFind a solution that does not change them.`)
+}
+
+function restoreFiles(context: GuardrailContext): string[] {
+  const original = context.state.files as string[]
+  const changed = original.filter((file) => !hasSameContent(join(context.project, file), join(context.folder, file)))
+  for (const file of changed) copy(join(context.folder, file), join(context.project, file))
+
+  const { new_files = 'allow' } = context.options as Options
+  const added = new_files === 'delete' ? matchingFiles(context).filter((file) => !original.includes(file)) : []
+  for (const file of added) rmSync(join(context.project, file), { force: true })
+  return [...changed, ...added]
+}
+
+function matchingFiles({ project, options }: GuardrailContext): string[] {
+  const { files } = options as Options
+  const exclude = (path: string) => IGNORED_FOLDERS.has(path.split('/').at(-1) ?? '')
+  return globSync(files, { cwd: project, exclude }).filter((file) => lstatSync(join(project, file)).isFile()).sort()
+}
+
+function hasSameContent(file: string, original: string): boolean {
+  // A link can point to a changed copy, so it is a change also when the content is the same.
+  const status = lstatSync(file, { throwIfNoEntry: false })
+  if (!status?.isFile()) return false
+  const { size, mode } = lstatSync(original)
+  return status.size === size && status.mode === mode && readFileSync(file).equals(readFileSync(original))
+}
+
+function copy(source: string, target: string): void {
+  if (existsSync(target) || lstatSync(target, { throwIfNoEntry: false })) rmSync(target, { recursive: true, force: true })
+  mkdirSync(dirname(target), { recursive: true })
+  copyFileSync(source, target)
+}
