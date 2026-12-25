@@ -1,0 +1,5 @@
+# The codebases of this project. Each name is a folder next to this file, with
+# its own rules.yaml: the language, the source folders and the rules.
+# `cdec codebase add NAME --lang L --source FOLDER` adds one.
+codebases:
+- main
