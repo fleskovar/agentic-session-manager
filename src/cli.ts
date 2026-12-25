@@ -5,14 +5,18 @@ import { applyOverrides, findProject, listSessionTypes, loadProjectConfig, loadS
 import { loadGuardrails, selectGuardrails } from './guardrails/config.ts'
 import { installDependencies, pruneDependencies } from './guardrails/dependencies.ts'
 import { runLpmProvider } from './providers/lpm.ts'
+import { readRecords, recordsFile, statisticsTable } from './records.ts'
 import { runSession, type SessionResult } from './session.ts'
 import { loadWorker } from './worker/config.ts'
 import { runWorker } from './worker/worker.ts'
+import { createWorktree, findWorktree, mainProjectFolder, workspaceFolder } from './worktree.ts'
 
 const USAGE = `Usage
   agent session list                    Print the session types of the project
   agent session guardrails <name>       Print the guardrails of a session type
   agent session new <name> [options]    Start OpenCode with a session type
+  agent worktree new <name>             Create a git worktree that is ready for an agent, and print its path
+  agent stats                           Print the sessions, the cost and the tokens for each session type and model
   agent guardrails install              Install the dependencies of the guardrails that the project does not have
   agent guardrails prune                Delete the installed dependencies that no guardrail needs
   agent run <worker>                    Do the tickets of a worker file with no person present
@@ -21,6 +25,8 @@ const USAGE = `Usage
 Options
   -p, --prompt <text>            Do one task with no person present, then exit
   -w, --worker <worker>          Do tickets with this worker file and this session type
+  --worktree <name>              Work in this git worktree. The tool creates it if it does not exist
+  --no-link                      Do not link or copy files into a new worktree
   -of, --overrides-file <path>   Replace settings of the session type for this session
   --guardrails-disable <names>   Do not run these guardrails in this session
   --guardrails-enable <names>    Also run these guardrails in this session
@@ -54,14 +60,25 @@ async function main(argv: string[]): Promise<number> {
     await (command === 'install' ? installDependencies(options) : pruneDependencies(options))
     return 0
   }
+  if (group === 'worktree' && command === 'new' && name) {
+    const project = findSettings(process.cwd())
+    console.log(createWorktree({ project, name, settings: loadProjectConfig(project).worktree, link: !values['no-link'] }))
+    return 0
+  }
+  if (group === 'stats') {
+    const records = readRecords()
+    if (records.length === 0) console.log(`No session has a record in ${recordsFile()}.`)
+    else printTable(statisticsTable(records))
+    return 0
+  }
   if (group === 'run' && command) return startWorker(command, values)
   if (group === 'session' && command === 'new' && name) {
     if (values.worker) return startWorker(values.worker, values, name)
-    const project = findProject(process.cwd())
+    const { project, workspace } = findFolders(values)
     const changedType = loadChangedType(project, name, values)
     const names = selectGuardrails(changedType.guardrails, { enable: values['guardrails-enable'], disable: values['guardrails-disable'] })
     const result = await runSession({
-      project,
+      project: workspace,
       sessionType: changedType,
       guardrails: loadGuardrails(project, names),
       tools: loadProjectConfig(project).tools,
@@ -77,19 +94,48 @@ type Values = ReturnType<typeof parseArguments>['values']
 
 async function startWorker(nameOrFile: string, values: Values, sessionTypeName?: string): Promise<number> {
   if (values.prompt !== undefined || values.keep) throw new UserError('A worker does not support --prompt or --keep.')
-  const project = findProject(process.cwd())
+  const { project, workspace } = findFolders(values)
   const worker = loadWorker(project, nameOrFile)
   const guardrails = {
     disable: [...worker.guardrails.disable, ...values['guardrails-disable']],
     enable: [...worker.guardrails.enable, ...values['guardrails-enable']],
   }
   return runWorker({
-    project,
-    boardFolder: project,
+    project: workspace,
+    settingsFolder: project,
+    boardFolder: mainProjectFolder(project),
     worker: { ...worker, guardrails },
     sessionType: loadChangedType(project, sessionTypeName ?? worker.session_type, values),
     tools: loadProjectConfig(project).tools,
   })
+}
+
+type Folders = {
+  /** The folder with the settings: session types, guardrails and tools. */
+  project: string
+  /** The folder where the agent works. */
+  workspace: string
+}
+
+function findFolders(values: Values): Folders {
+  const current = process.cwd()
+  const project = findSettings(current)
+  const name = values.worktree
+  if (name === undefined) return { project, workspace: workspaceFolder(project, current) }
+  const settings = loadProjectConfig(project).worktree
+  const options = { project: mainProjectFolder(project), name, settings }
+  return { project, workspace: findWorktree(options) ?? createWorktree({ ...options, link: !values['no-link'] }) }
+}
+
+/** The project of this folder, or the main worktree when git does not track the settings. */
+function findSettings(folder: string): string {
+  try {
+    return findProject(folder)
+  } catch (error) {
+    const main = mainProjectFolder(folder)
+    if (main === folder) throw error
+    return findProject(main)
+  }
 }
 
 function loadChangedType(project: string, name: string, values: Values): SessionType {
@@ -110,6 +156,8 @@ function parseArguments(argv: string[]) {
         'guardrails-disable': { type: 'string', multiple: true, default: [] },
         'guardrails-enable': { type: 'string', multiple: true, default: [] },
         keep: { type: 'boolean', default: false },
+        worktree: { type: 'string' },
+        'no-link': { type: 'boolean', default: false },
         yes: { type: 'boolean', short: 'y', default: false },
         help: { type: 'boolean', short: 'h' },
       },

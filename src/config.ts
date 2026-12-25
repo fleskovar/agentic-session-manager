@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { parse } from 'yaml'
 import { z } from 'zod'
 
@@ -44,9 +44,24 @@ export const sessionOverrides = z.strictObject(
   Object.fromEntries(Object.entries(sessionSettings.shape).map(([key, schema]) => [key, (schema instanceof z.ZodDefault ? schema.unwrap() : schema).optional()])),
 ) as unknown as z.ZodType<SessionOverrides>
 
+/** A path outside the project could replace a file that is not a part of the worktree. */
+const projectPath = z.string().refine((path) => path !== '' && !isAbsolute(path) && !path.split(/[\\/]/).includes('..'), 'use a path inside the project')
+
+const worktreeSettings = z.strictObject({
+  /** The folder of the worktrees, from the project folder. The default is <project>-worktrees, next to the project. */
+  folder: z.string().optional(),
+  link: z.array(projectPath).default([]),
+  copy: z.array(projectPath).default([]),
+  /** Commands that run in each new worktree. */
+  run: z.array(z.string()).default([]),
+  /** Commands that run only with --no-link, for example "npm ci". Through a link, they would change the first project. */
+  install: z.array(z.string()).default([]),
+})
+
 const projectConfig = z.strictObject({
   /** Commands of external tools. A guardrail command uses them as {name}. */
   tools: z.record(z.string(), z.string()).default({}),
+  worktree: worktreeSettings.prefault({}),
 })
 
 export type ProjectConfig = z.infer<typeof projectConfig>

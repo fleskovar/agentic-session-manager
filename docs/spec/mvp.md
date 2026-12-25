@@ -148,8 +148,8 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 
 ### 5.4 Worktrees
 
-- **T1.** `agent worktree new <name>` creates a git worktree. The key `worktree` in `config.yml` lists the paths to link, the paths to copy and the commands to run.
-- **T2.** `--no-link` copies nothing and links nothing, and runs only the commands. Use it for an independent environment.
+- **T1.** `agent worktree new <name>` creates a git worktree. The key `worktree` in `config.yml` lists the paths to `link`, the paths to `copy` and the commands to `run`.
+- **T2.** `--no-link` copies nothing and links nothing. It runs the `install` commands and the `run` commands. The `install` commands run only here, because `npm ci` would delete the packages of the project through a link. Use it for an independent environment.
 
 ### 5.5 Records
 

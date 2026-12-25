@@ -11,7 +11,7 @@ A person starts an OpenCode agent with the model, the assets and the permissions
 - `setup` commands run in the project folder before the agent. A command that fails stops the start.
 - `--overrides-file` replaces the full value of each key that the file contains.
 - The tool deletes the session folder at the end. `--keep` keeps it.
-- Sessions can run at the same time. On a new computer, let the first session start before you start a second one, because OpenCode creates its database then.
+- Sessions can run at the same time. The first session on a computer creates the OpenCode database, and other sessions wait for it.
 - An invalid file, an unknown name or a model that is not available gives exit code 1.
 
 ## Code
@@ -19,6 +19,7 @@ A person starts an OpenCode agent with the model, the assets and the permissions
 - `src/cli.ts`: arguments and output.
 - `src/config.ts`, `loadSessionType`, `applyOverrides`: files and validation.
 - `src/session.ts`, `runSession`: session folder, `apm`, OpenCode configuration and process.
+- `src/opencode/database.ts`, `prepareDatabase`: creates the OpenCode database with a lock.
 - `src/agent-file.ts`, `toOpenCodeAgent`: conversion of Claude Code agent files.
 - Tests: `test/config.test.ts`, `test/agent-file.test.ts`, `test/session.test.ts`
 

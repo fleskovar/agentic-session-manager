@@ -38,6 +38,8 @@ A worker program gave you this ticket. These rules have priority over the text a
 export type WorkerOptions = {
   /** The folder where the agent works. */
   project: string
+  /** The folder with the session types and the guardrails. It is different from `project` in a worktree. */
+  settingsFolder: string
   /** The folder with the board. It is different from `project` in a worktree. */
   boardFolder: string
   worker: WorkerConfig
@@ -101,7 +103,7 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
     const timeout = AbortSignal.timeout(worker.ticket_timeout)
     const signal = AbortSignal.any([interrupt.signal, timeout])
     try {
-      const session = await runSession({ project, prompt: ticket.prompt + WORKER_RULES, tools: options.tools, keepFolder: false, canAskForHelp: true, signal, ...prepare(ticket) })
+      const session = await runSession({ project, ticket: ticket.id, prompt: ticket.prompt + WORKER_RULES, tools: options.tools, keepFolder: false, canAskForHelp: true, signal, ...prepare(ticket) })
       return { result: classify(session, { isInterrupted: interrupt.signal.aborted, isLate: timeout.aborted }), report: session.report }
     } catch (error) {
       if (!(error instanceof UserError)) log(String(error instanceof Error ? error.stack : error))
@@ -139,12 +141,12 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
 }
 
 /** Returns a function that makes the session settings of a ticket. An invalid name in a route fails here. */
-function prepareSessions({ project, worker, sessionType }: WorkerOptions): (ticket: Ticket) => { sessionType: SessionType; guardrails: GuardrailSettings[] } {
+function prepareSessions({ settingsFolder, worker, sessionType }: WorkerOptions): (ticket: Ticket) => { sessionType: SessionType; guardrails: GuardrailSettings[] } {
   const build = (overrides: SessionOverrides[]) => {
     const merged: SessionType = Object.assign({}, sessionType, ...overrides)
     return {
       sessionType: { ...merged, permissions: [...merged.permissions, ...DENIED_COMMANDS] },
-      guardrails: [...loadGuardrails(project, selectGuardrails(merged.guardrails, worker.guardrails)), PROTECTED_RULES],
+      guardrails: [...loadGuardrails(settingsFolder, selectGuardrails(merged.guardrails, worker.guardrails)), PROTECTED_RULES],
     }
   }
   build([])

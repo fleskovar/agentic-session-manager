@@ -9,6 +9,8 @@ import { UserError, type SessionType } from './config.ts'
 import { GuardrailEngine, readOutcome, type EngineOutcome, type GuardrailFailure } from './guardrails/engine.ts'
 import type { GuardrailSettings } from './guardrails/types.ts'
 import { readActivity } from './opencode/activity.ts'
+import { prepareDatabase } from './opencode/database.ts'
+import { saveRecord } from './records.ts'
 
 /** OpenCode gets this time to stop its processes before the tool kills it. */
 const STOP_TIME_MS = 10_000
@@ -25,6 +27,8 @@ export type SessionOptions = {
   keepFolder: boolean
   /** Adds a tool that lets the agent give the task to a different agent or person. */
   canAskForHelp?: boolean
+  /** The id of the ticket, for the record of the session. */
+  ticket?: string
   /** Stops OpenCode when it aborts. */
   signal?: AbortSignal
 }
@@ -40,18 +44,27 @@ export type SessionResult = {
   report: string
 }
 
-export async function runSession({ project, sessionType, guardrails, tools, prompt, keepFolder, canAskForHelp = false, signal }: SessionOptions): Promise<SessionResult> {
+export async function runSession({ project, sessionType, guardrails, tools, prompt, keepFolder, canAskForHelp = false, ticket, signal }: SessionOptions): Promise<SessionResult> {
   const folder = mkdtempSync(join(tmpdir(), `agent-session-${sessionType.name}-`))
+  const start = new Date()
   try {
     const configFolder = createConfigFolder(folder, project, sessionType)
     for (const command of sessionType.setup) runSetupCommand(command, project)
     const engineFolder = join(folder, 'guardrails')
     await startGuardrails(engineFolder, { project, canAskForHelp, tools, guardrails })
     writePlugin(configFolder, engineFolder)
+    await prepareDatabase(openCodePath(), openCodeVersion())
     const exitCode = await startOpenCode({ project, sessionType, prompt, configFolder, signal })
     const outcome = readOutcome(engineFolder)
     const failures = guardrailFailures(outcome, guardrails, { exitCode, isUnattended: prompt !== undefined })
-    return { exitCode, failures, helpRequest: outcome.helpRequest, report: readActivity(folder).report }
+    const activity = readActivity(folder)
+    try {
+      saveRecord({ start, project, sessionType, ticket, exitCode, failures: failures.map(({ name }) => name), outcome, activity })
+    } catch (error) {
+      // The result of the agent is more important than its record.
+      console.error(`Warning: cannot save the record of the session. ${error instanceof Error ? error.message : error}`)
+    }
+    return { exitCode, failures, helpRequest: outcome.helpRequest, report: activity.report }
   } finally {
     if (keepFolder) console.error(`Session folder: ${folder}`)
     else rmSync(folder, { recursive: true, force: true })
@@ -228,8 +241,14 @@ function startOpenCode({ project, sessionType, prompt, configFolder, signal }: S
   })
 }
 
+const OPENCODE_PACKAGE = createRequire(import.meta.url).resolve('@opencode/cli/package.json')
+
 function openCodePath(): string {
-  return join(dirname(createRequire(import.meta.url).resolve('@opencode/cli/package.json')), 'bin/opencode.exe')
+  return join(dirname(OPENCODE_PACKAGE), 'bin/opencode.exe')
+}
+
+function openCodeVersion(): string {
+  return (JSON.parse(readFileSync(OPENCODE_PACKAGE, 'utf8')) as { version: string }).version
 }
 
 function openCodeEnvironment({ project_assets }: SessionType, configFolder: string): NodeJS.ProcessEnv {
