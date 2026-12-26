@@ -3,6 +3,8 @@ import type { GuardrailFailure } from './guardrail.ts'
 /** The content of session.yml. */
 export interface SessionSettings {
   description: string
+  /** Text for the agent, in addition to the instructions of the packages and of the project. */
+  instructions?: string
   model: string
   effort?: string
   project_assets: ProjectAssets

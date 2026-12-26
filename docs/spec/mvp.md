@@ -50,6 +50,8 @@ If the two documents disagree, obey this document.
 
 ```yaml
 description: Writes and tests code
+instructions: |               # optional: text for the agent
+  Write a test for each behaviour.
 model: anthropic/claude-sonnet-5-6
 effort: high                  # an OpenCode model variant
 project_assets: instructions  # none | instructions | all

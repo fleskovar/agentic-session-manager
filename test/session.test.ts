@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { startFakeModel, type FakeModel } from './fake-model.ts'
@@ -62,6 +62,23 @@ describe('agent session new', { concurrency: 4 }, () => {
     assert.equal(result.code, 0, result.stderr)
     const text = sentText('prompt-all')
     for (const visible of ['session-skill', 'session-helper', 'SESSION-INSTRUCTION', 'PROJECT-INSTRUCTION', 'project-skill', 'claude-skill', 'home-skill']) assert.ok(text.includes(visible), `${visible} is absent`)
+  })
+
+  test('the model gets the instructions of session.yml, also when the project assets are hidden', async () => {
+    const { run, sentText } = createProject('project_assets: none\ninstructions: |\n  INLINE-FIRST-LINE\n  INLINE-SECOND-LINE\n')
+    const result = await run('prompt-inline')
+    assert.equal(result.code, 0, result.stderr)
+    for (const visible of ['INLINE-FIRST-LINE', 'INLINE-SECOND-LINE', 'SESSION-INSTRUCTION']) assert.ok(sentText('prompt-inline').includes(visible), `${visible} is absent`)
+  })
+
+  test('an overrides file replaces the instructions of session.yml', async () => {
+    const { project, run, sentText } = createProject('instructions: INLINE-ORIGINAL\n')
+    writeFileSync(join(project, 'other.yml'), 'instructions: INLINE-REPLACED\n')
+    const result = await run('prompt-replaced', '-of', join(project, 'other.yml'))
+    assert.equal(result.code, 0, result.stderr)
+    const text = sentText('prompt-replaced')
+    assert.ok(text.includes('INLINE-REPLACED'))
+    assert.ok(!text.includes('INLINE-ORIGINAL'))
   })
 
   // S3, S6

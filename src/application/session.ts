@@ -73,7 +73,9 @@ function createConfigFolder(folder: string, project: string, sessionType: Sessio
   if (existsSync(sharedSkills)) renameSync(sharedSkills, skills)
   convertAgentFiles(join(configFolder, 'agents'), agentSettings(sessionType))
 
-  const instructions = [join(folder, 'AGENTS.md'), ...projectInstructions(project, sessionType)].filter(existsSync)
+  const ownInstructions = join(folder, 'session-instructions.md')
+  if (sessionType.instructions) writeFileSync(ownInstructions, sessionType.instructions)
+  const instructions = [join(folder, 'AGENTS.md'), ...projectInstructions(project, sessionType), ownInstructions].filter(existsSync)
   const config = openCodeConfig(sessionType, { skillIds: fileNames(skills), instructions, mcpServers: installedMcpServers(folder) })
   writeFileSync(join(configFolder, 'opencode.json'), JSON.stringify(config, null, 2))
   return configFolder

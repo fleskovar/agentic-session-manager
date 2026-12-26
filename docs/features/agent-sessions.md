@@ -6,6 +6,7 @@ A person starts an OpenCode agent with the model, the assets and the permissions
 
 - `agent session list` prints the session types of the closest project folder.
 - `agent session new <name>` opens the OpenCode interface. `--prompt` does one task and exits.
+- `instructions` in `session.yml` is a text for the agent. The agent gets it with each value of `project_assets`.
 - `project_assets` selects the project assets that the agent sees: `none`, `instructions` (the default) or `all`.
 - The values `none` and `instructions` also hide the personal skills of the user.
 - `opencode.agents.<name>.model` selects the model of a sub-agent, for example `anthropic/claude-haiku-5-5` or `anthropic/claude-opus-5-6#high`. It has priority over the model in the agent file of a package.

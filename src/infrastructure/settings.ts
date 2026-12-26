@@ -34,6 +34,7 @@ const opencodeSettings = z.looseObject({
 
 const sessionSettings = z.strictObject({
   description: z.string().default(''),
+  instructions: z.string().optional(),
   model: z.string().regex(/^[^/\s#]+\/[^\s#]+$/, 'use the form provider/model'),
   effort: z.string().optional(),
   project_assets: z.enum(['none', 'instructions', 'all']).default('instructions'),
