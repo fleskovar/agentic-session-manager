@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, globSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { after, before, describe, test } from 'node:test'
@@ -9,7 +9,7 @@ import { ProjectSetup } from '../src/application/project-setup.ts'
 import { Terminal } from '../src/entry/terminal.ts'
 import { WorkerInterview } from '../src/entry/worker-interview.ts'
 import { loadGuardrails } from '../src/infrastructure/guardrails/config.ts'
-import { loadSessionType } from '../src/infrastructure/settings.ts'
+import { loadProjectConfig, loadSessionType } from '../src/infrastructure/settings.ts'
 import { Templates } from '../src/infrastructure/templates.ts'
 import { Roster } from '../src/infrastructure/tickets/roster.ts'
 import { loadWorker } from '../src/infrastructure/tickets/worker-file.ts'
@@ -256,5 +256,94 @@ describe('worker files', { concurrency: 4 }, () => {
     assert.deepEqual(roster.findOrAdd('Bot', 'code'), { id: 'RS-2', name: 'Bot' })
     assert.deepEqual(roster.findOrAdd('Supervisor', 'reviews'), { id: 'RS-3', name: 'Supervisor' })
     assert.equal(roster.members().length, 3)
+  })
+})
+
+describe('squad', { concurrency: 4 }, () => {
+  const settingsFiles = (project: string) => Object.fromEntries(globSync('.agent_sessions/**/*.yml', { cwd: project }).sort().map((file) => [file, readFileSync(join(project, file), 'utf8')]))
+  const env = { LPM_HOME }
+
+  test('squad new creates the session types, the guardrails, the workers and the board roles', async () => {
+    const project = createBoard()
+    const { code, stdout, stderr } = await runAgent(project, ['squad', 'new', 'python-developer', 'csharp-developer'], env)
+    assert.equal(code, 0, stderr)
+    const members = new Roster(project).members()
+    assert.deepEqual(members.map(({ name }) => name).sort(), ['C# Developer', 'Human Supervisor', 'Python Developer', 'Senior Developer', 'Supervisor'])
+    const nameOf = (id?: string) => members.find((member) => member.id === id)?.name
+
+    const workers = ['python-developer', 'csharp-developer', 'senior-developer', 'supervisor'].map((name) => {
+      const { session_type, identity, escalate, commit, max_cost } = loadWorker(project, name)
+      loadGuardrails(project, loadSessionType(project, session_type).guardrails)
+      return [session_type, nameOf(identity), nameOf(escalate?.to), escalate?.kind, escalate?.support_ticket, commit, max_cost]
+    })
+    assert.deepEqual(workers, [
+      ['python-developer', 'Python Developer', 'Senior Developer', 'agent', true, true, 10],
+      ['csharp-developer', 'C# Developer', 'Senior Developer', 'agent', true, true, 10],
+      ['senior-developer', 'Senior Developer', 'Supervisor', 'agent', true, true, undefined],
+      ['supervisor', 'Supervisor', 'Human Supervisor', 'person', false, false, 40],
+    ])
+    assert.deepEqual(loadProjectConfig(project).worktree.run, ['lpm worktree link'])
+    for (const { id, name } of members.filter((member) => member.name !== 'Human Supervisor')) {
+      const worker = name.toLowerCase().replace('#', 'sharp').replace(' ', '-')
+      assert.ok(stdout.includes(`LPM_USER=${id} agent run ${worker} --worktree ${worker}`), stdout)
+    }
+  })
+
+  test('a second start changes no file and adds no person', async () => {
+    const project = createBoard('Supervisor')
+    await runAgent(project, ['squad', 'new', 'developer'], env)
+    const before = [settingsFiles(project), new Roster(project).members()]
+    assert.equal(new Roster(project).members().length, 4)
+    const { code, stderr } = await runAgent(project, ['squad', 'new', 'developer'], env)
+    assert.equal(code, 0, stderr)
+    assert.deepEqual([settingsFiles(project), new Roster(project).members()], before)
+  })
+
+  test('the same type two times makes two developers, each with its own worker', async () => {
+    const project = createBoard()
+    const { code, stderr } = await runAgent(project, ['squad', 'new', 'developer', 'developer'], env)
+    assert.equal(code, 0, stderr)
+    const [first, second] = ['developer', 'developer-2'].map((name) => loadWorker(project, name))
+    assert.equal(second?.session_type, 'developer')
+    assert.notEqual(first?.identity, second?.identity)
+    assert.ok(new Roster(project).members().some(({ name }) => name === 'Developer 2'))
+  })
+
+  test('--person selects the person who decides', async () => {
+    const project = createBoard('Ana')
+    const { code, stderr } = await runAgent(project, ['squad', 'new', 'developer', '--person', 'RS-1'], env)
+    assert.equal(code, 0, stderr)
+    assert.equal(loadWorker(project, 'supervisor').escalate?.to, 'RS-1')
+    assert.ok(!new Roster(project).members().some(({ name }) => name === 'Human Supervisor'))
+  })
+
+  test('without a board, squad new writes no file and names the command that creates one', async () => {
+    const project = createFolder({ 'package.json': '{"scripts":{"test":"true"}}' })
+    const { code, stderr } = await runAgent(project, ['squad', 'new', 'developer'], env)
+    assert.equal(code, 1)
+    assert.match(stderr, /lpm init/)
+    assert.ok(!existsSync(join(project, '.agent_sessions')))
+  })
+
+  test('a wrong developer or person stops the command before it changes the project or the board', async () => {
+    const project = createBoard('Ana')
+    for (const [args, message] of [[['developer', 'pyton'], /"pyton" does not exist/], [['supervisor'], /supervisor/], [['developer', '--person', 'RS-9'], /RS-9/], [[], /python-developer/]] as [string[], RegExp][]) {
+      const { code, stderr } = await runAgent(project, ['squad', 'new', ...args], env)
+      assert.equal(code, 1)
+      assert.match(stderr, message)
+    }
+    assert.ok(!existsSync(join(project, '.agent_sessions')))
+    assert.equal(new Roster(project).members().length, 1)
+  })
+
+  test('a new worktree gets a link to the dependencies that git ignores', async () => {
+    const project = createBoard()
+    execFileSync('git', ['init', '--quiet', project])
+    for (const [file, text] of [['.gitignore', '.venv/\nnode_modules\n'], ['.venv/bin/python', '']] as const) {
+      execFileSync('mkdir', ['-p', join(project, '.venv/bin')])
+      writeFileSync(join(project, file), text)
+    }
+    await runAgent(project, ['squad', 'new', 'developer'], env)
+    assert.deepEqual(loadProjectConfig(project).worktree.link, ['.venv'])
   })
 })

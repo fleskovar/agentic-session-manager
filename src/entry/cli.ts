@@ -3,12 +3,13 @@ import { existsSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { installDependencies, pruneDependencies } from '../application/guardrail-dependencies.ts'
-import { ProjectSetup } from '../application/project-setup.ts'
+import { HUMAN_SUPERVISOR, ProjectSetup } from '../application/project-setup.ts'
 import { runSession } from '../application/session.ts'
 import { runWorker } from '../application/worker.ts'
 import { createWorktree, findSettings, findWorktree, mainProjectFolder, workspaceFolder } from '../application/worktree.ts'
 import type { Interviewer } from '../domain/interviewer.ts'
 import type { SessionResult, SessionType } from '../domain/session.ts'
+import type { SquadMember, TeamMember } from '../domain/team.ts'
 import { UserError } from '../domain/user-error.ts'
 import { loadGuardrails, selectGuardrails } from '../infrastructure/guardrails/config.ts'
 import { readRecords, recordsFile, statisticsTable } from '../infrastructure/records.ts'
@@ -28,6 +29,8 @@ const USAGE = `Usage
   agent session new [name] [options]    Start OpenCode with a session type. Without a name, select it from a list.
                                         The tool first adds a ready-made type that the project does not have
   agent worker new <name>               Create a worker file to fill in. With --interactive, answer questions instead
+  agent squad new [developer types...]  Create the session types, guardrails, worker files and board roles of a squad:
+                                        the developers that you name, a senior developer and a supervisor
   agent worktree new <name>             Create a git worktree that is ready for an agent, and print its path
   agent stats                           Print the sessions, the cost and the tokens for each session type and model
   agent guardrails install              Install the dependencies of the guardrails that the project does not have
@@ -44,6 +47,7 @@ Options
   --guardrails-disable <names>   Do not run these guardrails in this session
   --guardrails-enable <names>    Also run these guardrails in this session
   --keep                         Keep the session folder and print its path
+  --person <id>                  The person on the board who decides for the squad. The default is "Human Supervisor"
   -i, --interactive              Ask questions, and write the answers in the new worker file
   --test-command <command>       The command for the guardrail "tests" of a ready-made session type
   -y, --yes                      Do not ask questions: agree, and use the test command that the tool finds
@@ -91,6 +95,18 @@ async function main(argv: string[]): Promise<number> {
     const answers = await new WorkerInterview(terminal, members, [...new Set(types.map((type) => type.name))]).run()
     await setup.addSessionType(answers.session_type)
     setup.addWorker(name, answers)
+    return 0
+  }
+  if (group === 'squad' && command === 'new') {
+    const setup = new ProjectSetup(process.cwd(), interviewer)
+    const members = new Roster(mainProjectFolder(setup.project)).members()
+    const readyMade = new Templates().sessionTypes().map((type) => type.name).filter((type) => /(^|-)developer$/.test(type) && type !== 'senior-developer')
+    const developers = positionals.length > 2 ? positionals.slice(2) : [await terminal.choose('Session type of the developer', readyMade)]
+    const label = ({ id, name: memberName }: TeamMember) => `${id}  ${memberName}`
+    const mustChoose = terminal.isInteractive && members.length > 0 && !members.some((member) => member.name === HUMAN_SUPERVISOR)
+    const person = values.person ?? (mustChoose ? await terminal.choose('Person who decides', [`Add "${HUMAN_SUPERVISOR}" to the board`, ...members.map(label)]) : undefined)
+    const personId = members.find((member) => label(member) === person)?.id ?? values.person
+    printStartCommands(await setup.addSquad(developers, personId))
     return 0
   }
   if (group === 'provider' && command === 'lpm' && name) {
@@ -194,6 +210,7 @@ function parseArguments(argv: string[]) {
         keep: { type: 'boolean', default: false },
         worktree: { type: 'string' },
         'no-link': { type: 'boolean', default: false },
+        person: { type: 'string' },
         interactive: { type: 'boolean', short: 'i', default: false },
         'test-command': { type: 'string' },
         yes: { type: 'boolean', short: 'y', default: false },
@@ -232,6 +249,11 @@ function printSessionTypes(project: string): void {
 
 function printGuardrails(project: string, names: string[]): void {
   printTable(loadGuardrails(project, names).map(({ name, hooks, description }) => [name, hooks.join(','), description]))
+}
+
+function printStartCommands(members: SquadMember[]): void {
+  console.log('\nThe workers use the files of the branch main. Commit .agent_sessions and push it to main.\nThen start each worker in its own terminal:\n')
+  for (const { id, worker } of members) console.log(`  LPM_USER=${id} agent run ${worker} --worktree ${worker}`)
 }
 
 function printTable(rows: string[][]): void {

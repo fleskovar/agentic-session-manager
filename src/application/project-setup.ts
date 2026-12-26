@@ -1,18 +1,29 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { stringify } from 'yaml'
 import type { Interviewer } from '../domain/interviewer.ts'
+import type { SquadMember } from '../domain/team.ts'
 import { UserError } from '../domain/user-error.ts'
 import type { WorkerBasics } from '../domain/worker.ts'
 import { guardrailNames } from '../infrastructure/guardrails/config.ts'
 import { listSessionTypes } from '../infrastructure/settings.ts'
 import { Templates } from '../infrastructure/templates.ts'
 import { TestCommandFinder } from '../infrastructure/test-command-finder.ts'
-import { findSettings } from './worktree.ts'
+import { Roster } from '../infrastructure/tickets/roster.ts'
+import { findSettings, mainProjectFolder } from './worktree.ts'
 
 /** The guardrail that needs a command of the project. */
 const TESTS = 'tests'
 const TEST_COMMAND = 'TEST_COMMAND'
+
+/** The session types that each squad has. */
+const SENIOR = 'senior-developer'
+const SUPERVISOR = 'supervisor'
+export const HUMAN_SUPERVISOR = 'Human Supervisor'
+/** Words of a role with a special form. */
+const WORDS: Record<string, string> = { csharp: 'C#', typescript: 'TypeScript' }
+const DEPENDENCY_FOLDERS = ['node_modules', '.venv']
 
 /** Adds session types, workers and squads to a project. */
 export class ProjectSetup {
@@ -30,15 +41,10 @@ export class ProjectSetup {
 
   /** Copies a ready-made session type and its guardrails, if the project does not have the session type. */
   async addSessionType(name: string): Promise<void> {
-    const existing = listSessionTypes(this.project)
-    if (existing.some((type) => type.name === name)) return
-    const types = this.#templates.sessionTypes()
-    const type = types.find((template) => template.name === name)
-    if (!type) {
-      const available = new Set([...existing, ...types].map((known) => known.name))
-      throw new UserError(`The session type "${name}" does not exist. Available: ${[...available].sort().join(', ')}.`)
-    }
-    const needsCommand = type.guardrails.includes(TESTS) && !guardrailNames(this.project).includes(TESTS)
+    this.#requireSessionType(name)
+    if (listSessionTypes(this.project).some((type) => type.name === name)) return
+    const type = this.#templates.sessionTypes().find((template) => template.name === name)
+    const needsCommand = type?.guardrails.includes(TESTS) && !guardrailNames(this.project).includes(TESTS)
     // The question comes first. Without an answer, the project gets no file.
     const command = needsCommand ? await this.#interviewer.ask('Command that runs the tests', this.#testCommands.find(this.project)) : undefined
     this.#templates.copySessionType(name, this.project)
@@ -49,6 +55,60 @@ export class ProjectSetup {
   addWorker(name: string, answers?: WorkerBasics): void {
     const { session_type, identity, max_cost, escalate } = answers ?? {}
     this.#templates.copyWorker(name, this.project, answers ? this.#yamlValues({ session_type, identity, max_cost, escalate }) : {})
+  }
+
+  /**
+   * Adds a supervisor, a senior developer and one developer for each name in `developers`, to the project and to the
+   * board. A second call adds only what is absent. `person` is the id of the person who decides.
+   */
+  async addSquad(developers: string[], person?: string): Promise<SquadMember[]> {
+    if (developers.some((name) => name === SENIOR || name === SUPERVISOR)) throw new UserError(`Each squad has a ${SENIOR} and a ${SUPERVISOR} already. Name only the other developers.`)
+    for (const name of developers) this.#requireSessionType(name)
+    const roster = new Roster(mainProjectFolder(this.project))
+    if (person && !roster.members().some(({ id }) => id === person)) throw new UserError(`The board has no person "${person}". "lpm team" prints the ids.`)
+    for (const name of new Set([...developers, SENIOR, SUPERVISOR])) await this.addSessionType(name)
+    this.#addProjectConfig()
+
+    const decider = person ?? roster.findOrAdd(HUMAN_SUPERVISOR, 'decisions, access, review of epics').id
+    const supervisor = roster.findOrAdd('Supervisor', 'planning, assignment, review of features')
+    const senior = roster.findOrAdd('Senior Developer', 'debugging, performance, critical components')
+    this.#addSquadWorker(SUPERVISOR, { session_type: SUPERVISOR, identity: supervisor.id, commit: false, ticket_timeout: '30m', max_cost: 40, escalate: { to: decider, kind: 'person' } })
+    // A subscription reports no cost, so a limit has no effect.
+    this.#addSquadWorker(SENIOR, { session_type: SENIOR, identity: senior.id, ticket_timeout: '90m', max_cost: undefined, escalate: { to: supervisor.id, kind: 'agent', support_ticket: true } })
+    const members = developers.map((session_type, index) => {
+      const number = developers.slice(0, index + 1).filter((name) => name === session_type).length
+      const worker = number === 1 ? session_type : `${session_type}-${number}`
+      const developer = roster.findOrAdd(this.#roleName(worker), 'general code, tests, documents')
+      this.#addSquadWorker(worker, { session_type, identity: developer.id, escalate: { to: senior.id, kind: 'agent', support_ticket: true } })
+      return { ...developer, worker }
+    })
+    return [...members, { ...senior, worker: SENIOR }, { ...supervisor, worker: SUPERVISOR }]
+  }
+
+  #addSquadWorker(name: string, settings: Record<string, unknown>): void {
+    this.#templates.copyWorker(name, this.project, this.#yamlValues(settings))
+  }
+
+  /** For example "Python Developer" for the worker "python-developer". */
+  #roleName(worker: string): string {
+    return worker.split('-').map((word) => WORDS[word] ?? word.charAt(0).toUpperCase() + word.slice(1)).join(' ')
+  }
+
+  /** The agents in a worktree need the board and the dependencies that git ignores. */
+  #addProjectConfig(): void {
+    const file = join(this.project, '.agent_sessions/config.yml')
+    if (existsSync(file)) {
+      console.error('Kept   .agent_sessions/config.yml')
+      return
+    }
+    const link = DEPENDENCY_FOLDERS.filter((name) => existsSync(join(this.project, name)) && spawnSync('git', ['check-ignore', '--quiet', name], { cwd: this.project }).status === 0)
+    writeFileSync(file, stringify({ worktree: { link, copy: [], run: ['lpm worktree link'] } }))
+    console.error('Added  .agent_sessions/config.yml')
+  }
+
+  #requireSessionType(name: string): void {
+    const available = new Set([...listSessionTypes(this.project), ...this.#templates.sessionTypes()].map((type) => type.name))
+    if (!available.has(name)) throw new UserError(`The session type "${name}" does not exist. Available: ${[...available].sort().join(', ')}.`)
   }
 
   /** YAML text in one line for each value. A key without a value gets an empty text. */

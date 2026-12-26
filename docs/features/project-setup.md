@@ -9,8 +9,13 @@ A person adds ready-made session types to a project with one command. The files 
 - `agent session new <name>` first adds a ready-made type that the project does not have. Without a name, it shows a numbered list.
 - `agent worker new <name>` creates `.agent_sessions/workers/<name>.yml` with placeholders. It stops when the file exists.
 - `agent worker new <name> --interactive` asks for the session type, the agent, the helper and the cost limit. It adds a ready-made session type that the project does not have.
+- `agent squad new <developer type>...` adds a supervisor, a senior developer and one developer for each name. It creates the session types, the guardrails, the worker files, `config.yml` and the people on the board. Then it prints the start commands.
+- The same developer type two times makes two developers. A later call with a different type adds a developer to the squad.
+- `--person <id>` selects the person who decides. Without it, the tool asks, or it uses or adds "Human Supervisor".
+- `config.yml` links `node_modules` and `.venv` into the worktrees when they exist and git ignores them.
+- `agent squad new` stops before the first change when a name is wrong or the project has no board.
 - The project is the closest folder with session types. Without one, the present folder becomes the project.
-- No command replaces a file. If the project has a session type with the same name, the tool uses it and copies nothing.
+- No command replaces a file, and no command adds a person with a name that the board has. If the project has a session type with the same name, the tool uses it and copies nothing.
 - The tool asks for the command of the guardrail `tests` one time for each project. It suggests the commands that it finds for Node, Python, .NET and Unity.
 - `--test-command` gives the command. `--yes`, or a start without a terminal, uses the suggestion. If there is no suggestion, the command stops and writes no file.
 
