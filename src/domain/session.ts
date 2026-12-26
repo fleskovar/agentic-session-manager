@@ -1,18 +1,23 @@
 import type { GuardrailFailure } from './guardrail.ts'
+import type { SessionReference } from './session-reference.ts'
 
-/** The content of the file of a session type. */
-export interface SessionSettings {
+/** The settings that the base of a session type and each of its flavors can have. */
+export interface SessionLayer {
   description: string
   /** Text for the agent, in addition to the instructions of the packages and of the project. */
   instructions?: string
-  model: string
-  effort?: string
-  project_assets: ProjectAssets
   apm: PackageReference[]
   mcp: PackageReference[]
   permissions: PermissionRule[]
   setup: string[]
   guardrails: string[]
+}
+
+/** The base settings of a session type. A session always uses them. Two flavors could contradict each other in these keys. */
+export interface SessionSettings extends SessionLayer {
+  model: string
+  effort?: string
+  project_assets: ProjectAssets
   opencode: Record<string, unknown>
 }
 
@@ -35,6 +40,10 @@ export interface SessionType extends SessionSettings {
   readonly name: string
   /** Relative package paths in the file start from this folder. */
   readonly folder: string
+  /** Each flavor adds its settings to the base settings when a person selects it. */
+  readonly flavors: Record<string, SessionLayer>
+  /** The name with the selected flavors. */
+  readonly reference: SessionReference
 }
 
 export interface SessionResult {

@@ -109,6 +109,8 @@ Then the tool corrects four differences between `apm` and OpenCode:
 | MCP servers in the format of OpenCode V1 | The format of V2 | `installedMcpServers` |
 | `AGENTS.md` in the temporary folder | A path in `instructions` | `openCodeConfig`. The text of `instructions` in `<name>.session.yml` gets a file and a path too |
 
+`loadSessionType` accepts a name with flavors, for example `developer+python`. `SessionReference` in `src/domain/session-reference.ts` reads this text, and `addFlavors` adds the settings of each flavor to the base settings. The rest of the code gets one complete `SessionType`. Only the records use the text again, so `agent stats` has a row for each combination.
+
 A relative path such as `./package` starts from the folder of the session type. `absoluteDependency` changes it, because `apm` runs in a different folder.
 
 ### How the other assets stay hidden
@@ -290,7 +292,8 @@ The folder `templates` has the layout of a project. Thus `listSessionTypes` and 
 | You want to | Start here |
 | --- | --- |
 | Add a ready-made session type | A file in `templates/.agent_sessions/session_types/`. Add its name to `test/setup.test.ts` |
-| Add a key to `<name>.session.yml` | `sessionSettings` in `src/infrastructure/settings.ts`, then `openCodeConfig` |
+| Add a flavor to a ready-made type | `flavors` in its file in `templates/.agent_sessions/session_types/` |
+| Add a key to `<name>.session.yml` | `sessionSettings` in `src/infrastructure/settings.ts`, then `openCodeConfig`. For a key that a flavor can also have: `sessionLayer`, then `SessionReference.addFlavors` |
 | Add a built-in guardrail | A class with the parent `BuiltInGuardrail` in `src/infrastructure/guardrails/`, and one line in `registry.ts` |
 | Support a different board | A new provider command. The worker does not change |
 | Support a different harness | A replacement for `src/entry/plugin.ts`, for `src/infrastructure/opencode/`, and for `startOpenCode` and `openCodeConfig` |

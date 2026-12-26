@@ -13,9 +13,6 @@ instructions: |
 apm:
   - fleskovar/agent_assets/packages/dev-flow-plan                      # specifications, tickets and research
   - fleskovar/agent_assets/packages/dev-flow-deliver                   # architecture reviews and safe migrations
-  - fleskovar/agent_assets/packages/software-developer-python          # delete the languages that you do not use
-  - fleskovar/agent_assets/packages/software-developer-csharp
-  - fleskovar/agent_assets/packages/software-developer-typescript
 permissions:
   - { action: edit, resource: "*", effect: deny }
   - { action: edit, resource: "docs/*", effect: allow }       # also the folders in docs
@@ -25,3 +22,34 @@ setup:
   # Claude Code uses this key before the subscription, so Opus would cost API money.
   - test -z "$ANTHROPIC_API_KEY" || { echo "Remove ANTHROPIC_API_KEY from this terminal."; exit 1; }
 guardrails: []                                # this type writes no code
+flavors:                                      # select them after the name, for example software-architect+csharp+game-dev
+  python:
+    description: Python systems
+    instructions: |
+      The code is Python. To select a pattern, load the skill design-patterns-python.
+    apm:
+      - fleskovar/agent_assets/packages/software-developer-python
+  typescript:
+    description: TypeScript systems
+    instructions: |
+      The code is TypeScript. To select a pattern, load the skill design-patterns-typescript.
+    apm:
+      - fleskovar/agent_assets/packages/software-developer-typescript
+  csharp:
+    description: C# systems
+    instructions: |
+      The code is C#. To select a pattern, load the skill design-patterns-csharp.
+    apm:
+      - fleskovar/agent_assets/packages/software-developer-csharp
+  game-dev:
+    description: Games, for any engine
+    instructions: |
+      The project is a game. Load the skills game-prototype-to-production and game-system-communication before you design.
+    apm:
+      - fleskovar/agent_assets/packages/game-development          # also installs the C# guides
+  unity:
+    description: Games with Unity 6 and C#
+    instructions: |
+      The project uses Unity 6. Load the skills unity-game-shell and unity-tools-and-libraries before you design.
+    apm:
+      - fleskovar/agent_assets/packages/game-development-unity    # also installs the C# and the game development guides

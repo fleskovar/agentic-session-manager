@@ -96,7 +96,7 @@ Open the folder. `.opencode/opencode.json` is the configuration that OpenCode go
 
 **Check:** `git status --short` shows only `hello.txt`. The tool wrote nothing else in the project.
 
-**Next:** the tool has ready-made session types for Python, C#, TypeScript, Unity, defects, products and architecture. `agent session templates` lists them. `agent session add` copies one into the project, so that you can change it. `agent session new` starts it. See the [quick start](squad-quick-start.md#2-start-one-session).
+**Next:** the tool has ready-made session types for code, defects, products and architecture. Flavors adapt them to Python, TypeScript, C#, games and Unity. `agent session templates` lists them. `agent session add` copies one into the project, so that you can change it. `agent session new` starts it. See the [quick start](squad-quick-start.md#2-start-one-session).
 
 ## 2. Give a session its own skills
 

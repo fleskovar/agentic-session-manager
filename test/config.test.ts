@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { execSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { test } from 'node:test'
+import { describe, test } from 'node:test'
 import { applyOverrides, loadSessionType } from '../src/infrastructure/settings.ts'
 import { createFolder, runAgent, sessionFile } from './support.ts'
 
@@ -113,4 +113,97 @@ test('the agent keys of OpenCode 1 are invalid and name the new key', () => {
   const load = (opencode: string) => loadSessionType(createFolder({ [sessionFile('reviewer')]: `${MODEL}opencode: ${opencode}\n` }), 'reviewer')
   assert.throws(() => load('{ agent: { explore: {} } }'), /opencode\.agent: .*"agents"/)
   assert.throws(() => load('{ agents: { explore: { prompt: Search } } }'), /opencode\.agents\.explore\.prompt: .*"system"/)
+})
+
+describe('flavors', () => {
+  const FLAVORS = `description: Writes code
+${MODEL}instructions: |
+  BASE
+apm: [./base, ./shared]
+mcp: [base-server]
+permissions: [{ action: shell, resource: "git push *", effect: deny }]
+setup: [base-setup]
+guardrails: [tests]
+flavors:
+  python:
+    instructions: |
+      PYTHON
+    apm: [./shared, ./python]
+    mcp: [python-server]
+    permissions: [{ action: shell, resource: "git push origin", effect: allow }]
+    setup: [python-setup]
+    guardrails: [tests, lint]
+  game-dev:
+    description: Adds the guides for games
+    instructions: GAME
+    apm: [./game]
+`
+  const project = () => createFolder({ [sessionFile('developer')]: FLAVORS })
+
+  test('a flavor adds its lists after those of the base, and a repeated package or guardrail counts one time', () => {
+    const { name, model, instructions, apm, mcp, permissions, setup, guardrails } = loadSessionType(project(), 'developer+python')
+    assert.deepEqual({ name, model, instructions, apm, mcp, permissions, setup, guardrails }, {
+      name: 'developer',
+      model: 'anthropic/claude-sonnet-5-6',
+      instructions: 'BASE\n\nPYTHON\n',
+      apm: ['./base', './shared', './python'],
+      mcp: ['base-server', 'python-server'],
+      // The last rule that matches decides, so the rule of the flavor must be the last.
+      permissions: [{ action: 'shell', resource: 'git push *', effect: 'deny' }, { action: 'shell', resource: 'git push origin', effect: 'allow' }],
+      setup: ['base-setup', 'python-setup'],
+      guardrails: ['tests', 'lint'],
+    })
+  })
+
+  test('several flavors apply in the written order, and a repeated flavor counts one time', () => {
+    const load = (name: string) => loadSessionType(project(), name)
+    assert.deepEqual(load('developer+python+game-dev').apm, ['./base', './shared', './python', './game'])
+    assert.deepEqual(load('developer+game-dev+python+game-dev').apm, ['./base', './shared', './game', './python'])
+    assert.equal(load('developer+python+game-dev').instructions, 'BASE\n\nPYTHON\n\nGAME')
+  })
+
+  test('without a flavor, the session type has only the base settings', () => {
+    const { instructions, apm, guardrails } = loadSessionType(project(), 'developer')
+    assert.deepEqual({ instructions, apm, guardrails }, { instructions: 'BASE\n', apm: ['./base', './shared'], guardrails: ['tests'] })
+  })
+
+  test('an overrides file replaces a value after the flavors', () => {
+    const folder = createFolder({ [sessionFile('developer')]: FLAVORS, 'low.yml': 'apm: [./only]\n' })
+    const changed = applyOverrides(loadSessionType(folder, 'developer+python'), join(folder, 'low.yml'))
+    assert.deepEqual([changed.apm, changed.guardrails], [['./only'], ['tests', 'lint']])
+  })
+
+  // After the selection, a new definition of a flavor has no effect. An error is better than a key that does nothing.
+  test('an overrides file cannot contain flavors', () => {
+    const folder = createFolder({ [sessionFile('developer')]: FLAVORS, 'bad.yml': 'flavors: {}\n' })
+    assert.throws(() => applyOverrides(loadSessionType(folder, 'developer'), join(folder, 'bad.yml')), /bad\.yml.*flavors/s)
+  })
+
+  test('an unknown flavor lists the flavors of the session type', () => {
+    for (const name of ['developer+pyton', 'developer+python+', 'developer+constructor']) {
+      assert.throws(() => loadSessionType(project(), name), /"developer" has no flavor.*python, game-dev/s, name)
+    }
+  })
+
+  test('a flavor cannot select a model, and the message names the flavor and the key', () => {
+    const folder = createFolder({ [sessionFile('developer')]: `${MODEL}flavors: { python: { ${MODEL.trim()} } }\n` })
+    assert.throws(() => loadSessionType(folder, 'developer'), /flavors\.python: .*model/)
+  })
+
+  test('the name of a flavor cannot contain the separator or a path', () => {
+    for (const name of ['c++', 'a/b', '']) {
+      const folder = createFolder({ [sessionFile('developer')]: `${MODEL}flavors: { "${name}": {} }\n` })
+      assert.throws(() => loadSessionType(folder, 'developer'), /letters, digits/, name)
+    }
+  })
+
+  test('session list shows the flavors, and session guardrails accepts them', async () => {
+    const folder = createFolder({
+      [sessionFile('developer')]: FLAVORS,
+      '.agent_sessions/guardrails/tests/guardrail.yml': 'use: command\noptions: { run: a }\n',
+      '.agent_sessions/guardrails/lint/guardrail.yml': 'use: command\noptions: { run: b }\n',
+    })
+    assert.equal((await runAgent(folder, ['session', 'list'])).stdout, 'developer  Writes code  +python +game-dev\n')
+    assert.match((await runAgent(folder, ['session', 'guardrails', 'developer+python'])).stdout, /^tests .*\nlint /)
+  })
 })

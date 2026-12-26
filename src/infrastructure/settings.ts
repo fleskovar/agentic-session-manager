@@ -4,6 +4,7 @@ import { parse } from 'yaml'
 import { z } from 'zod'
 import type { ProjectConfig } from '../domain/project.ts'
 import type { SessionOverrides, SessionType } from '../domain/session.ts'
+import { SessionReference } from '../domain/session-reference.ts'
 import { UserError } from '../domain/user-error.ts'
 
 const SESSION_TYPES = '.agent_sessions/session_types'
@@ -33,20 +34,29 @@ const opencodeSettings = z.looseObject({
   }
 })
 
-const sessionSettings = z.strictObject({
+/** The keys that a flavor can have. */
+const sessionLayer = z.strictObject({
   description: z.string().default(''),
   instructions: z.string().optional(),
-  model: z.string().regex(/^[^/\s#]+\/[^\s#]+$/, 'use the form provider/model'),
-  effort: z.string().optional(),
-  project_assets: z.enum(['none', 'instructions', 'all']).default('instructions'),
   apm: z.array(z.union([z.string(), z.record(z.string(), z.unknown())])).default([]),
   mcp: z.array(z.union([z.string(), z.record(z.string(), z.unknown())])).default([]),
   permissions: z.array(permissionRule).default([]),
   setup: z.array(z.string()).default([]),
   guardrails: z.array(z.string()).default([]),
+})
+
+const sessionSettings = sessionLayer.extend({
+  model: z.string().regex(/^[^/\s#]+\/[^\s#]+$/, 'use the form provider/model'),
+  effort: z.string().optional(),
+  project_assets: z.enum(['none', 'instructions', 'all']).default('instructions'),
   /** More OpenCode settings, for example a custom provider. */
   opencode: opencodeSettings.default({}),
 })
+
+/** The name is a part of a session reference and of a worker file name. */
+const flavorName = z.string().regex(/^[\w-]+$/, 'use only letters, digits, "-" and "_" in the name of a flavor')
+
+const sessionFile = sessionSettings.extend({ flavors: z.record(flavorName, sessionLayer).default({}) })
 
 /** Settings that replace those of a session type. It has no defaults, because a default would replace a value too. */
 export const sessionOverrides = z.strictObject(
@@ -93,13 +103,16 @@ export function listSessionTypes(project: string): SessionType[] {
   return sessionTypeNames(project).map((name) => loadSessionType(project, name))
 }
 
-export function loadSessionType(project: string, name: string): SessionType {
+/** `text` is the name of a session type, or a name with flavors, for example "developer+python". */
+export function loadSessionType(project: string, text: string): SessionType {
+  const reference = new SessionReference(text)
+  const name = reference.type
   const names = sessionTypeNames(project)
   if (!names.includes(name)) {
     throw new UserError(`The session type "${name}" does not exist. Available: ${names.join(', ') || 'none'}.`)
   }
   const folder = join(project, SESSION_TYPES)
-  return { ...readYaml(join(folder, `${name}${SESSION_FILE_END}`), sessionSettings), name, folder }
+  return reference.addFlavors({ ...readYaml(join(folder, `${name}${SESSION_FILE_END}`), sessionFile), name, folder, reference })
 }
 
 /** Each key in the overrides file replaces the full value of that key. */
@@ -132,7 +145,10 @@ export function readYaml<Schema extends z.ZodType>(file: string, schema: Schema)
   return result.data
 }
 
-function describeIssue({ path, message }: z.core.$ZodIssue): string {
+function describeIssue(issue: z.core.$ZodIssue): string {
+  const { path } = issue
+  // For a key, the outer message does not give the reason.
+  const message = (issue.code === 'invalid_key' && issue.issues[0]?.message) || issue.message
   return path.length > 0 ? `  ${path.join('.')}: ${message}` : `  ${message}`
 }
 

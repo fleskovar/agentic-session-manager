@@ -66,6 +66,10 @@ guardrails: [tests, protected-tests]
 opencode:                     # more OpenCode settings, for example a custom provider
   agents:                     # the model of each sub-agent. Without a model, it uses the model of the session
     explore: { model: anthropic/claude-haiku-5-5 }
+flavors:                      # settings that a session adds only when a person selects the flavor
+  python:                     # keys: description, instructions, apm, mcp, permissions, setup, guardrails
+    instructions: Load the skill testing-python before you write code.
+    apm: [fleskovar/agent_assets/packages/software-developer-python]
 ```
 
 ### 4.2 guardrail.yml
@@ -83,7 +87,7 @@ dependencies:
 ### 4.3 Worker file
 
 ```yaml
-session_type: developer
+session_type: developer       # with flavors: developer+python+game-dev
 identity: RS-2                # the agent on the board
 provider: { command: [agent, provider, lpm], options: {} }
 poll_interval: 30s
@@ -119,6 +123,8 @@ route:                        # ticket metadata to session parameters
 - **S14.** `instructions` is a text for the agent, in addition to the instructions of the packages and of the project.
 - **S15.** A session loads each `.ts` and `.js` file in the folder `session_types/<name>/plugins` as an OpenCode plugin. It does not load the plugins of other session types.
 - **S16.** A file in the old layout, `session_types/<name>/session.yml`, stops each command that reads the session types. The message gives the command that moves the file.
+- **S17.** `<name>+<flavor>` selects a flavor, and `<name>+<flavor>+<flavor>` selects several. This text works in each place that accepts a session type. The session uses the base settings, then adds the lists and the instructions of each flavor in the written order. A repeated package, MCP server or guardrail counts one time.
+- **S18.** A flavor cannot set `model`, `effort`, `project_assets` or `opencode`. An unknown flavor stops the command before a file changes. An overrides file and a route of a worker apply after the flavors.
 
 ### 5.2 Guardrails
 
@@ -171,7 +177,7 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 - **P2.** `agent session add <name>...` copies ready-made session types and their guardrails into the project. `agent session new <name>` does this first when the project does not have the type. Without a name, each command shows a list. When the project has the type, both commands use the files of the project.
 - **P3.** The guardrail `tests` gets the test command that the tool finds, after a question. `--test-command` gives a different command. Without a command, the tool writes no file.
 - **P4.** `agent worker new <name>` creates a worker file with placeholders. `--interactive` asks questions and writes the answers.
-- **P5.** `agent squad new <developer type>...` creates the session types, the guardrails, the worker files, `config.yml` and the people on the board. A second call adds only what is absent.
+- **P5.** `agent squad new <developer type>...` creates the session types, the guardrails, the worker files, `config.yml` and the people on the board. A second call adds only what is absent. A developer can have flavors: `developer+python` makes the worker `python-developer`. The senior developer gets the flavors of the developers that its session type also has.
 - **P6.** No setup command replaces a file.
 
 ### 5.6 Records

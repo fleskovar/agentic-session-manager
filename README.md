@@ -21,10 +21,10 @@ npm link
 agent session templates                  # the ready-made session types
 agent session add                        # copy one into the project, to read and change it
 agent session new                        # select one from a list, and start it
-agent session new python-developer --prompt "Add a test for the parser"
+agent session new developer+python --prompt "Add a test for the parser"
 ```
 
-There are ready-made types for Python, C#, TypeScript and Unity developers, a bug fixer, a product manager and a software architect. The first start copies the type and its guardrails into your project, so you can change them.
+There are ready-made types for a developer, a bug fixer, a product manager and a software architect. A flavor adapts a type to a language or a domain: `python`, `typescript`, `csharp`, `game-dev` or `unity`. You can add more than one, for example `developer+csharp+game-dev`. The first start copies the type and its guardrails into your project, so you can change them.
 
 A session type is a file `.agent_sessions/session_types/<name>.session.yml`. The [specification](docs/spec/mvp.md) describes all keys.
 
@@ -42,7 +42,7 @@ It makes one local commit for each finished ticket. An agent can push only when 
 A squad has developers, a senior developer and a supervisor that reviews their work. One command sets it up:
 
 ```sh
-agent squad new python-developer
+agent squad new developer+python
 ```
 
 To run several agents at the same time, give each one a git worktree. `agent stats` shows the cost and the failures of each session type.

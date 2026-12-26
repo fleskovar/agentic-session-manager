@@ -9,6 +9,7 @@ import { runWorker } from '../application/worker.ts'
 import { createWorktree, findSettings, findWorktree, mainProjectFolder, workspaceFolder } from '../application/worktree.ts'
 import type { Interviewer } from '../domain/interviewer.ts'
 import type { SessionResult, SessionType } from '../domain/session.ts'
+import { SessionReference } from '../domain/session-reference.ts'
 import type { SquadMember, TeamMember } from '../domain/team.ts'
 import { UserError } from '../domain/user-error.ts'
 import { loadGuardrails, selectGuardrails } from '../infrastructure/guardrails/config.ts'
@@ -28,10 +29,12 @@ const USAGE = `Usage
   agent session add [name...]           Copy ready-made session types and their guardrails into the project, to change them.
                                         Without a name, select one from a list
   agent session new [name] [options]    Start OpenCode with a session type of the project. Without a name, select it from
-                                        a list. The tool first adds a ready-made type that the project does not have
+                                        a list. The tool first adds a ready-made type that the project does not have.
+                                        Add flavors to the name with "+", for example developer+csharp+game-dev
   agent worker new <name>               Create a worker file to fill in. With --interactive, answer questions instead
   agent squad new [developer types...]  Create the session types, guardrails, worker files and board roles of a squad:
-                                        the developers that you name, a senior developer and a supervisor
+                                        the developers that you name, a senior developer and a supervisor.
+                                        For example: agent squad new developer+python developer+typescript
   agent worktree new <name>             Create a git worktree that is ready for an agent, and print its path
   agent stats                           Print the sessions, the cost and the tokens for each session type and model
   agent guardrails install              Install the dependencies of the guardrails that the project does not have
@@ -79,7 +82,7 @@ async function main(argv: string[]): Promise<number> {
     return 0
   }
   if (group === 'session' && command === 'templates') {
-    printTable(new Templates().sessionTypes().map(({ name, model, description }) => [name, model, description]))
+    printTable(new Templates().sessionTypes().map((type) => [type.name, type.model, type.description, flavorsText(type)]))
     return 0
   }
   if (group === 'session' && command === 'add') {
@@ -88,8 +91,8 @@ async function main(argv: string[]): Promise<number> {
     const selected = name ? positionals.slice(2) : [await terminal.choose('Session type to copy', new Templates().sessionTypes().map((type) => type.name))]
     for (const sessionType of selected) {
       await setup.addSessionType(sessionType)
-      const kept = present.find((type) => type.name === sessionType)
-      if (kept) console.error(`Kept   ${relative(setup.project, kept.folder)}/${sessionType}.session.yml`)
+      const kept = present.find((type) => type.name === new SessionReference(sessionType).type)
+      if (kept) console.error(`Kept   ${relative(setup.project, kept.folder)}/${kept.name}.session.yml`)
     }
     console.error(`\nChange the files if necessary. Then start a session:\n${selected.map((sessionType) => `  agent session new ${sessionType}`).join('\n')}`)
     return 0
@@ -104,8 +107,7 @@ async function main(argv: string[]): Promise<number> {
       return 0
     }
     const members = new Roster(mainProjectFolder(setup.project)).members()
-    const types = [...listSessionTypes(setup.project), ...new Templates().sessionTypes()]
-    const answers = await new WorkerInterview(terminal, members, [...new Set(types.map((type) => type.name))]).run()
+    const answers = await new WorkerInterview(terminal, members, selectableNames(setup.project)).run()
     await setup.addSessionType(answers.session_type)
     setup.addWorker(name, answers)
     return 0
@@ -113,8 +115,7 @@ async function main(argv: string[]): Promise<number> {
   if (group === 'squad' && command === 'new') {
     const setup = new ProjectSetup(process.cwd(), interviewer)
     const members = new Roster(mainProjectFolder(setup.project)).members()
-    const readyMade = new Templates().sessionTypes().map((type) => type.name).filter((type) => /(^|-)developer$/.test(type) && type !== 'senior-developer')
-    const developers = positionals.length > 2 ? positionals.slice(2) : [await terminal.choose('Session type of the developer', readyMade)]
+    const developers = positionals.length > 2 ? positionals.slice(2) : [await terminal.choose('Session type of the developer', selectableNames(setup.project).filter((type) => /^(?!senior-)(.*-)?developer(\+|$)/.test(type)))]
     const label = ({ id, name: memberName }: TeamMember) => `${id}  ${memberName}`
     const mustChoose = isInteractive && members.length > 0 && !members.some((member) => member.name === HUMAN_SUPERVISOR)
     const person = values.person ?? (mustChoose ? await terminal.choose('Person who decides', [`Add "${HUMAN_SUPERVISOR}" to the board`, ...members.map(label)]) : undefined)
@@ -147,8 +148,7 @@ async function main(argv: string[]): Promise<number> {
   if (group === 'session' && command === 'new') {
     if (values.worker) return startWorker(values.worker, values, name)
     const setup = new ProjectSetup(process.cwd(), interviewer)
-    const types = [...listSessionTypes(setup.project), ...new Templates().sessionTypes()]
-    const sessionType = name ?? await terminal.choose('Session type', [...new Set(types.map((type) => type.name))])
+    const sessionType = name ?? await terminal.choose('Session type', selectableNames(setup.project))
     await setup.addSessionType(sessionType)
     const { project, workspace } = findFolders(values)
     const changedType = loadChangedType(project, sessionType, values)
@@ -257,7 +257,18 @@ function reportResult({ exitCode, failures }: SessionResult): number {
 }
 
 function printSessionTypes(project: string): void {
-  printTable(listSessionTypes(project).map(({ name, description }) => [name, description]))
+  printTable(listSessionTypes(project).map((type) => [type.name, type.description, flavorsText(type)]))
+}
+
+/** Each session type of the project and each ready-made type, alone and with each one of its flavors. */
+function selectableNames(project: string): string[] {
+  const own = listSessionTypes(project)
+  const readyMade = new Templates().sessionTypes().filter(({ name }) => !own.some((type) => type.name === name))
+  return [...own, ...readyMade].flatMap(({ name, flavors }) => [name, ...Object.keys(flavors).map((flavor) => `${name}+${flavor}`)])
+}
+
+function flavorsText({ flavors }: SessionType): string {
+  return Object.keys(flavors).map((name) => `+${name}`).join(' ')
 }
 
 function printGuardrails(project: string, names: string[]): void {

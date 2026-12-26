@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, globSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, globSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { after, before, describe, test } from 'node:test'
 import { parse, stringify } from 'yaml'
@@ -20,8 +20,7 @@ import { createFolder, runAgent, sessionFile } from './support.ts'
 
 const TESTS_GUARDRAIL = '.agent_sessions/guardrails/tests/guardrail.yml'
 const READY_MADE = [
-  'bug-fixer', 'csharp-developer', 'developer', 'product-manager', 'python-developer',
-  'senior-developer', 'software-architect', 'supervisor', 'technical-product-manager', 'typescript-developer', 'unity-developer',
+  'bug-fixer', 'developer', 'product-manager', 'senior-developer', 'software-architect', 'supervisor', 'technical-product-manager',
 ]
 
 const LPM_HOME = createFolder({})
@@ -60,29 +59,29 @@ describe('ready-made session types', { concurrency: 4 }, () => {
     const { code, stdout, stderr } = await runAgent(createFolder({}), ['session', 'templates'])
     assert.equal(code, 0, stderr)
     assert.deepEqual(stdout.trim().split('\n').map((line) => line.split(' ')[0]), READY_MADE)
-    assert.match(stdout, /python-developer +opencode\/deepseek-v4\.1-flash +Writes Python code/)
+    assert.match(stdout, /^developer +opencode\/deepseek-v4\.1-flash +Writes code.* \+python \+typescript \+csharp \+game-dev \+unity$/m)
   })
 
   test('session add copies the type and its guardrail with the test command of the project', async () => {
     const project = createFolder({ 'pyproject.toml': '' })
-    const { code, stderr } = await runAgent(project, ['session', 'add', 'python-developer'])
+    const { code, stderr } = await runAgent(project, ['session', 'add', 'developer+python'])
     assert.equal(code, 0, stderr)
-    assert.deepEqual(loadSessionType(project, 'python-developer').guardrails, ['tests'])
+    assert.deepEqual(loadSessionType(project, 'developer').guardrails, ['tests'])
     assert.match(String(loadGuardrails(project, ['tests'])[0]?.options.run), /python3 -m pytest/)
   })
 
   test('session add adds several types, and changes no file that exists', async () => {
     const files = { [sessionFile('developer')]: 'model: a/mine\n', [TESTS_GUARDRAIL]: 'use: command\noptions: { run: mine }\n' }
     const project = createFolder(files)
-    const { code, stderr } = await runAgent(project, ['session', 'add', 'developer', 'csharp-developer'])
+    const { code, stderr } = await runAgent(project, ['session', 'add', 'developer', 'bug-fixer'])
     assert.equal(code, 0, stderr)
     for (const [path, content] of Object.entries(files)) assert.equal(readFileSync(join(project, path), 'utf8'), content)
-    assert.ok(existsSync(join(project, sessionFile('csharp-developer'))))
+    assert.ok(existsSync(join(project, sessionFile('bug-fixer'))))
   })
 
   test('without a test command and a terminal, session add writes no file and names the option', async () => {
     const project = createFolder({})
-    const { code, stderr } = await runAgent(project, ['session', 'add', 'python-developer'])
+    const { code, stderr } = await runAgent(project, ['session', 'add', 'developer'])
     assert.equal(code, 1)
     assert.match(stderr, /--test-command/)
     assert.ok(!existsSync(join(project, '.agent_sessions')))
@@ -96,6 +95,13 @@ describe('ready-made session types', { concurrency: 4 }, () => {
     assert.match(stderr, /agent session new developer/)
   })
 
+  test('session add with a flavor prints the kept file too', async () => {
+    const project = createFolder({ [sessionFile('developer')]: 'model: a/mine\nflavors: { python: {} }\n' })
+    const { stderr } = await runAgent(project, ['session', 'add', 'developer+python'])
+    assert.ok(stderr.includes(`Kept   ${sessionFile('developer')}`), stderr)
+    assert.match(stderr, /agent session new developer\+python/)
+  })
+
   test('session add without a name and a terminal lists the ready-made types', async () => {
     const project = createFolder({})
     const { code, stderr } = await runAgent(project, ['session', 'add'])
@@ -106,12 +112,12 @@ describe('ready-made session types', { concurrency: 4 }, () => {
 
   test('session new uses the changed copy of a ready-made type', async () => {
     const { project, agent, sentText } = createSessionProject(model)
-    const added = await agent('session', 'add', 'python-developer', '--test-command', 'touch checked')
+    const added = await agent('session', 'add', 'developer', '--test-command', 'touch checked')
     assert.equal(added.code, 0, added.stderr)
     const { opencode } = parse(readFileSync(join(project, sessionFile('dev')), 'utf8'))
-    const copy = join(project, sessionFile('python-developer'))
+    const copy = join(project, sessionFile('developer'))
     writeFileSync(copy, stringify({ ...parse(readFileSync(copy, 'utf8')), model: 'fake/fake', effort: 'high', apm: [], opencode, instructions: 'CHANGED-COPY' }))
-    const { code, stderr } = await agent('session', 'new', 'python-developer', '--prompt', 'prompt-changed-copy')
+    const { code, stderr } = await agent('session', 'new', 'developer', '--prompt', 'prompt-changed-copy')
     assert.equal(code, 0, stderr)
     assert.match(sentText('prompt-changed-copy'), /CHANGED-COPY/)
     assert.ok(existsSync(join(project, 'checked')), 'the guardrail did not run')
@@ -129,7 +135,7 @@ describe('ready-made session types', { concurrency: 4 }, () => {
     const { project, agent, sentText } = createSessionProject(model)
     const { opencode } = parse(readFileSync(join(project, sessionFile('dev')), 'utf8'))
     writeFileSync(join(project, 'fake.yml'), stringify({ model: 'fake/fake', effort: 'high', apm: [], opencode }))
-    const { code, stderr } = await agent('session', 'new', 'python-developer', '--prompt', 'prompt-ready-made', '-of', 'fake.yml', '--test-command', 'touch checked')
+    const { code, stderr } = await agent('session', 'new', 'developer+python', '--prompt', 'prompt-ready-made', '-of', 'fake.yml', '--test-command', 'touch checked')
     assert.equal(code, 0, stderr)
     assert.match(sentText('prompt-ready-made'), /clean-code-python/)
     assert.ok(existsSync(join(project, 'checked')), 'the guardrail did not run')
@@ -139,13 +145,13 @@ describe('ready-made session types', { concurrency: 4 }, () => {
     const project = createFolder({ [sessionFile('mine')]: 'model: a/b\n' })
     const { code, stderr } = await runAgent(project, ['session', 'new', 'pyton', '--prompt', 'hi'])
     assert.equal(code, 1)
-    assert.match(stderr, /"pyton" does not exist.*mine.*python-developer/s)
+    assert.match(stderr, /"pyton" does not exist.*developer.*mine/s)
   })
 
   test('without a name and a terminal, session new names the available types', async () => {
     const { code, stderr } = await runAgent(createFolder({}), ['session', 'new'])
     assert.equal(code, 1)
-    assert.match(stderr, /python-developer/)
+    assert.match(stderr, /developer, developer\+python/)
   })
 
   for (const name of ['technical-product-manager', 'product-manager', 'software-architect']) {
@@ -169,11 +175,11 @@ describe('ready-made session types', { concurrency: 4 }, () => {
   })
 
   test('the ready-made types have the same keys in the same order, and the same form of instructions', () => {
-    const keys = ['description', 'model', 'effort', 'opencode', 'instructions', 'apm', 'permissions', 'setup', 'guardrails']
+    const keys = ['description', 'model', 'effort', 'opencode', 'instructions', 'apm', 'permissions', 'setup', 'guardrails', 'flavors']
     for (const name of READY_MADE) {
       const settings = parse(readFileSync(join(import.meta.dirname, '../templates', sessionFile(name)), 'utf8'))
       // The supervisor uses the default effort of its model.
-      assert.deepEqual(Object.keys(settings), keys.filter((key) => key !== 'effort' || settings.effort), name)
+      assert.deepEqual(Object.keys(settings), keys.filter((key) => (key !== 'effort' && key !== 'flavors') || settings[key]), name)
       assert.match(settings.instructions, /^You are .*\n(.*\n)*.*\b[Ll]oad the skills? .*\n(.*\n)*In your last message, .*\n$/, name)
     }
   })
@@ -181,10 +187,16 @@ describe('ready-made session types', { concurrency: 4 }, () => {
   test('each ready-made type is valid together with its guardrails', async () => {
     const project = createFolder({})
     const setup = new ProjectSetup(project, { ask: async () => 'true' })
-    for (const { name } of new Templates().sessionTypes()) {
+    for (const { name, flavors } of new Templates().sessionTypes()) {
       await setup.addSessionType(name)
-      loadGuardrails(project, loadSessionType(project, name).guardrails)
+      loadGuardrails(project, loadSessionType(project, [name, ...Object.keys(flavors)].join('+')).guardrails)
     }
+  })
+
+  test('a project that has its own python-developer still uses that file', async () => {
+    const project = createFolder({ [sessionFile('python-developer')]: 'description: Mine\nmodel: a/mine\n' })
+    const { stdout, stderr } = await runAgent(project, ['session', 'list'])
+    assert.match(stdout, /^python-developer +Mine$/m, stderr)
   })
 })
 
@@ -324,7 +336,7 @@ describe('squad', { concurrency: 4 }, () => {
 
   test('squad new creates the session types, the guardrails, the workers and the board roles', async () => {
     const project = createBoard()
-    const { code, stdout, stderr } = await runAgent(project, ['squad', 'new', 'python-developer', 'csharp-developer'], env)
+    const { code, stdout, stderr } = await runAgent(project, ['squad', 'new', 'developer+python', 'developer+csharp'], env)
     assert.equal(code, 0, stderr)
     const members = new Roster(project).members()
     assert.deepEqual(members.map(({ name }) => name).sort(), ['C# Developer', 'Human Supervisor', 'Python Developer', 'Senior Developer', 'Supervisor'])
@@ -336,9 +348,9 @@ describe('squad', { concurrency: 4 }, () => {
       return [session_type, nameOf(identity), nameOf(escalate?.to), escalate?.kind, escalate?.support_ticket, commit, max_cost]
     })
     assert.deepEqual(workers, [
-      ['python-developer', 'Python Developer', 'Senior Developer', 'agent', true, true, 10],
-      ['csharp-developer', 'C# Developer', 'Senior Developer', 'agent', true, true, 10],
-      ['senior-developer', 'Senior Developer', 'Supervisor', 'agent', true, true, undefined],
+      ['developer+python', 'Python Developer', 'Senior Developer', 'agent', true, true, 10],
+      ['developer+csharp', 'C# Developer', 'Senior Developer', 'agent', true, true, 10],
+      ['senior-developer+python+csharp', 'Senior Developer', 'Supervisor', 'agent', true, true, undefined],
       ['supervisor', 'Supervisor', 'Human Supervisor', 'person', false, false, 40],
     ])
     assert.deepEqual(loadProjectConfig(project).worktree.run, ['lpm worktree link'])
@@ -368,6 +380,29 @@ describe('squad', { concurrency: 4 }, () => {
     assert.ok(new Roster(project).members().some(({ name }) => name === 'Developer 2'))
   })
 
+  test('two developers with the same flavors get their own workers, and several flavors make one role', async () => {
+    const project = createBoard()
+    const { code, stderr } = await runAgent(project, ['squad', 'new', 'developer+csharp+game-dev', 'developer+csharp+game-dev'], env)
+    assert.equal(code, 0, stderr)
+    const workers = ['csharp-game-dev-developer', 'csharp-game-dev-developer-2'].map((name) => loadWorker(project, name))
+    assert.deepEqual(workers.map(({ session_type }) => session_type), ['developer+csharp+game-dev', 'developer+csharp+game-dev'])
+    const names = new Roster(project).members().map(({ name }) => name)
+    for (const name of ['C# Game Dev Developer', 'C# Game Dev Developer 2']) assert.ok(names.includes(name), names.join(', '))
+  })
+
+  test('the senior developer of a squad gets only the flavors that its session type has', async () => {
+    const project = createBoard()
+    const type = (flavors: string) => `model: a/b\nflavors: { ${flavors} }\n`
+    for (const [name, flavors] of [['developer', 'ada: {}, rust: {}'], ['senior-developer', 'rust: {}']] as const) {
+      const file = join(project, sessionFile(name))
+      mkdirSync(dirname(file), { recursive: true })
+      writeFileSync(file, type(flavors))
+    }
+    const { code, stderr } = await runAgent(project, ['squad', 'new', 'developer+ada', 'developer+rust'], env)
+    assert.equal(code, 0, stderr)
+    assert.equal(loadWorker(project, 'senior-developer').session_type, 'senior-developer+rust')
+  })
+
   test('--person selects the person who decides', async () => {
     const project = createBoard('Ana')
     const { code, stderr } = await runAgent(project, ['squad', 'new', 'developer', '--person', 'RS-1'], env)
@@ -386,7 +421,7 @@ describe('squad', { concurrency: 4 }, () => {
 
   test('a wrong developer or person stops the command before it changes the project or the board', async () => {
     const project = createBoard('Ana')
-    for (const [args, message] of [[['developer', 'pyton'], /"pyton" does not exist/], [['supervisor'], /supervisor/], [['developer', '--person', 'RS-9'], /RS-9/], [[], /python-developer/]] as [string[], RegExp][]) {
+    for (const [args, message] of [[['developer', 'pyton'], /"pyton" does not exist/], [['developer', 'developer+pyton'], /no flavor "pyton"/], [['supervisor+python'], /supervisor/], [['supervisor'], /supervisor/], [['developer', '--person', 'RS-9'], /RS-9/], [[], /developer, developer\+python/]] as [string[], RegExp][]) {
       const { code, stderr } = await runAgent(project, ['squad', 'new', ...args], env)
       assert.equal(code, 1)
       assert.match(stderr, message)

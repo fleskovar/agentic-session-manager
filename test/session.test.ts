@@ -71,6 +71,36 @@ describe('agent session new', { concurrency: 4 }, () => {
     for (const visible of ['INLINE-FIRST-LINE', 'INLINE-SECOND-LINE', 'SESSION-INSTRUCTION']) assert.ok(sentText('prompt-inline').includes(visible), `${visible} is absent`)
   })
 
+  test('a session gets the instructions, the packages and the guardrails of its flavors, and stats show the flavors', async () => {
+    const { project, agent, sentText } = createSessionProject(model, {
+      settings: `instructions: BASE-TEXT
+flavors:
+  first: { instructions: FIRST-TEXT, apm: [./dev/package], setup: ["echo setup > setup.txt"] }
+  second: { instructions: SECOND-TEXT, guardrails: [check] }
+  third: { instructions: THIRD-TEXT }
+`,
+      files: {
+        ...Object.fromEntries(Object.entries(PACKAGE).map(([path, text]) => [`.agent_sessions/session_types/dev/package/${path}`, text])),
+        '.agent_sessions/guardrails/check/guardrail.yml': 'use: command\noptions: { run: touch checked }\n',
+      },
+    })
+    const { code, stderr } = await agent('session', 'new', 'dev+first+second', '--prompt', 'prompt-flavors')
+    assert.equal(code, 0, stderr)
+    const text = sentText('prompt-flavors')
+    for (const visible of ['BASE-TEXT', 'FIRST-TEXT', 'SECOND-TEXT', 'session-skill', 'SESSION-INSTRUCTION']) assert.ok(text.includes(visible), `${visible} is absent`)
+    assert.ok(!text.includes('THIRD-TEXT'), 'the session has a flavor that nobody selected')
+    for (const file of ['setup.txt', 'checked']) assert.ok(existsSync(join(project, file)), `${file} is absent`)
+    assert.match((await agent('stats')).stdout, /^dev\+first\+second /m)
+  })
+
+  test('an unknown flavor stops the start before a file changes', async () => {
+    const { project, agent } = createSessionProject(model, { settings: 'setup: ["touch setup.txt"]\nflavors: { first: {} }\n' })
+    const { code, stderr } = await agent('session', 'new', 'dev+frist', '--prompt', 'prompt-unknown-flavor')
+    assert.equal(code, 1)
+    assert.match(stderr, /"dev" has no flavor "frist".*first/)
+    assert.ok(!existsSync(join(project, 'setup.txt')))
+  })
+
   test('a session loads the plugins of its own session type, and its guardrails still run', async () => {
     const plugin = (tool: string) => `export default { id: ${tool}, setup: ({ tool }) => tool.transform((tools) => tools.add({
       name: ${tool}, description: 'Test', input: { type: 'object', properties: {} }, options: { codemode: false }, execute: async () => ({ content: 'ok' }),

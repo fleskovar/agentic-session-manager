@@ -51,7 +51,7 @@ export function saveRecord({ start, project, sessionType, ticket, exitCode, fail
   const record: SessionRecord = {
     time: start.toISOString(),
     project,
-    session_type: sessionType.name,
+    session_type: sessionType.reference.toString(),
     model: sessionType.model,
     effort: sessionType.effort,
     ticket,

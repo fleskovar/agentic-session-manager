@@ -42,13 +42,11 @@ Go to your project, and select a session type from the list:
 agent session add
 ```
 
-You can also give one or more names, for example `agent session add python-developer`. `agent session templates` prints all names:
+You can also give one or more names, for example `agent session add developer`. `agent session templates` prints all names:
 
 | Session type | Work | Model |
 | --- | --- | --- |
-| `python-developer`, `csharp-developer`, `typescript-developer` | Code with tests in that language | DeepSeek V4.1 Flash |
-| `unity-developer` | Games with Unity 6 and C# | DeepSeek V4.1 Flash |
-| `developer` | Code in a different language | DeepSeek V4.1 Flash |
+| `developer` | Code with tests | DeepSeek V4.1 Flash |
 | `bug-fixer` | Troubleshoots and debugs. Proves the cause of a failure, and corrects it with a test | Claude Opus 5.6 |
 | `technical-product-manager` | Questions your ideas, refines requirements and drafts the architecture, with you | Claude Opus 5.6 |
 | `product-manager` | Requirements and stories in `docs` | Claude Opus 5.6 |
@@ -76,6 +74,7 @@ The files belong to your project. The tool never replaces them, and a new versio
 | The assets of your project that the agent sees | Add `project_assets` to `<name>.session.yml`. See the next table |
 | The test command | Change `run` in `guardrails/tests/guardrail.yml`. All session types with this guardrail use the new command |
 | The hooks | Add or delete a name in `guardrails` in `<name>.session.yml`. To write a hook of your own, see [tutorial 7](tutorials.md#7-write-a-guardrail-in-typescript) |
+| The settings of one language or domain | Change `flavors` in `<name>.session.yml`. See [Select flavors](#select-flavors) |
 | The plugins | Put a `.ts` or `.js` file in `session_types/<name>/plugins`. See [Add a plugin](#add-a-plugin) |
 
 All ready-made types have the same keys in the same order. The text in `instructions` gives the role, the skills to load, the rules, and the content of the last message.
@@ -99,9 +98,37 @@ Make sure that `ANTHROPIC_API_KEY` is not set. See step 1 for the reason.
 
 To try a change without a change to the file, write only the changed keys in a different file. Then add `--overrides-file <path>` to the start command.
 
+### Select flavors
+
+A flavor adapts a session type to a language or a domain. Add its name after the session type with `+`. You can add more than one:
+
+```sh
+agent session new developer+python
+agent session new developer+csharp+game-dev
+```
+
+`developer`, `senior-developer`, `bug-fixer` and `software-architect` have the flavors `python`, `typescript`, `csharp`, `game-dev` and `unity`. `agent session list` shows the flavors of your files.
+
+The keys at the top of the file are the base, and each session uses them. A flavor adds its settings to the base. For example, this flavor in `developer.session.yml` adds a guardrail, a command and a text for work on a database:
+
+```yaml
+flavors:
+  database:
+    description: Work on the database
+    instructions: |
+      Write a migration for each change of a table. Never change an old migration.
+    setup: [docker compose up --detach db]
+    guardrails: [migrations]      # needs the file guardrails/migrations/guardrail.yml
+```
+
+- **A flavor can have** `description`, `instructions`, `apm`, `mcp`, `permissions`, `setup` and `guardrails`. The model and the other keys stay in the base, because two flavors could contradict each other.
+- **Order:** the base comes first, then the flavors as you write them. The tool uses a repeated package or guardrail one time.
+- **Permissions:** the last rule that matches decides. Thus a flavor can allow a command that the base denies.
+- **An overrides file** comes after the flavors and replaces the full value of a key.
+
 ### Add a plugin
 
-Use a guardrail to block a tool call or to check the work. Use an OpenCode plugin for other changes, for example a new tool. This file, `.agent_sessions/session_types/python-developer/plugins/clock.ts`, gives the agent a tool that returns the time:
+Use a guardrail to block a tool call or to check the work. Use an OpenCode plugin for other changes, for example a new tool. This file, `.agent_sessions/session_types/developer/plugins/clock.ts`, gives the agent a tool that returns the time:
 
 ```ts
 export default {
@@ -129,8 +156,8 @@ grep "failed to load plugin" ~/.local/share/opencode/log/opencode.log
 ### Start the session
 
 ```sh
-agent session list                   # the session types of your project
-agent session new python-developer   # starts the type with the files of your project
+agent session list                   # the session types of your project and their flavors
+agent session new developer+python   # starts the type with the files of your project
 ```
 
 ### Refine an idea before you build it
@@ -174,23 +201,24 @@ A squad works on the tickets of a [light-plan](https://www.npmjs.com/package/lig
 | Supervisor | Plans the work and reviews each feature. It merges the pull request, or creates correction tickets |
 | You | Decisions, and the review of each epic |
 
-Your project needs a branch `main`, a remote `origin`, and tests that pass. Create the board, then the squad. Name one or more developer types:
+Your project needs a branch `main`, a remote `origin`, and tests that pass. Create the board, then the squad. Name one or more developers, with their flavors:
 
 ```sh
 lpm init --template scrum --local --prefix APP
-agent squad new python-developer
+agent squad new developer+python
 ```
 
 The command creates the session types, the guardrails, one worker file for each agent, the settings for worktrees, and the members on the board. It prints the command that starts each worker. It never replaces a file.
+
+The name of a developer comes from its flavors: `developer+python` becomes the worker `python-developer` and the member `Python Developer`. The senior developer gets the flavors of all developers, because it helps them.
 
 Look at the files, and change what does not fit:
 
 | File in `.agent_sessions` | Look at |
 | --- | --- |
 | `guardrails/tests/guardrail.yml` | Is this the test command of the project? |
-| `session_types/senior-developer.session.yml` | Under `apm`, delete the languages that you do not use |
 | `config.yml` | Add files that git ignores and that the tests need, for example `copy: [.env]` |
-| `workers/*.yml` | The cost limit `max_cost`, in US dollars |
+| `workers/*.yml` | The flavors in `session_type`, and the cost limit `max_cost`, in US dollars |
 
 The workers use the files of `origin/main`, so commit them and push them:
 
@@ -288,7 +316,7 @@ instructions: |
 
 **A different model, test command or hook.** See [step 2](#look-at-the-files-and-change-them). The workers use the same files. [Tutorial 3](tutorials.md#3-use-a-cheap-model-for-the-easy-tasks) explains the models of the sub-agents.
 
-**One more developer.** Run `agent squad new` with the additional type, for example `agent squad new csharp-developer`. For two developers of one language, write the type two times: `agent squad new python-developer python-developer`.
+**One more developer.** Run `agent squad new` with the additional developer, for example `agent squad new developer+csharp`. The command does not change the worker file of the senior developer. Add the new flavor there: `session_type: senior-developer+python+csharp`. For two developers with the same flavors, write the text two times: `agent squad new developer+python developer+python`.
 
 **A different worker.** `agent worker new <name>` creates a worker file with comments to fill in. `agent worker new <name> --interactive` asks you the questions.
 

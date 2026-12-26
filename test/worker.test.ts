@@ -336,6 +336,17 @@ describe('worker', { concurrency: 4 }, () => {
     assert.doesNotMatch(model.sentText('story-ticket'), /effort_marker/)
   })
 
+  test('a worker file selects the flavors of its session type', async () => {
+    const { project, git, start, calls } = createWorker({ tickets: [{ id: 'T-1', run: 'echo one > one.txt' }], settings: 'flavors: { first: { setup: ["echo flavor > flavor.txt"] } }\n' })
+    const file = join(project, '.agent_sessions/workers/night.yml')
+    writeFileSync(file, readFileSync(file, 'utf8').replace('session_type: dev', 'session_type: dev+first'))
+    git('commit', '--quiet', '--all', '--message', 'flavor')
+    const { code, stderr } = await start()
+    assert.equal(code, 0, stderr)
+    assert.equal(calls()[0]?.operation, 'complete')
+    assert.equal(readFileSync(join(project, 'flavor.txt'), 'utf8'), 'flavor\n')
+  })
+
   test('an invalid worker file stops the start and names the key', async () => {
     const { agent, project } = createWorker({ tickets: [] })
     const file = join(project, 'other.yml')
