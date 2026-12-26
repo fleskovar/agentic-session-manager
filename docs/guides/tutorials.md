@@ -42,9 +42,7 @@ You need Node 24 or later, `git` and [`apm`](https://github.com/microsoft/apm). 
    npm link
    ```
 
-2. Set the key of your model provider, for example `export ANTHROPIC_API_KEY=...`.
-
-3. Create the sample project:
+2. Create the sample project:
 
 ```sh
 mkdir -p ~/agent-tutorial && cd ~/agent-tutorial
@@ -53,14 +51,14 @@ printf 'node_modules/\n.venv/\n__pycache__/\n.coverage\n.lpm/\n' > .gitignore
 echo "# Sample" > README.md
 ```
 
-4. Create `.agent_sessions/session_types/basic.session.yml`. To use a different model, change this line in each session type of the tutorials:
+3. Create `.agent_sessions/session_types/basic.session.yml`. To use a different model, change this line in each session type of the tutorials:
 
 ```yaml
 description: A session without extra assets
 model: anthropic/claude-haiku-5-5
 ```
 
-5. Commit the files, and print the session types:
+4. Commit the files, and print the session types:
 
 ```sh
 git add . && git commit --quiet -m "Start"
@@ -72,6 +70,8 @@ You see:
 ```text
 basic  A session without extra assets
 ```
+
+The first session asks for the API key of Anthropic, if it finds none. OpenCode keeps the key.
 
 **Try an error.** Change `model:` to `modell:` in the file and run `agent session list` again. The message names the file and the wrong key. Then correct the file.
 

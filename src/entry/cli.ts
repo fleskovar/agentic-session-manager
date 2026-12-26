@@ -3,18 +3,22 @@ import { existsSync } from 'node:fs'
 import { basename, join, relative } from 'node:path'
 import { parseArgs } from 'node:util'
 import { installDependencies, pruneDependencies } from '../application/guardrail-dependencies.ts'
+import { ModelAccess } from '../application/model-access.ts'
 import { HUMAN_SUPERVISOR, ProjectSetup } from '../application/project-setup.ts'
 import { runSession } from '../application/session.ts'
 import { SquadRunner } from '../application/squad-runner.ts'
 import { runWorker } from '../application/worker.ts'
 import { createWorktree, findSettings, findWorktree, mainProjectFolder, workspaceFolder } from '../application/worktree.ts'
-import type { Interviewer } from '../domain/interviewer.ts'
+import type { Interviewer, Person } from '../domain/interviewer.ts'
 import type { SessionResult, SessionType } from '../domain/session.ts'
 import { SessionReference } from '../domain/session-reference.ts'
 import type { TeamMember } from '../domain/team.ts'
 import { UserError } from '../domain/user-error.ts'
 import type { WorkerConfig } from '../domain/worker.ts'
 import { loadGuardrails, selectGuardrails } from '../infrastructure/guardrails/config.ts'
+import { prepareDatabase } from '../infrastructure/opencode/database.ts'
+import { ModelAccount } from '../infrastructure/opencode/model-account.ts'
+import { OpenCode } from '../infrastructure/opencode/open-code.ts'
 import { readRecords, recordsFile, statisticsTable } from '../infrastructure/records.ts'
 import { applyOverrides, findProject, listSessionTypes, loadProjectConfig, loadSessionType } from '../infrastructure/settings.ts'
 import { Templates } from '../infrastructure/templates.ts'
@@ -35,6 +39,8 @@ const USAGE = `Usage
   agent session new [name] [options]    Start OpenCode with a session type of the project. Without a name, select it from
                                         a list. The tool first adds a ready-made type that the project does not have.
                                         Add flavors to the name with "+", for example developer+csharp+game-dev
+  agent login <provider>                Connect or replace the account of a model provider, for example anthropic. The
+                                        other commands start this login themselves when an account is missing
   agent worker new <name>               Create a worker file to fill in. With --interactive, answer questions instead
   agent squad new <name> [types...]     Create a squad file, its session types and its members on the board: the developers
                                         that you name, a senior developer and a supervisor.
@@ -139,7 +145,7 @@ async function main(argv: string[]): Promise<number> {
   if (group === 'squad' && command === 'up' && name) {
     const project = findSettings(process.cwd())
     const file = new SquadFile(project, name, mainProjectFolder(project))
-    return new SquadRunner(file).start(positionals.length > 3 ? positionals.slice(3) : Object.keys(file.squad.agents))
+    return new SquadRunner(file).start(positionals.length > 3 ? positionals.slice(3) : Object.keys(file.squad.agents), terminal)
   }
   if (group === 'provider' && command === 'lpm' && name) {
     await runLpmProvider(name, new BoardLocation(process.cwd()).folder)
@@ -162,9 +168,15 @@ async function main(argv: string[]): Promise<number> {
     else printTable(statisticsTable(records))
     return 0
   }
-  if (group === 'run' && command) return startWorker(command, values)
+  if (group === 'login' && command) {
+    if (!terminal.isPresent) throw new UserError('A login needs a terminal.')
+    await prepareDatabase(OpenCode.path, OpenCode.version)
+    await ModelAccount.for(command, new OpenCode(process.env)).connect()
+    return 0
+  }
+  if (group === 'run' && command) return startWorker(command, values, terminal)
   if (group === 'session' && command === 'new') {
-    if (values.worker) return startWorker(values.worker, values, name)
+    if (values.worker) return startWorker(values.worker, values, terminal, name)
     const setup = new ProjectSetup(process.cwd(), interviewer)
     const sessionType = name ?? await terminal.choose('Session type', selectableNames(setup.project))
     await setup.addSessionType(sessionType)
@@ -172,6 +184,9 @@ async function main(argv: string[]): Promise<number> {
     const changedType = loadChangedType(project, sessionType, values)
     const names = selectGuardrails(changedType.guardrails, { enable: values['guardrails-enable'], disable: values['guardrails-disable'] })
     new BoardLocation(mainProjectFolder(project), changedType.board).share()
+    const access = new ModelAccess([changedType], terminal)
+    await access.prepare()
+    access.share()
     const result = await runSession({
       project: workspace,
       sessionType: changedType,
@@ -187,7 +202,7 @@ async function main(argv: string[]): Promise<number> {
 
 type Values = ReturnType<typeof parseArguments>['values']
 
-async function startWorker(nameOrFile: string, values: Values, sessionTypeName?: string): Promise<number> {
+async function startWorker(nameOrFile: string, values: Values, person: Person, sessionTypeName?: string): Promise<number> {
   if (values.prompt !== undefined || values.keep) throw new UserError('A worker does not support --prompt or --keep.')
   const { project, workspace } = findFolders(values)
   const worker = loadSquadWorker(project, nameOrFile) ?? loadWorker(project, nameOrFile)
@@ -198,6 +213,9 @@ async function startWorker(nameOrFile: string, values: Values, sessionTypeName?:
   const sessionType = loadChangedType(project, sessionTypeName ?? worker.session_type, values)
   const boardFolder = mainProjectFolder(project)
   new BoardLocation(boardFolder, worker.board ?? sessionType.board).share()
+  const access = ModelAccess.forWorker(sessionType, worker.route, person)
+  await access.prepare()
+  access.share()
   return runWorker({
     project: workspace,
     settingsFolder: project,

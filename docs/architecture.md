@@ -34,7 +34,7 @@ The code in `src` has four layers. Each layer is a folder. A file uses its own l
 | Layer | Responsibility | Does not know |
 | --- | --- | --- |
 | `src/entry/` | The two places where a call comes in: `cli.ts` from a person, and `plugin.ts` from OpenCode | How a session or a check works |
-| `src/application/` | What the tool does: `session.ts`, `agent-package.ts`, `worker.ts`, `squad-runner.ts`, `guardrail-engine.ts`, `guardrail-dependencies.ts`, `worktree.ts`, `project-setup.ts` | Who calls it |
+| `src/application/` | What the tool does: `session.ts`, `model-access.ts`, `agent-package.ts`, `worker.ts`, `squad-runner.ts`, `guardrail-engine.ts`, `guardrail-dependencies.ts`, `worktree.ts`, `project-setup.ts` | Who calls it |
 | `src/infrastructure/` | The contact with files, git and other programs | Why the tool needs the data |
 | `src/domain/` | Shared types. It reads no file and starts no program | All other layers |
 
@@ -43,7 +43,7 @@ The code in `src` has four layers. Each layer is a folder. A file uses its own l
 | Folder | Responsibility | Does not know |
 | --- | --- | --- |
 | `guardrails/` | The built-in guardrails, and the files `guardrail.yml` | OpenCode |
-| `opencode/` | The database, the agent files and the activity of OpenCode | What a guardrail checks |
+| `opencode/` | The program, the model accounts, the database, the agent files and the activity of OpenCode | What a guardrail checks |
 | `tickets/` | The worker file, the squad file, the board and its members, the provider command and the `lpm` provider | Sessions |
 
 The guardrails contain no OpenCode type, so a different harness can use them. The worker contains no `lpm` type, so a different board needs only a new command.
@@ -56,22 +56,23 @@ The code is TypeScript that Node runs directly, without a build step.
 
 ## 3. One session, step by step
 
-`agent session new developer --prompt "..."` calls `runSession` in `src/application/session.ts`. Everything happens in this order:
+`agent session new developer --prompt "..."` checks the settings and the accounts, and calls `runSession` in `src/application/session.ts`. Everything happens in this order:
 
 | Step | Function | Result |
 | --- | --- | --- |
 | 1 | `loadSessionType`, `loadGuardrails` | Checked settings. An invalid file stops here, before any change |
-| 2 | `createConfigFolder` | The temporary folder `agent-session-<name>-XXXX` |
-| 3 | `AgentPackage.install` | `apm_commands` and `apm` install the assets into it |
-| 4 | `convertAgentFiles` | Agent files in the OpenCode format |
-| 5 | `openCodeConfig` | `.opencode/opencode.json`: model, rules, skills, MCP servers |
-| 6 | `runSetupCommand` | The `setup` commands run in the project folder |
-| 7 | `startGuardrails` | Each guardrail records the first state |
-| 8 | `writePlugins` | A file of two lines that loads our plugin, and one line for each plugin of the session type |
-| 9 | `prepareDatabase` | The OpenCode database exists (only the first time) |
-| 10 | `startOpenCode` | The agent works |
-| 11 | `readOutcome`, `readActivity`, `saveRecord` | Result, report and one line in the log |
-| 12 | `finally` | The tool deletes the temporary folder |
+| 2 | `ModelAccess.prepare` | Each account that the models need is connected. A missing account starts a login, or stops here |
+| 3 | `createConfigFolder` | The temporary folder `agent-session-<name>-XXXX` |
+| 4 | `AgentPackage.install` | `apm_commands` and `apm` install the assets into it |
+| 5 | `convertAgentFiles` | Agent files in the OpenCode format |
+| 6 | `openCodeConfig` | `.opencode/opencode.json`: model, rules, skills, MCP servers |
+| 7 | `runSetupCommand` | The `setup` commands run in the project folder |
+| 8 | `startGuardrails` | Each guardrail records the first state |
+| 9 | `writePlugins` | A file of two lines that loads our plugin, and one line for each plugin of the session type |
+| 10 | `prepareDatabase` | The OpenCode database exists (only the first time) |
+| 11 | `startOpenCode` | The agent works |
+| 12 | `readOutcome`, `readActivity`, `saveRecord` | Result, report and one line in the log |
+| 13 | `finally` | The tool deletes the temporary folder |
 
 The temporary folder looks like this. Use `--keep` to see a real one:
 
@@ -294,9 +295,9 @@ A squad file defines several workers. Three classes do the work of `agent squad 
 | --- | --- |
 | `SquadFile` in `src/infrastructure/tickets/squad-file.ts` | Reads and checks the file. `worker` makes the `WorkerConfig` of one agent, with the ids of the board |
 | `Roster` in `src/infrastructure/tickets/roster.ts` | `join` adds the agent as a person and its role as a role, and connects them |
-| `SquadRunner` in `src/application/squad-runner.ts` | Creates the worktrees one after the other. Then it starts the process `agent run <squad>/<agent>` for each agent, and prints its output |
+| `SquadRunner` in `src/application/squad-runner.ts` | Connects the accounts of all agents and creates the worktrees one after the other. Then it starts the process `agent run <squad>/<agent>` for each agent, and prints its output |
 
-The worker does not know about squads. Each agent has its own process, because `runWorker` uses commands that block, such as `apm install`. `loadSquadWorker` in `src/entry/cli.ts` sets `LPM_USER`, so an agent that calls `lpm` acts with its own identity.
+The worker does not know about squads. Each agent is an independent process: one that fails does not stop the others. This is also necessary, because `runWorker` uses commands that block, such as `apm install`. `loadSquadWorker` in `src/entry/cli.ts` sets `LPM_USER`, so an agent that calls `lpm` acts with its own identity.
 
 `Roster` compares full names. The search of `lpm` also accepts the start of a name, so the agent `ada` could get the tickets of a person "Adaline".
 

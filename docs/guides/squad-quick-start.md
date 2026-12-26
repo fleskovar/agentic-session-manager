@@ -18,17 +18,7 @@ You need Node 24 or later, `git`, and:
 | `lpm` | `npm install --global light-plan` | Workers and squads |
 | `gh` | See <https://cli.github.com>. Then run `gh auth login` | Squads |
 
-Connect the accounts of the models. `agent` contains its own OpenCode, so run these commands in the folder of this repository:
-
-```sh
-npx opencode auth login opencode       # DeepSeek and Muse Ember, with OpenCode credit
-claude auth login                      # Claude Opus, with your Claude subscription
-npx opencode auth login claude-agent   # lets OpenCode use Claude Code
-npx opencode auth login anthropic      # Claude Fable, with an API key
-npx opencode models                    # shows the models that you can use
-```
-
-**Do not set `ANTHROPIC_API_KEY` in the terminal.** Claude Code uses that key before the subscription, and Opus then costs API money. The session types with Opus do not start when the variable is set.
+You do not connect the accounts of the models now. The first start of an agent asks for them.
 
 ## 2. Start one session
 
@@ -62,6 +52,24 @@ The command copies two kinds of files:
 
 The developers have the guardrail `tests`. The tool looks for the test command of your project and asks if it is correct.
 
+### Start it
+
+```sh
+agent session new developer
+```
+
+If an account is missing, the command names it, and the login starts immediately:
+
+| Account | Used by | What you do |
+| --- | --- | --- |
+| `opencode` | The developers, and the search sub-agent of all types | Select a login method. The models need OpenCode credit |
+| `claude-agent` | The types with Claude Opus | Log in to Claude Code in the browser, with your Claude subscription |
+| `anthropic` | `supervisor` | Paste an Anthropic API key |
+
+OpenCode and Claude Code keep the logins, so the next start asks nothing. A session with Claude Opus does not use `ANTHROPIC_API_KEY`, so Opus does not cost API money.
+
+To replace an account, for example after a wrong key, use `agent login anthropic`.
+
 ### Look at the files and change them
 
 The files belong to your project. The tool never replaces them, and a new version of the tool does not change them. Commit them to share them with your team.
@@ -93,8 +101,6 @@ For example, these two lines in `<name>.session.yml` start the type with Claude 
 model: claude-agent/opus
 effort: high
 ```
-
-Make sure that `ANTHROPIC_API_KEY` is not set. See step 1 for the reason.
 
 To try a change without a change to the file, write only the changed keys in a different file. Then add `--overrides-file <path>` to the start command.
 
@@ -360,7 +366,7 @@ agent squad up shop                          # all agents
 agent squad up shop python-developer         # only the agents that you name
 ```
 
-It adds new agents and roles of the file to the board. Then it starts each agent in its own worktree. Each line of the output starts with the name of the agent.
+It first asks for the accounts that are missing, one time for all agents. Then it adds new agents and roles of the file to the board, and starts each agent as an independent process in its own worktree. Each line of the output starts with the name of the agent.
 
 - The first start creates the worktrees in `../<project>-worktrees/`. Do not edit files there.
 - Ctrl+C stops all agents. Each one saves its unfinished changes in a local branch and returns its ticket to the queue.
@@ -423,6 +429,9 @@ instructions: |
 
 | Symptom | Cause and solution |
 | --- | --- |
+| `needs the account ... Connect it in a terminal` | The command ran without a terminal, or with `--yes`. Run the command `agent login <provider>` that the message contains. |
+| `does not offer the model` | The account is connected, but its list does not contain the model. Add credit, correct the name, or connect a different account with `agent login <provider>`. |
+| The session starts, and the model refuses the key | OpenCode accepts a wrong key at the login. Replace it with `agent login <provider>`. |
 | `There is no light-plan board` | Run `lpm init --template scrum --local` in the project. |
 | `The worktree command failed`, with `lpm worktree link` | An earlier version wrote this command. Delete it from `run` in `.agent_sessions/config.yml`. |
 | `The key "board" names ...` | The folder has no board. Write the folder that contains `.lpm`. |
@@ -431,5 +440,5 @@ instructions: |
 | A ticket has the flag `help`, and its comment names `max_turns` | Agents took it 3 times. Write your decision in the ticket. Then run `lpm flag clear <id>` and `lpm move <id> --status ready`. For a feature, use `--status to_review`. |
 | The supervisor gets no review | The feature needs the supervisor as its assignee, and each ticket in it must be done. |
 | The supervisor cannot push | The command must start with `git push origin feature/`. |
-| The worker stops with exit code 1 | It prints the reason. Frequent causes are the credentials of the model and a `setup` command. |
+| The worker stops with exit code 1 | It prints the reason. Frequent causes are a wrong API key and a `setup` command. |
 | Each ticket escalates | Run the command of the guardrail `tests` in the worktree. If it fails there without a change, a file is absent. Add it to `link` or `copy` in `config.yml`. |

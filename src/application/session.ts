@@ -1,14 +1,15 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
+import { basename, join } from 'node:path'
 import type { EngineOutcome, GuardrailFailure, GuardrailSettings } from '../domain/guardrail.ts'
+import { SessionModels, type AgentSettings } from '../domain/session-models.ts'
 import type { PermissionRule, SessionResult, SessionType } from '../domain/session.ts'
 import { UserError } from '../domain/user-error.ts'
 import { readActivity, totalUsage } from '../infrastructure/opencode/activity.ts'
 import { toOpenCodeAgent } from '../infrastructure/opencode/agent-file.ts'
 import { prepareDatabase } from '../infrastructure/opencode/database.ts'
+import { OpenCode } from '../infrastructure/opencode/open-code.ts'
 import { saveRecord } from '../infrastructure/records.ts'
 import { AgentPackage } from './agent-package.ts'
 import { GuardrailEngine, readOutcome } from './guardrail-engine.ts'
@@ -43,7 +44,7 @@ export async function runSession({ project, sessionType, guardrails, tools, prom
     const engineFolder = join(folder, 'guardrails')
     await startGuardrails(engineFolder, { project, canAskForHelp, tools, guardrails })
     writePlugins(configFolder, engineFolder, sessionType)
-    await prepareDatabase(openCodePath(), openCodeVersion())
+    await prepareDatabase(OpenCode.path, OpenCode.version)
     const exitCode = await startOpenCode({ project, sessionType, prompt, configFolder, signal })
     const outcome = readOutcome(engineFolder)
     const failures = guardrailFailures(outcome, guardrails, { exitCode, isUnattended: prompt !== undefined })
@@ -71,7 +72,7 @@ function createConfigFolder(folder: string, project: string, sessionType: Sessio
   const sharedSkills = join(folder, '.agents/skills')
   const skills = join(configFolder, 'skills')
   if (existsSync(sharedSkills)) renameSync(sharedSkills, skills)
-  convertAgentFiles(join(configFolder, 'agents'), agentSettings(sessionType))
+  convertAgentFiles(join(configFolder, 'agents'), new SessionModels(sessionType).agents())
 
   const ownInstructions = join(folder, 'session-instructions.md')
   if (sessionType.instructions) writeFileSync(ownInstructions, sessionType.instructions)
@@ -115,17 +116,17 @@ interface InstalledAssets {
 }
 
 function openCodeConfig(sessionType: SessionType, { skillIds, instructions, mcpServers }: InstalledAssets): object {
-  const settings = agentSettings(sessionType)
-  // The root "model" ignores the variant, so the primary agent needs the full reference.
-  const agents: AgentSettings = { ...settings, build: { ...settings.build, model: modelReference(sessionType) } }
+  const models = new SessionModels(sessionType)
+  const settings = models.agents()
   return {
     ...sessionType.opencode,
     model: sessionType.model,
-    agents,
+    // The root "model" ignores the variant, so the primary agent needs the full reference.
+    agents: { ...settings, build: { ...settings.build, model: models.reference() } },
     permissions: sessionType.permissions,
     // Without these rules, OpenCode can select a hosted model when the model of the session is not usable.
     policies: [
-      ...allowOnly('provider.use', modelProviders(agents)),
+      ...allowOnly('provider.use', models.providers()),
       // The isolation settings of OpenCode do not hide the skills in ~/.agents/skills.
       ...(sessionType.project_assets === 'all' ? [] : allowOnly('skill.use', skillIds)),
       ...sessionType.permissions.map(toPolicy),
@@ -133,18 +134,6 @@ function openCodeConfig(sessionType: SessionType, { skillIds, instructions, mcpS
     instructions,
     mcp: { servers: mcpServers },
   }
-}
-
-/** The settings of each agent in the "opencode" section. `loadSessionType` checks the form of "model". */
-type AgentSettings = Record<string, Partial<Pick<SessionType, 'model'>>>
-
-function agentSettings({ opencode }: SessionType): AgentSettings {
-  return (opencode.agents ?? {}) as AgentSettings
-}
-
-function modelProviders(agents: AgentSettings): string[] {
-  const providers = Object.values(agents).flatMap(({ model }) => model?.split('/', 1) ?? [])
-  return [...new Set(providers)]
 }
 
 /**
@@ -157,10 +146,6 @@ function toPolicy({ action, resource, effect }: PermissionRule): object {
 
 function allowOnly(action: string, resources: string[]): object[] {
   return [{ action, resource: '*', effect: 'deny' }, ...resources.map((resource) => ({ action, resource, effect: 'allow' }))]
-}
-
-function modelReference({ model, effort }: SessionType): string {
-  return effort ? `${model}#${effort}` : model
 }
 
 export function runSetupCommands(commands: readonly string[], project: string): void {
@@ -214,8 +199,8 @@ function startOpenCode({ project, sessionType, prompt, configFolder, signal }: S
   // "--auto" allows each tool call that no rule denies, because nobody can answer a question.
   const args = prompt === undefined
     ? ['--standalone']
-    : ['run', '--standalone', '--auto', '--model', modelReference(sessionType), '--', prompt]
-  const child = spawn(openCodePath(), args, { cwd: project, env: openCodeEnvironment(sessionType, configFolder), stdio: 'inherit' })
+    : ['run', '--standalone', '--auto', '--model', new SessionModels(sessionType).reference(), '--', prompt]
+  const child = spawn(OpenCode.path, args, { cwd: project, env: openCodeEnvironment(sessionType, configFolder), stdio: 'inherit' })
 
   // The terminal sends Ctrl+C to OpenCode too. This process must stay to delete the session folder.
   const ignoreInterrupt = () => {}
@@ -236,16 +221,6 @@ function startOpenCode({ project, sessionType, prompt, configFolder, signal }: S
     signal?.removeEventListener('abort', stop)
     process.off('SIGINT', ignoreInterrupt).off('SIGTERM', forwardTermination)
   })
-}
-
-const OPENCODE_PACKAGE = createRequire(import.meta.url).resolve('@opencode/cli/package.json')
-
-function openCodePath(): string {
-  return join(dirname(OPENCODE_PACKAGE), 'bin/opencode.exe')
-}
-
-function openCodeVersion(): string {
-  return (JSON.parse(readFileSync(OPENCODE_PACKAGE, 'utf8')) as { version: string }).version
 }
 
 function openCodeEnvironment({ project_assets }: SessionType, configFolder: string): NodeJS.ProcessEnv {

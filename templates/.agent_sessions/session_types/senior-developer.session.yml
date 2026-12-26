@@ -18,8 +18,6 @@ permissions:
   - { action: shell, resource: "git push *", effect: deny }
   - { action: shell, resource: "gh *", effect: deny }
 setup:
-  # Claude Code uses this key before the subscription, so Opus would cost API money.
-  - test -z "$ANTHROPIC_API_KEY" || { echo "Remove ANTHROPIC_API_KEY from this terminal."; exit 1; }
   - if [ -f .git ]; then git fetch --quiet origin && git merge --quiet --ff-only origin/main || true; fi
 guardrails: [tests]
 flavors:                                      # select them after the name, for example senior-developer+csharp+game-dev

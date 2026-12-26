@@ -6,9 +6,11 @@ A person defines a team of agents in one file and starts them all with one comma
 
 - `.agent_sessions/squads/<name>.squad.yml` has the key `agents`. Each entry has the name of an agent, its `session_type` with flavors, and optionally `role`, `description`, `escalate` and the settings of a [worker](worker.md).
 - `board`, beside `agents`, names the light-plan board of the squad. The roles, the tickets and the `lpm` commands of all agents then use this board. A session type that names a different board stops the command.
+- `agent squad up` first connects the missing [model accounts](model-accounts.md) of all agents.
 - `agent squad up <name>` adds the agents and their roles to the board. Then it starts one worker for each agent, in the worktree with the name of the agent. `agent squad up <name> <agent>...` starts only these agents.
 - A ticket or a review with a role as its assignee goes to a free agent with the role. A ticket with an agent as its assignee goes only to that agent.
 - `escalate` with an agent creates a help ticket for that agent. `escalate` with a person gives the ticket to the person with the flag `help`.
+- Each agent is an independent process with its own OpenCode. An agent has no terminal, so the command does the logins for it.
 - Each line of the output starts with the name of the agent.
 - Ctrl+C stops all agents. Each one saves its changes and returns its ticket.
 - An agent that stops with an error does not stop the others. The exit code is then 1.

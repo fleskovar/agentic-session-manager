@@ -22,11 +22,12 @@ A person starts an OpenCode agent with the model, the assets and the permissions
 - `opencode.agents.<name>.model` selects the model of a sub-agent, for example `anthropic/claude-haiku-5-5` or `anthropic/claude-opus-5-6#high`. It has priority over the model in the agent file of a package.
 - A sub-agent without a model uses the model and the effort of the session.
 - If the model of a sub-agent is not available, its task fails and the main agent gets the error. The session continues.
+- Before the start, the tool connects the missing [model accounts](model-accounts.md).
 - `setup` commands run in the project folder before the agent. A command that fails stops the start.
 - `--overrides-file` replaces the full value of each key that the file contains, after the flavors.
 - The tool deletes the session folder at the end. `--keep` keeps it.
 - Sessions can run at the same time. The first session on a computer creates the OpenCode database, and other sessions wait for it.
-- An invalid file, an unknown name or a model that is not available gives exit code 1.
+- An invalid file, an unknown name, a missing account or a model that is not available gives exit code 1.
 
 ## Code
 
@@ -34,6 +35,7 @@ A person starts an OpenCode agent with the model, the assets and the permissions
 - `src/infrastructure/settings.ts`, `loadSessionType`, `applyOverrides`: files and validation.
 - `src/domain/session-reference.ts`, `SessionReference`: reads the name with its flavors and adds their settings.
 - `src/application/session.ts`, `runSession`: session folder, OpenCode configuration and process.
+- `src/domain/session-models.ts`, `SessionModels`: the models of the session and of its sub-agents.
 - `src/application/agent-package.ts`, `AgentPackage`: writes `apm.yml` and runs `apm_commands`, `apm install` and `apm compile`.
 - `src/infrastructure/tickets/board-location.ts`, `BoardLocation`: finds the board and sets `LPM_BOARD_PATH`.
 - `src/infrastructure/opencode/database.ts`, `prepareDatabase`: creates the OpenCode database with a lock.

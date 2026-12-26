@@ -7,6 +7,7 @@ A person starts a worker, and the worker does the tickets of a queue with no per
 - `agent run <name>` reads `.agent_sessions/workers/<name>.yml`. It also accepts the path of a file, or `<squad>/<agent>` for one agent of a [squad](squads.md).
 - `agent session new <type> --worker <name>` does the same with a different session type.
 - The worker does not start when the project folder has uncommitted changes. It ignores `.lpm`.
+- The worker checks the [model accounts](model-accounts.md) before it asks for a ticket, also those of each `route`.
 - Each ticket gets a new session. The worker commits only after all `stop` guardrails allow.
 - The `setup` commands run before the worker reads the start commit. They can thus update the branch.
 - A worker session denies `git commit` and `git push`. A rule of the session type that starts with `git push` has priority, for example `{ action: shell, resource: "git push origin feature/*", effect: allow }`. A rule for all commands does not.

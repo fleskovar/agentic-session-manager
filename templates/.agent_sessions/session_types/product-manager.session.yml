@@ -19,7 +19,5 @@ permissions:
   - { action: edit, resource: "docs/*", effect: allow }       # also the folders in docs
   - { action: edit, resource: "*GLOSSARY*.md", effect: allow }   # the skill domain-modeling writes this file
   - { action: shell, resource: "git push *", effect: deny }
-setup:
-  # Claude Code uses this key before the subscription, so Opus would cost API money.
-  - test -z "$ANTHROPIC_API_KEY" || { echo "Remove ANTHROPIC_API_KEY from this terminal."; exit 1; }
+setup: []
 guardrails: []                                # this type writes no code

@@ -2,8 +2,10 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import type { Readable, Writable } from 'node:stream'
-import { loadProjectConfig } from '../infrastructure/settings.ts'
+import type { Person } from '../domain/interviewer.ts'
+import { loadProjectConfig, loadSessionType } from '../infrastructure/settings.ts'
 import type { SquadFile } from '../infrastructure/tickets/squad-file.ts'
+import { ModelAccess } from './model-access.ts'
 import { createWorktree, findWorktree, mainProjectFolder } from './worktree.ts'
 
 const CLI = join(import.meta.dirname, '../entry/cli.ts')
@@ -21,9 +23,9 @@ export class SquadRunner {
     for (const [name, { role, description }] of Object.entries(this.#file.squad.agents)) this.#file.roster.join(name, role, description)
   }
 
-  /** Joins the board, starts one process for each agent and waits for all of them. Returns 1 when one of them failed. */
-  async start(agents: string[]): Promise<number> {
-    for (const agent of agents) this.#file.agent(agent)
+  /** Connects the accounts, joins the board, starts one process for each agent and waits for all of them. Returns 1 when one of them failed. */
+  async start(agents: string[], person: Person): Promise<number> {
+    await this.#prepareModels(agents, person)
     this.join()
     // The worktrees come first and one after the other, because git locks its files.
     for (const agent of agents) this.#createWorktree(agent)
@@ -37,6 +39,23 @@ export class SquadRunner {
       return codes.every((code) => code === 0) ? 0 : 1
     } finally {
       process.off('SIGINT', stop).off('SIGTERM', stop)
+    }
+  }
+
+  /** Connects the accounts of all agents now, because each agent runs in its own process without a terminal. */
+  async #prepareModels(agents: string[], person: Person): Promise<void> {
+    const settings = agents.map((agent) => this.#file.agent(agent))
+    const accepted = new Set<string>()
+    // Agents can use the same model, and one answer is sufficient.
+    const confirm = async (question: string) => {
+      if (accepted.has(question)) return true
+      const isAccepted = await person.confirm(question)
+      if (isAccepted) accepted.add(question)
+      return isAccepted
+    }
+    for (const { session_type, route } of settings) {
+      const sessionType = loadSessionType(this.#file.project, session_type)
+      await ModelAccess.forWorker(sessionType, route, { isPresent: person.isPresent, confirm }).prepare()
     }
   }
 

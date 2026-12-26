@@ -6,7 +6,7 @@
 
 - Node 24 or later
 - [`apm`](https://github.com/microsoft/apm)
-- Credentials for a model provider. The ready-made session types use OpenCode, a Claude subscription and an Anthropic API key. See the [quick start](docs/guides/squad-quick-start.md#1-install-the-tools).
+- An account for each model that you use. The ready-made session types use OpenCode, a Claude subscription and an Anthropic API key. The first start of an agent asks for each missing account.
 
 ## Install
 
@@ -21,6 +21,7 @@ npm link
 agent session templates                  # the ready-made session types
 agent session add                        # copy one into the project, to read and change it
 agent session new                        # select one from a list, and start it
+agent login anthropic                    # replace the account of a provider, for example after a wrong key
 agent session new developer+python --prompt "Add a test for the parser"
 ```
 
