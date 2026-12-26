@@ -18,10 +18,14 @@ Each tutorial shows one function of `agent` and how to test it. Do tutorial 0 fi
 | 11 | [Let a worker do tickets](#11-let-a-worker-do-tickets) | Yes |
 | 12 | [Escalate a ticket](#12-escalate-a-ticket) | Yes |
 | 13 | [Work in a git worktree](#13-work-in-a-git-worktree) | Yes |
-| 14 | [See the cost](#14-see-the-cost) | No |
-| 15 | [Test the tool itself](#15-test-the-tool-itself) | No |
+| 14 | [Select flavors](#14-select-flavors) | Yes |
+| 15 | [Add the package of a tool](#15-add-the-package-of-a-tool) | Yes |
+| 16 | [Start a squad](#16-start-a-squad) | Yes |
+| 17 | [Use a board in a different folder](#17-use-a-board-in-a-different-folder) | Yes |
+| 18 | [See the cost](#18-see-the-cost) | No |
+| 19 | [Test the tool itself](#19-test-the-tool-itself) | No |
 
-A tutorial that uses a model starts one or two short sessions, and your provider charges them.
+A tutorial that uses a model starts a few short sessions, and your provider charges them.
 
 > **Tested:** the files, the commands and the results, with a scripted model. A real model can use other words or other steps, so compare the files and the exit codes, not the text.
 
@@ -29,7 +33,7 @@ To start an agent squad on a real project, use the [squad quick start](squad-qui
 
 ## 0. Prepare a sample project
 
-You need Node 24 or later, `git` and [`apm`](https://github.com/microsoft/apm). Tutorials 10 and 11 need `lpm` (`npm install --global light-plan`).
+You need Node 24 or later, `git` and [`apm`](https://github.com/microsoft/apm). Tutorials 11, 12, 15, 16 and 17 need `lpm` (`npm install --global light-plan`).
 
 1. In the folder of this repository, install the command `agent`:
 
@@ -554,15 +558,188 @@ git worktree remove --force ../agent-tutorial-worktrees/idea-1
 git branch -D idea-1
 ```
 
-## 14. See the cost
+## 14. Select flavors
+
+A flavor adapts a session type to a language or a domain. You can add several flavors to one session. This tutorial uses the guardrail `changelog` of tutorial 5.
+
+1. Create `.agent_sessions/session_types/coder.session.yml`. The keys at the top are the base:
+
+```yaml
+description: Writes code
+model: anthropic/claude-haiku-5-5
+instructions: |
+  Write short functions.
+flavors:
+  python:
+    description: Python code
+    instructions: |
+      Add type hints to each function.
+  release:
+    description: Work for a release
+    instructions: |
+      Describe each change for the users.
+    guardrails: [changelog]
+```
+
+2. Print the session types, then the guardrails with and without the flavor `release`:
+
+```sh
+agent session list
+agent session guardrails coder+python
+agent session guardrails coder+python+release
+```
+
+The list shows `coder` with its flavors `+python +release`. The second command prints nothing. The third one prints the guardrail `changelog`.
+
+3. Start a session with both flavors:
+
+```sh
+rm -f CHANGELOG.md
+agent session new coder+python+release --prompt "Create area.py with a function area(width, height)."
+cat area.py CHANGELOG.md
+```
+
+**Check:** `area.py` has type hints, because of the flavor `python`. `CHANGELOG.md` exists, because of the guardrail of the flavor `release`.
+
+**Try an error.** Run `agent session new coder+java`. The message names the flavors that exist.
+
+**Next:** the ready-made types `developer`, `senior-developer`, `bug-fixer` and `software-architect` have the flavors `python`, `typescript`, `csharp`, `game-dev` and `unity`. See the [quick start](squad-quick-start.md#select-flavors).
+
+## 15. Add the package of a tool
+
+Some tools install their own skills with a command, for example `lpm apm install` and `cdec apm install`. The key `apm_commands` runs these commands for a session. This tutorial needs `lpm`.
+
+1. Create `.agent_sessions/session_types/planner.session.yml`:
+
+```yaml
+description: Knows the light-plan board
+model: anthropic/claude-haiku-5-5
+apm_commands:
+  - lpm apm install --type developer
+```
+
+2. Start a session, and look at the project:
+
+```sh
+agent session new planner --prompt "Print the ids of the skills that you have. If you have none, print NONE."
+git status --short
+```
+
+**Check:** the agent prints the skills of light-plan, for example `lpm-delivery`. `git status` shows no file of these skills, because the command runs in the temporary folder of the session.
+
+You can write `apm_commands` in a flavor too. Do not write these commands in `setup`: those commands run in your project.
+
+## 16. Start a squad
+
+This tutorial continues tutorial 12. A squad file defines several agents, and one command starts all of them. Two writers share one role here, and a third agent helps them.
+
+1. Create `.agent_sessions/squads/tutorial.squad.yml`. In your own project, `agent squad new <name> developer+python` creates such a file with ready-made session types:
+
+```yaml
+description: Writes the documents
+agents:
+  ada:
+    role: Writer
+    session_type: basic
+    escalate: grace
+    poll_interval: 5s
+    idle_timeout: 20s
+  linus:
+    role: Writer
+    session_type: basic
+    escalate: grace
+    poll_interval: 5s
+    idle_timeout: 20s
+  grace:
+    session_type: basic
+    escalate: You
+    poll_interval: 5s
+    idle_timeout: 40s
+```
+
+2. Create the role and two tickets for it. `agent squad new` creates the roles of its agents itself:
+
+```sh
+lpm new role "Writer"
+lpm new user_story "Describe the installation" --parent TUT-3 --assignee "Writer"
+printf 'Create the file INSTALL.md with one sentence: Copy the folder.\n' > /tmp/tutorial-body.md
+lpm set TUT-6 --body-file /tmp/tutorial-body.md
+lpm move TUT-6 --status ready
+lpm new user_story "Describe the support" --parent TUT-3 --assignee "Writer"
+printf 'Create the file SUPPORT.md with one sentence: Open an issue.\n' > /tmp/tutorial-body.md
+lpm set TUT-7 --body-file /tmp/tutorial-body.md
+lpm move TUT-7 --status ready
+```
+
+3. Commit the file, and start the squad. The command adds the agents to the board. It stops when no agent has a ticket:
+
+```sh
+git add . && git commit --quiet -m "Add a squad"
+agent squad up tutorial
+lpm team
+git log --oneline -1 ada
+git log --oneline -1 linus
+```
+
+**Check:** each line of the agents starts with a name, for example `ada | `. `lpm team` shows that `ada` and `linus` cover the role `Writer`. Each writer did one of the tickets, and its commit is in the branch with its name.
+
+`agent squad up tutorial ada` starts only one agent. Ctrl+C stops all agents, and each one returns its ticket.
+
+4. Delete the worktrees and their branches:
+
+```sh
+for name in ada linus grace; do
+  git worktree remove --force ../agent-tutorial-worktrees/$name
+  git branch -D $name
+done
+```
+
+## 17. Use a board in a different folder
+
+By default, a session uses the board in the main folder of the project. The key `board` selects a different one.
+
+1. Create a second board, beside the project:
+
+```sh
+mkdir -p ~/agent-tutorial-board
+(cd ~/agent-tutorial-board && git init --quiet && lpm init --template scrum --local --prefix OTHER)
+```
+
+2. Create `.agent_sessions/session_types/other-board.session.yml`:
+
+```yaml
+description: Works on the second board
+model: anthropic/claude-haiku-5-5
+board: ../agent-tutorial-board
+```
+
+3. Let the agent write on the board:
+
+```sh
+agent session new other-board --prompt "Run exactly this command one time: lpm new program Shop. Then tell me the result."
+ls ~/agent-tutorial-board/.lpm/board
+```
+
+**Check:** the second board has the program `OTHER-1`. The board of the project has no new item.
+
+4. For a path that is different on each computer, use the variable `LPM_BOARD_PATH`. This session type has no key `board`:
+
+```sh
+LPM_BOARD_PATH=~/agent-tutorial-board agent session new basic --prompt "Run exactly this command one time: lpm new program Games. Then tell me the result."
+ls ~/agent-tutorial-board/.lpm/board
+```
+
+A worker file and a squad file can also have the key `board`. They have priority over the session type, and the session type has priority over the variable.
+
+## 18. See the cost
 
 ```sh
 agent stats
 ```
 
-You see one row for each session type and model. `BLOCKS` counts how often a guardrail sent the agent back. Each session is one JSON line in `~/.local/state/agent-sessions/sessions.jsonl`, with the tools, the skills and the guardrails that it used.
+You see one row for each session type and model. A session type with flavors has its own row, for example `coder+python+release`. `BLOCKS` counts how often a guardrail sent the agent back. Each session is one JSON line in `~/.local/state/agent-sessions/sessions.jsonl`, with the tools, the skills and the guardrails that it used.
 
-## 15. Test the tool itself
+## 19. Test the tool itself
 
 These commands need no API key. The tests start the real OpenCode with a fake model and block other network traffic. Run them in the folder of this repository:
 
@@ -581,5 +758,5 @@ AGENT_TEST_PYTHON=/path/to/python AGENT_TEST_DOTNET=dotnet npm test
 ## Clean up
 
 ```text
-rm -rf ~/agent-tutorial ~/agent-tutorial-worktrees /tmp/tutorial-body.md
+rm -rf ~/agent-tutorial ~/agent-tutorial-worktrees ~/agent-tutorial-board /tmp/tutorial-body.md
 ```

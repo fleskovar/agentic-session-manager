@@ -34,7 +34,7 @@ The code in `src` has four layers. Each layer is a folder. A file uses its own l
 | Layer | Responsibility | Does not know |
 | --- | --- | --- |
 | `src/entry/` | The two places where a call comes in: `cli.ts` from a person, and `plugin.ts` from OpenCode | How a session or a check works |
-| `src/application/` | What the tool does: `session.ts`, `worker.ts`, `guardrail-engine.ts`, `guardrail-dependencies.ts`, `worktree.ts`, `project-setup.ts` | Who calls it |
+| `src/application/` | What the tool does: `session.ts`, `agent-package.ts`, `worker.ts`, `squad-runner.ts`, `guardrail-engine.ts`, `guardrail-dependencies.ts`, `worktree.ts`, `project-setup.ts` | Who calls it |
 | `src/infrastructure/` | The contact with files, git and other programs | Why the tool needs the data |
 | `src/domain/` | Shared types. It reads no file and starts no program | All other layers |
 
@@ -44,7 +44,7 @@ The code in `src` has four layers. Each layer is a folder. A file uses its own l
 | --- | --- | --- |
 | `guardrails/` | The built-in guardrails, and the files `guardrail.yml` | OpenCode |
 | `opencode/` | The database, the agent files and the activity of OpenCode | What a guardrail checks |
-| `tickets/` | The worker file, the provider command and the `lpm` provider | Sessions |
+| `tickets/` | The worker file, the squad file, the board and its members, the provider command and the `lpm` provider | Sessions |
 
 The guardrails contain no OpenCode type, so a different harness can use them. The worker contains no `lpm` type, so a different board needs only a new command.
 

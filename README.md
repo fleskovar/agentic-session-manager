@@ -26,7 +26,7 @@ agent session new developer+python --prompt "Add a test for the parser"
 
 There are ready-made types for a developer, a bug fixer, a product manager and a software architect. A flavor adapts a type to a language or a domain: `python`, `typescript`, `csharp`, `game-dev` or `unity`. You can add more than one, for example `developer+csharp+game-dev`. The first start copies the type and its guardrails into your project, so you can change them.
 
-A session type is a file `.agent_sessions/session_types/<name>.session.yml`. The [specification](docs/spec/mvp.md) describes all keys.
+A session type is a file `.agent_sessions/session_types/<name>.session.yml`. It can also run the commands with which tools install their own skills, for example `apm_commands: [cdec apm install]`. The [specification](docs/spec/mvp.md) describes all keys.
 
 A guardrail is a check, for example "all tests pass". The agent cannot finish until its guardrails pass.
 
@@ -46,10 +46,12 @@ agent squad new shop developer+python    # writes .agent_sessions/squads/shop.sq
 agent squad up shop                      # starts each agent in its own worktree
 ```
 
+All agents use the board of the main checkout. To use a different one, write the key `board` in the squad file, the worker file or the session type, or set `LPM_BOARD_PATH`.
+
 To run one worker beside your own work, give it a git worktree. `agent stats` shows the cost and the failures of each session type.
 
 ```sh
-agent run developer --worktree night-1
+agent run nightly --worktree night-1
 agent stats
 ```
 

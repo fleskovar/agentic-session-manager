@@ -1,8 +1,8 @@
 # Quick start: sessions and squads
 
-This guide starts one agent, and then a squad of agents that develops a project. The commands create the YAML files. You change a file only when you want a different behaviour.
+This guide starts one agent, and then a squad of agents that develops a project. The commands create the YAML files. You change a file only when you want a different behaviour. To learn one function at a time, use the [tutorials](tutorials.md).
 
-> **Tested:** the commands of steps 3 to 6, except `gh pr list` and the answer to a request for help. The test used a scripted model, a local git repository as the remote, and a stand-in for `gh`.
+> **Tested:** the commands of steps 3 to 6, except the key `board`, `gh pr list` and the answer to a request for help. The test used a scripted model, a local git repository as the remote, and a stand-in for `gh`.
 >
 > **Not tested:** real models, real pull requests on GitHub, and Unity tests. Do the first run on a test repository, and look at it while it works.
 
@@ -267,6 +267,8 @@ agents:
 
 ### Select the board
 
+Skip this part if the board is in your project.
+
 By default, all agents use the board of the main checkout, also when git puts a copy of the board in their worktrees. To use a different board, write its folder in the squad file:
 
 ```yaml
@@ -281,7 +283,9 @@ agents:
 - If the path is different on each computer, do not write the key. Set the variable `LPM_BOARD_PATH`.
 - For your own `lpm` commands, go to the folder of the board or set `LPM_BOARD_PATH`.
 
-Look at these files too:
+### Commit the files
+
+Before you commit, look at these two files:
 
 | File in `.agent_sessions` | Look at |
 | --- | --- |
@@ -303,12 +307,12 @@ git push origin main
 ```sh
 lpm new program "My product"
 lpm new epic "First version" --parent APP-1 --assignee "Human Supervisor"
-lpm new feature "Greetings" --parent APP-2 --assignee "Supervisor"
+lpm new feature "Greetings" --parent APP-2 --assignee "supervisor"
 lpm new user_story "Greet a person by name" --parent APP-3 --assignee "Python Developer"
 lpm new user_story "Greet in Spanish" --parent APP-3 --assignee "Python Developer" --depends-on APP-4
 ```
 
-- **The assignee of a feature reviews it.** Use `Supervisor`, or your own name to review it yourself.
+- **The assignee of a feature reviews it.** Use `supervisor`, or your own name to review it yourself.
 - **One developer gets all tickets of a feature.** The commits of the feature are then in one branch. If several agents have the role, use the name of one agent as the assignee, for example `--assignee ada`.
 - **A developer has one feature at a time.** Connect its next feature to the present one with `--depends-on`. Features of different developers run in parallel.
 - **Give a difficult feature to the `Senior Developer`:** a defect with an unknown cause, a speed limit, sign-in, payments, or the deletion of data.
@@ -336,7 +340,16 @@ lpm set APP-4 --body-file ~/greet.md
 lpm move APP-4 --status ready
 ```
 
-The supervisor can also write the tickets with you: `agent session new supervisor --worktree planning`.
+Do the same for `APP-5`. It starts after `APP-4`, because it depends on it.
+
+The supervisor can also write the tickets with you: `agent session new supervisor --worktree planning`. It selects the assignees with the skill `assign-tickets` of the package [`agent-orchestrator`](https://github.com/fleskovar/agent_assets/tree/main/packages/agent-orchestrator).
+
+Your own agent can use the same skills, and can set up or change the squad for you:
+
+```sh
+apm marketplace add fleskovar/agent_assets --name agent-assets
+apm install agent-orchestrator@agent-assets --target claude
+```
 
 ## 5. Start the squad
 
@@ -369,7 +382,7 @@ When the supervisor asks for help with a feature, answer in a comment and return
 ```sh
 lpm comment APP-3 "Use the formal form of the greeting."
 lpm flag clear APP-3 --comment "Answered."
-lpm move APP-3 --status to_review --assignee "Supervisor"
+lpm move APP-3 --status to_review --assignee "supervisor"
 ```
 
 For a different ticket, use `--status ready` and the name of its developer.
