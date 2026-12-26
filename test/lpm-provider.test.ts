@@ -178,6 +178,16 @@ describe('lpm provider', { concurrency: 5 }, () => {
     assert.deepEqual((await call('next', { options: { include_unassigned: true } })).output, { ticket: null })
   })
 
+  test('a review with a role as its assignee goes to an agent that covers the role, and to no other agent', async () => {
+    const { call, issue, lpm } = await createReview()
+    lpm('new', 'role', 'Reviewer')
+    lpm('link', 'RS-2', '--covers', 'RS-4')
+    lpm('move', 'T-3', '--assignee', 'Reviewer')
+    assert.deepEqual((await call('next')).output, { ticket: null })
+    assert.equal((await call('next', { identity: 'RS-2' })).output.ticket?.id, 'T-3')
+    assert.equal(issue('T-3').assignee, 'RS-2')
+  })
+
   test('a review that adds a correction keeps the feature open, and starts again after the correction', async () => {
     const { call, issue, comments, lpm } = await createReview()
     await call('next', { identity: 'RS-2' })

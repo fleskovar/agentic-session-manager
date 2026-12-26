@@ -1,0 +1,40 @@
+# Squads
+
+A person defines a team of agents in one file and starts them all with one command. The file gives each agent an identity and a role on the board, so that tickets go to the correct agent.
+
+## Behavior
+
+- `.agent_sessions/squads/<name>.squad.yml` has the key `agents`. Each entry has the name of an agent, its `session_type` with flavors, and optionally `role`, `description`, `escalate` and the settings of a [worker](worker.md).
+- `agent squad up <name>` adds the agents and their roles to the board. Then it starts one worker for each agent, in the worktree with the name of the agent. `agent squad up <name> <agent>...` starts only these agents.
+- A ticket or a review with a role as its assignee goes to a free agent with the role. A ticket with an agent as its assignee goes only to that agent.
+- `escalate` with an agent creates a help ticket for that agent. `escalate` with a person gives the ticket to the person with the flag `help`.
+- Each line of the output starts with the name of the agent.
+- Ctrl+C stops all agents. Each one saves its changes and returns its ticket.
+- An agent that stops with an error does not stop the others. The exit code is then 1.
+- An unknown key, session type, flavor or helper stops the command before the board changes.
+- An agent and a role cannot have the same name. The board ignores the case.
+- An agent stops after 8 hours without a ticket (`idle_timeout`), and agents can take one ticket 3 times (`max_turns`).
+- `agent run <squad>/<agent>` runs one agent in the present folder.
+- The command stays in the terminal. It does not start a stopped agent again.
+- An agent that you remove from the file stays on the board.
+
+## Code
+
+- `src/infrastructure/tickets/squad-file.ts`, `SquadFile`: reads and checks the file, and makes the settings of a worker.
+- `src/application/squad-runner.ts`, `SquadRunner`: puts the agents on the board and runs their processes.
+- `src/infrastructure/tickets/roster.ts`, `Roster`: the people and the roles of the board.
+- `src/entry/cli.ts`, `loadSquadWorker`: starts one agent.
+- Tests: `test/squad.test.ts`
+
+## Rules
+
+- Check the full file before the first change. A mistake must not leave half of a squad on the board.
+- Compare full names in `Roster`. The search of `lpm` accepts the start of a name and could select a different person.
+- Create the worktrees one after the other. Git locks its files.
+- Set `LPM_USER` for each agent. Without it, the `lpm` commands of the agent use the identity of the person.
+
+## Related
+
+- [Project setup](project-setup.md): `agent squad new` writes the file.
+- [Worker](worker.md): what each agent does with a ticket.
+- [Worktrees](worktrees.md): the folder of each agent.

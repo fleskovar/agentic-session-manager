@@ -14,10 +14,11 @@ A person adds ready-made session types to a project with one command. The files 
 - `agent session new <name>` first adds a ready-made type that the project does not have. Without a name, it shows a numbered list with each type, alone and with each one of its flavors.
 - `agent worker new <name>` creates `.agent_sessions/workers/<name>.yml` with placeholders. It stops when the file exists.
 - `agent worker new <name> --interactive` asks for the session type, the agent, the helper and the cost limit. It adds a ready-made session type that the project does not have.
-- `agent squad new <developer type>...` adds a supervisor, a senior developer and one developer for each name. It creates the session types, the guardrails, the worker files, `config.yml` and the people on the board. Then it prints the start commands.
-- A developer can have flavors. `developer+csharp+game-dev` makes the worker `csharp-game-dev-developer` and the role `C# Game Dev Developer`.
-- The senior developer gets the flavors of all developers that its session type also has. A later call does not change its worker file.
-- The same developer type two times makes two developers. A later call with a different type adds a developer to the squad.
+- `agent squad new <name> <developer type>...` writes a [squad file](squads.md) with a supervisor, a senior developer and one developer for each session type. It also creates the session types, the guardrails, `config.yml` and the members of the board.
+- A developer can have flavors. `developer+csharp+game-dev` makes the agent `csharp-game-dev-developer` with the role `C# Game Dev Developer`.
+- The senior developer gets the flavors of all developers that its session type also has.
+- Developers with the same flavors get a number and share one role. An agent whose name is equal to its role gets no role.
+- `agent squad new` stops when the squad file exists. To change a squad, change the file.
 - `--person <id>` selects the person who decides. Without it, the tool asks, or it uses or adds "Human Supervisor".
 - `config.yml` links `node_modules` and `.venv` into the worktrees when they exist and git ignores them.
 - `agent squad new` stops before the first change when a name is wrong or the project has no board.
@@ -31,7 +32,7 @@ A person adds ready-made session types to a project with one command. The files 
 - `src/application/project-setup.ts`, `ProjectSetup`: adds the files to a project.
 - `src/infrastructure/templates.ts`, `Templates`: copies the files from the folder `templates` of the tool.
 - `src/infrastructure/test-command-finder.ts`, `TestCommandFinder`: finds the test command.
-- `src/infrastructure/tickets/roster.ts`, `Roster`: reads and adds the people of the board.
+- `src/infrastructure/tickets/roster.ts`, `Roster`: reads and adds the people and the roles of the board.
 - `src/entry/terminal.ts`, `Terminal`: asks the questions.
 - `src/entry/worker-interview.ts`, `WorkerInterview`: the questions for a worker file.
 - Tests: `test/setup.test.ts`
@@ -45,4 +46,5 @@ A person adds ready-made session types to a project with one command. The files 
 
 - [Agent sessions](agent-sessions.md): the session that starts from the files.
 - [Guardrails](guardrails.md): the checks that the tool copies.
+- [Squads](squads.md): the file that `agent squad new` writes.
 - [Worker](worker.md): the program that uses the worker file.

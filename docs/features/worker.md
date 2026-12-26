@@ -4,7 +4,7 @@ A person starts a worker, and the worker does the tickets of a queue with no per
 
 ## Behavior
 
-- `agent run <name>` reads `.agent_sessions/workers/<name>.yml`. It also accepts the path of a file.
+- `agent run <name>` reads `.agent_sessions/workers/<name>.yml`. It also accepts the path of a file, or `<squad>/<agent>` for one agent of a [squad](squads.md).
 - `agent session new <type> --worker <name>` does the same with a different session type.
 - The worker does not start when the project folder has uncommitted changes. It ignores `.lpm`.
 - Each ticket gets a new session. The worker commits only after all `stop` guardrails allow.
@@ -22,7 +22,7 @@ A person starts a worker, and the worker does the tickets of a queue with no per
 
 ## Reviews
 
-`lpm` offers a feature or an epic as a review when all its tickets are done. Only the worker of its assignee gets it, also with `include_unassigned: true`.
+`lpm` offers a feature or an epic as a review when all its tickets are done. Only the worker of its assignee gets it, also with `include_unassigned: true`. When the assignee is a role, a worker whose agent covers the role gets it.
 
 | The agent | Result |
 | --- | --- |

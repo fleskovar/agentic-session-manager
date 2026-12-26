@@ -5,7 +5,6 @@ import { stringify } from 'yaml'
 import type { Interviewer } from '../domain/interviewer.ts'
 import { SessionReference } from '../domain/session-reference.ts'
 import type { SessionType } from '../domain/session.ts'
-import type { SquadMember } from '../domain/team.ts'
 import { UserError } from '../domain/user-error.ts'
 import type { WorkerBasics } from '../domain/worker.ts'
 import { guardrailNames } from '../infrastructure/guardrails/config.ts'
@@ -13,6 +12,8 @@ import { listSessionTypes } from '../infrastructure/settings.ts'
 import { Templates } from '../infrastructure/templates.ts'
 import { TestCommandFinder } from '../infrastructure/test-command-finder.ts'
 import { Roster } from '../infrastructure/tickets/roster.ts'
+import { SQUAD_FILE_END, SquadFile, SQUADS } from '../infrastructure/tickets/squad-file.ts'
+import { SquadRunner } from './squad-runner.ts'
 import { findSettings, mainProjectFolder } from './worktree.ts'
 
 /** The guardrail that needs a command of the project. */
@@ -62,33 +63,42 @@ export class ProjectSetup {
   }
 
   /**
-   * Adds a supervisor, a senior developer and one developer for each session type in `developers`, to the project and to
-   * the board. A session type can have flavors. A second call adds only what is absent. `person` is the id of the person who decides.
+   * Writes a squad file with a supervisor, a senior developer and one developer for each session type in `developers`,
+   * and adds them to the board. A session type can have flavors. `person` is the id of the person who decides.
    */
-  async addSquad(developers: string[], person?: string): Promise<SquadMember[]> {
+  async addSquad(name: string, developers: string[], person?: string): Promise<void> {
+    if (existsSync(join(this.project, SQUADS, `${name}${SQUAD_FILE_END}`))) throw new UserError(`The squad "${name}" exists. Change ${SQUADS}/${name}${SQUAD_FILE_END}, or use a different name.`)
     const references = developers.map((text) => new SessionReference(text))
     if (references.some(({ type }) => type === SENIOR || type === SUPERVISOR)) throw new UserError(`Each squad has a ${SENIOR} and a ${SUPERVISOR} already. Name only the other developers.`)
     for (const text of developers) this.#findSessionType(text)
     const roster = new Roster(mainProjectFolder(this.project))
-    if (person && !roster.members().some(({ id }) => id === person)) throw new UserError(`The board has no person "${person}". "lpm team" prints the ids.`)
+    const decider = roster.members().find(({ id }) => id === person)
+    if (person && !decider) throw new UserError(`The board has no person "${person}". "lpm team" prints the ids.`)
     for (const text of [...developers, SENIOR, SUPERVISOR]) await this.addSessionType(text)
     this.#addProjectConfig()
 
-    const decider = person ?? roster.findOrAdd(HUMAN_SUPERVISOR, 'decisions, access, review of epics').id
-    const supervisor = roster.findOrAdd('Supervisor', 'planning, assignment, review of features')
-    const senior = roster.findOrAdd('Senior Developer', 'debugging, performance, critical components')
-    this.#addSquadWorker(SUPERVISOR, { session_type: SUPERVISOR, identity: supervisor.id, commit: false, ticket_timeout: '30m', max_cost: 40, escalate: { to: decider, kind: 'person' } })
-    // A subscription reports no cost, so a limit has no effect.
-    this.#addSquadWorker(SENIOR, { session_type: this.#withFlavorsOf(references, SENIOR), identity: senior.id, ticket_timeout: '90m', max_cost: undefined, escalate: { to: supervisor.id, kind: 'agent', support_ticket: true } })
+    const { name: escalate } = decider ?? roster.findOrAdd(HUMAN_SUPERVISOR, 'decisions, access, review of epics')
+    const agents = {
+      ...this.#developers(references),
+      // A subscription reports no cost, so a limit has no effect.
+      [SENIOR]: { role: this.#roleName(SENIOR), description: 'debugging, performance, critical components', session_type: this.#withFlavorsOf(references, SENIOR), escalate: SUPERVISOR, ticket_timeout: '90m' },
+      // The board does not distinguish "supervisor" and "Supervisor", so this agent has no role.
+      [SUPERVISOR]: { description: 'planning, assignment, review of features', session_type: SUPERVISOR, escalate, commit: false, ticket_timeout: '30m', max_cost: 40 },
+    }
+    this.#templates.copySquad(name, this.project, stringify({ description: '', agents }, { lineWidth: 0 }))
+    new SquadRunner(new SquadFile(this.project, name, roster), roster).join()
+  }
+
+  /** Developers with the same session type and flavors get a number and share one role. */
+  #developers(references: SessionReference[]): Record<string, object> {
     const names = references.map((reference) => reference.workerName())
-    const members = names.map((name, index) => {
-      const number = names.slice(0, index + 1).filter((other) => other === name).length
-      const worker = number === 1 ? name : `${name}-${number}`
-      const developer = roster.findOrAdd(this.#roleName(worker), 'general code, tests, documents')
-      this.#addSquadWorker(worker, { session_type: `${references[index]}`, identity: developer.id, escalate: { to: senior.id, kind: 'agent', support_ticket: true } })
-      return { ...developer, worker }
-    })
-    return [...members, { ...senior, worker: SENIOR }, { ...supervisor, worker: SUPERVISOR }]
+    return Object.fromEntries(references.map((reference, index) => {
+      const name = names[index] ?? ''
+      const isOnlyOne = names.filter((other) => other === name).length === 1
+      const agent = isOnlyOne ? name : `${name}-${names.slice(0, index + 1).filter((other) => other === name).length}`
+      const role = this.#roleName(name)
+      return [agent, { ...(role.toLowerCase() === agent ? {} : { role }), description: 'general code, tests, documents', session_type: `${reference}`, escalate: SENIOR, max_cost: 10 }]
+    }))
   }
 
   /** The senior developer helps the other developers, so it gets their flavors that its session type also has. */
@@ -96,10 +106,6 @@ export class ProjectSetup {
     const { flavors } = this.#findSessionType(name)
     const selected = developers.flatMap((developer) => developer.flavors).filter((flavor) => Object.hasOwn(flavors, flavor))
     return new SessionReference([name, ...selected].join('+')).toString()
-  }
-
-  #addSquadWorker(name: string, settings: Record<string, unknown>): void {
-    this.#templates.copyWorker(name, this.project, this.#yamlValues(settings))
   }
 
   /** For example "Python Developer" for the worker "python-developer". */

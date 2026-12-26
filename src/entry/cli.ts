@@ -5,19 +5,22 @@ import { parseArgs } from 'node:util'
 import { installDependencies, pruneDependencies } from '../application/guardrail-dependencies.ts'
 import { HUMAN_SUPERVISOR, ProjectSetup } from '../application/project-setup.ts'
 import { runSession } from '../application/session.ts'
+import { SquadRunner } from '../application/squad-runner.ts'
 import { runWorker } from '../application/worker.ts'
 import { createWorktree, findSettings, findWorktree, mainProjectFolder, workspaceFolder } from '../application/worktree.ts'
 import type { Interviewer } from '../domain/interviewer.ts'
 import type { SessionResult, SessionType } from '../domain/session.ts'
 import { SessionReference } from '../domain/session-reference.ts'
-import type { SquadMember, TeamMember } from '../domain/team.ts'
+import type { TeamMember } from '../domain/team.ts'
 import { UserError } from '../domain/user-error.ts'
+import type { WorkerConfig } from '../domain/worker.ts'
 import { loadGuardrails, selectGuardrails } from '../infrastructure/guardrails/config.ts'
 import { readRecords, recordsFile, statisticsTable } from '../infrastructure/records.ts'
 import { applyOverrides, findProject, listSessionTypes, loadProjectConfig, loadSessionType } from '../infrastructure/settings.ts'
 import { Templates } from '../infrastructure/templates.ts'
 import { runLpmProvider } from '../infrastructure/tickets/lpm.ts'
 import { Roster } from '../infrastructure/tickets/roster.ts'
+import { SquadFile } from '../infrastructure/tickets/squad-file.ts'
 import { loadWorker, WORKERS } from '../infrastructure/tickets/worker-file.ts'
 import { Terminal } from './terminal.ts'
 import { WorkerInterview } from './worker-interview.ts'
@@ -32,14 +35,17 @@ const USAGE = `Usage
                                         a list. The tool first adds a ready-made type that the project does not have.
                                         Add flavors to the name with "+", for example developer+csharp+game-dev
   agent worker new <name>               Create a worker file to fill in. With --interactive, answer questions instead
-  agent squad new [developer types...]  Create the session types, guardrails, worker files and board roles of a squad:
-                                        the developers that you name, a senior developer and a supervisor.
-                                        For example: agent squad new developer+python developer+typescript
+  agent squad new <name> [types...]     Create a squad file, its session types and its members on the board: the developers
+                                        that you name, a senior developer and a supervisor.
+                                        For example: agent squad new shop developer+python developer+typescript
+  agent squad up <name> [agents...]     Add the agents of a squad file to the board and start them, each in its own worktree.
+                                        Without agent names, start all of them. Ctrl+C stops them
   agent worktree new <name>             Create a git worktree that is ready for an agent, and print its path
   agent stats                           Print the sessions, the cost and the tokens for each session type and model
   agent guardrails install              Install the dependencies of the guardrails that the project does not have
   agent guardrails prune                Delete the installed dependencies that no guardrail needs
-  agent run <worker>                    Do the tickets of a worker file with no person present
+  agent run <worker>                    Do the tickets of a worker file with no person present. For one agent of a squad:
+                                        agent run <squad>/<agent>
   agent provider lpm <operation>        Get or close a ticket on a light-plan board. A worker uses this command
 
 Options
@@ -113,15 +119,24 @@ async function main(argv: string[]): Promise<number> {
     return 0
   }
   if (group === 'squad' && command === 'new') {
+    // The name comes first, so "agent squad new developer+python" must not make a squad with that name.
+    if (!name || !/^\w[\w-]*$/.test(name)) throw new UserError('Give the squad a name with letters, digits, "-" and "_": agent squad new <name> [session types of the developers...]')
     const setup = new ProjectSetup(process.cwd(), interviewer)
     const members = new Roster(mainProjectFolder(setup.project)).members()
-    const developers = positionals.length > 2 ? positionals.slice(2) : [await terminal.choose('Session type of the developer', selectableNames(setup.project).filter((type) => /^(?!senior-)(.*-)?developer(\+|$)/.test(type)))]
+    const developers = positionals.length > 3 ? positionals.slice(3) : [await terminal.choose('Session type of the developer', selectableNames(setup.project).filter((type) => /^(?!senior-)(.*-)?developer(\+|$)/.test(type)))]
     const label = ({ id, name: memberName }: TeamMember) => `${id}  ${memberName}`
     const mustChoose = isInteractive && members.length > 0 && !members.some((member) => member.name === HUMAN_SUPERVISOR)
     const person = values.person ?? (mustChoose ? await terminal.choose('Person who decides', [`Add "${HUMAN_SUPERVISOR}" to the board`, ...members.map(label)]) : undefined)
     const personId = members.find((member) => label(member) === person)?.id ?? values.person
-    printStartCommands(await setup.addSquad(developers, personId))
+    await setup.addSquad(name, developers, personId)
+    console.log(`\nLook at .agent_sessions/squads/${name}.squad.yml. Then commit .agent_sessions and push it to main.\nTo start the squad: agent squad up ${name}`)
     return 0
+  }
+  if (group === 'squad' && command === 'up' && name) {
+    const project = findSettings(process.cwd())
+    const roster = new Roster(mainProjectFolder(project))
+    const file = new SquadFile(project, name, roster)
+    return new SquadRunner(file, roster).start(positionals.length > 3 ? positionals.slice(3) : Object.keys(file.squad.agents))
   }
   if (group === 'provider' && command === 'lpm' && name) {
     await runLpmProvider(name, process.cwd())
@@ -171,7 +186,7 @@ type Values = ReturnType<typeof parseArguments>['values']
 async function startWorker(nameOrFile: string, values: Values, sessionTypeName?: string): Promise<number> {
   if (values.prompt !== undefined || values.keep) throw new UserError('A worker does not support --prompt or --keep.')
   const { project, workspace } = findFolders(values)
-  const worker = loadWorker(project, nameOrFile)
+  const worker = loadSquadWorker(project, nameOrFile) ?? loadWorker(project, nameOrFile)
   const guardrails = {
     disable: [...worker.guardrails.disable, ...values['guardrails-disable']],
     enable: [...worker.guardrails.enable, ...values['guardrails-enable']],
@@ -184,6 +199,19 @@ async function startWorker(nameOrFile: string, values: Values, sessionTypeName?:
     sessionType: loadChangedType(project, sessionTypeName ?? worker.session_type, values),
     tools: loadProjectConfig(project).tools,
   })
+}
+
+/** `text` is <squad>/<agent>. For the name or the path of a worker file, this function returns nothing. */
+function loadSquadWorker(project: string, text: string): WorkerConfig | undefined {
+  const [, squad, agent] = /^([^/]+)\/([^/]+)$/.exec(text) ?? []
+  if (!squad || !agent || existsSync(text)) return undefined
+  const roster = new Roster(mainProjectFolder(project))
+  const file = new SquadFile(project, squad, roster)
+  new SquadRunner(file, roster).join()
+  const worker = file.worker(agent)
+  // The agent can call lpm in its session. These calls must have its identity, not the identity of the person.
+  process.env.LPM_USER = worker.identity
+  return worker
 }
 
 interface Folders {
@@ -273,11 +301,6 @@ function flavorsText({ flavors }: SessionType): string {
 
 function printGuardrails(project: string, names: string[]): void {
   printTable(loadGuardrails(project, names).map(({ name, hooks, description }) => [name, hooks.join(','), description]))
-}
-
-function printStartCommands(members: SquadMember[]): void {
-  console.log('\nThe workers use the files of the branch main. Commit .agent_sessions and push it to main.\nThen start each worker in its own terminal:\n')
-  for (const { id, worker } of members) console.log(`  LPM_USER=${id} agent run ${worker} --worktree ${worker}`)
 }
 
 function printTable(rows: string[][]): void {

@@ -39,13 +39,14 @@ agent run nightly
 
 It makes one local commit for each finished ticket. An agent can push only when its session type allows it. See [Worker](docs/features/worker.md) for the worker file and the escalation settings.
 
-A squad has developers, a senior developer and a supervisor that reviews their work. One command sets it up:
+A squad has developers, a senior developer and a supervisor that reviews their work. One file defines its agents, with their identities, roles, session types and flavors. One command starts them all:
 
 ```sh
-agent squad new developer+python
+agent squad new shop developer+python    # writes .agent_sessions/squads/shop.squad.yml
+agent squad up shop                      # starts each agent in its own worktree
 ```
 
-To run several agents at the same time, give each one a git worktree. `agent stats` shows the cost and the failures of each session type.
+To run one worker beside your own work, give it a git worktree. `agent stats` shows the cost and the failures of each session type.
 
 ```sh
 agent run developer --worktree night-1

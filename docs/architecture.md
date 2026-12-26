@@ -242,7 +242,7 @@ A provider is a command. The worker adds the operation as the last argument, wri
 
 - `next` takes the first ticket of the queue with `claimIssue`, which is atomic. If a second worker with the same identity was faster, it takes the next ticket.
 - The prompt is the text of `lpm instructions <id>`. It contains the parents of the ticket and all comments, so a senior agent sees what the junior agent tried.
-- A finished feature or epic comes as a review, and only to its assignee. When the reviewer adds a ticket, `lpm` opens the feature again, and `isReopened` stops the provider from closing it. The [squad quick start](guides/squad-quick-start.md) uses this for pull requests.
+- A finished feature or epic comes as a review, and only to its assignee. When the assignee is a role, it goes to an agent that covers the role. When the reviewer adds a ticket, `lpm` opens the feature again, and `isReopened` stops the provider from closing it. The [squad quick start](guides/squad-quick-start.md) uses this for pull requests.
 - `turns` is the number of `claimed` entries in the activity of the ticket, after the last entry `flag cleared`. `lpm` writes both entries, so the tool stores no count.
 - An escalation to an agent changes the assignee and does not set a flag, because `lpm` offers no flagged ticket. An escalation to a person sets the flag `help`.
 
@@ -266,15 +266,29 @@ A provider is a command. The worker adds the operation as the last argument, wri
 | --- | --- | --- |
 | `addSessionType` | `agent session add`, `agent session new` | The session type and its guardrails |
 | `addWorker` | `agent worker new` | One worker file |
-| `addSquad` | `agent squad new` | Session types, worker files, `config.yml` and the people on the board |
+| `addSquad` | `agent squad new` | Session types, a squad file, `config.yml` and the members of the board |
 
-It uses three classes. `Templates` copies the files of the folder `templates`, and never replaces a file. `TestCommandFinder` looks at the files of the project and finds the test command. `Roster` reads and adds the people of the board.
+It uses three classes. `Templates` copies the files of the folder `templates`, and never replaces a file. `TestCommandFinder` looks at the files of the project and finds the test command. `Roster` reads and adds the people and the roles of the board.
 
 The folder `templates` has the layout of a project. Thus `listSessionTypes` and `loadSessionType` also read and check the templates. To add a ready-made session type, add a file `<name>.session.yml`. No code changes.
 
 `ProjectSetup` asks for the test command through the interface `Interviewer`. `Terminal` in `src/entry/` implements it, so the application layer does not know the terminal.
 
-## 8. Decisions and their price
+## 8. Squads
+
+A squad file defines several workers. Three classes do the work of `agent squad up`:
+
+| Class | Work |
+| --- | --- |
+| `SquadFile` in `src/infrastructure/tickets/squad-file.ts` | Reads and checks the file. `worker` makes the `WorkerConfig` of one agent, with the ids of the board |
+| `Roster` in `src/infrastructure/tickets/roster.ts` | `join` adds the agent as a person and its role as a role, and connects them |
+| `SquadRunner` in `src/application/squad-runner.ts` | Creates the worktrees one after the other. Then it starts the process `agent run <squad>/<agent>` for each agent, and prints its output |
+
+The worker does not know about squads. Each agent has its own process, because `runWorker` uses commands that block, such as `apm install`. `loadSquadWorker` in `src/entry/cli.ts` sets `LPM_USER`, so an agent that calls `lpm` acts with its own identity.
+
+`Roster` compares full names. The search of `lpm` also accepts the start of a name, so the agent `ada` could get the tickets of a person "Adaline".
+
+## 9. Decisions and their price
 
 | Decision | Reason | Price |
 | --- | --- | --- |
@@ -284,16 +298,18 @@ The folder `templates` has the layout of a project. Thus `listSessionTypes` and 
 | The worker commits, not the agent | One commit for each ticket, only after the checks | The agent cannot structure its commits |
 | The session type gives the right to push | A person decides which agent can publish, and to which branches | The instructions of that agent must contain the steps for a pull request |
 | Tool calls are allowed when no person is present | A worker cannot wait for an answer | The rules are not a sandbox |
+| A role is a role of the board, not a setting of the worker | `lpm` already gives the tickets of a role to the persons that cover it | Two agents with one role can split a feature over two branches |
 | A ready-made type is a copy in the project | You can change it, and a worker reads it from the branch | A new version of the tool does not update the copy |
 | No build step | Less to maintain | Not possible to publish to npm as it is |
 
-## 9. Where to start a change
+## 10. Where to start a change
 
 | You want to | Start here |
 | --- | --- |
 | Add a ready-made session type | A file in `templates/.agent_sessions/session_types/`. Add its name to `test/setup.test.ts` |
 | Add a flavor to a ready-made type | `flavors` in its file in `templates/.agent_sessions/session_types/` |
 | Add a key to `<name>.session.yml` | `sessionSettings` in `src/infrastructure/settings.ts`, then `openCodeConfig`. For a key that a flavor can also have: `sessionLayer`, then `SessionReference.addFlavors` |
+| Add a key to the squad file | `workerSettings` in `src/infrastructure/tickets/worker-file.ts` for a key that a worker file can also have. If not, the schema in `squad-file.ts` |
 | Add a built-in guardrail | A class with the parent `BuiltInGuardrail` in `src/infrastructure/guardrails/`, and one line in `registry.ts` |
 | Support a different board | A new provider command. The worker does not change |
 | Support a different harness | A replacement for `src/entry/plugin.ts`, for `src/infrastructure/opencode/`, and for `startOpenCode` and `openCodeConfig` |

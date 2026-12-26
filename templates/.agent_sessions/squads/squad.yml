@@ -1,0 +1,13 @@
+# The agents of this squad. "agent squad up SQUAD" adds them to the board, and starts each one in its own worktree.
+# The name of an agent is its identity on the board and the name of its worktree and branch. You can change it.
+#
+# session_type:    a name from "agent session list", with flavors after "+": developer+python+game-dev
+# role:            the role on the board. A ticket for the role goes to a free agent with this role
+# description:     what the agent does. The board shows it
+# escalate:        who gets a ticket that the agent cannot complete: another agent, or a person on the board
+# commit:          false: the agent changes no file
+# ticket_timeout:  stops a session after this time. The default is 60m
+# max_cost:        US dollars for one run of the agent. A subscription reports no cost
+# max_turns:       agents can take a ticket so often. Then it waits for a person. The default is 3
+# idle_timeout:    the agent stops after this time without a ticket. The default is 8h
+# poll_interval:   the time between two searches for a ticket. The default is 30s

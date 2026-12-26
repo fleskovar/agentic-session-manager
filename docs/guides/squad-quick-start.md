@@ -201,24 +201,61 @@ A squad works on the tickets of a [light-plan](https://www.npmjs.com/package/lig
 | Supervisor | Plans the work and reviews each feature. It merges the pull request, or creates correction tickets |
 | You | Decisions, and the review of each epic |
 
-Your project needs a branch `main`, a remote `origin`, and tests that pass. Create the board, then the squad. Name one or more developers, with their flavors:
+Your project needs a branch `main`, a remote `origin`, and tests that pass. Create the board, then the squad. Give the squad a name, and name one or more developers with their flavors:
 
 ```sh
 lpm init --template scrum --local --prefix APP
-agent squad new developer+python
+agent squad new shop developer+python
 ```
 
-The command creates the session types, the guardrails, one worker file for each agent, the settings for worktrees, and the members on the board. It prints the command that starts each worker. It never replaces a file.
+The command writes the squad file `.agent_sessions/squads/shop.squad.yml`. It also creates the session types, the guardrails, the settings for worktrees, and the members on the board. It never replaces a file.
 
-The name of a developer comes from its flavors: `developer+python` becomes the worker `python-developer` and the member `Python Developer`. The senior developer gets the flavors of all developers, because it helps them.
+### Look at the squad file
 
-Look at the files, and change what does not fit:
+The squad file is for agents what a Compose file is for containers. It starts with an explanation of each key. This is a squad with two Python developers and names of our own:
+
+```yaml
+description: Builds the web shop
+agents:
+  ada:
+    role: Python Developer
+    session_type: developer+python
+    escalate: grace
+    max_cost: 10
+  linus:
+    role: Python Developer
+    session_type: developer+python
+    escalate: grace
+    max_cost: 10
+  grace:
+    role: Senior Developer
+    session_type: senior-developer+python
+    escalate: margaret
+    ticket_timeout: 90m
+  margaret:
+    role: Supervisor
+    session_type: supervisor
+    escalate: Human Supervisor
+    commit: false
+    ticket_timeout: 30m
+    max_cost: 40
+```
+
+- **The name of an agent**, for example `ada`, is its identity on the board, its worktree and its branch.
+- **The role** is a group on the board. A ticket for `Python Developer` goes to the first free agent with this role. A ticket for `ada` goes only to `ada`.
+- **`escalate`** names the helper. Another agent gets a help ticket, and the first ticket waits for it. A person gets the ticket with the flag `help`.
+- **An agent and a role need different names.** The board ignores the case, so `supervisor` and `Supervisor` are one name. The new file thus gives no role to the agent `supervisor`.
+
+`agent squad new` calls the agents `python-developer`, `senior-developer` and `supervisor`. The senior developer gets the flavors of all developers, because it helps them.
+
+**Before you use other names,** delete the old members from the board. `lpm team` shows their ids, and `lpm rm <id>` deletes one. If the old person `supervisor` stays, the board refuses the role `Supervisor` of the example.
+
+Look at these files too:
 
 | File in `.agent_sessions` | Look at |
 | --- | --- |
 | `guardrails/tests/guardrail.yml` | Is this the test command of the project? |
 | `config.yml` | Add files that git ignores and that the tests need, for example `copy: [.env]` |
-| `workers/*.yml` | The flavors in `session_type`, and the cost limit `max_cost`, in US dollars |
 
 The workers use the files of `origin/main`, so commit them and push them:
 
@@ -241,7 +278,7 @@ lpm new user_story "Greet in Spanish" --parent APP-3 --assignee "Python Develope
 ```
 
 - **The assignee of a feature reviews it.** Use `Supervisor`, or your own name to review it yourself.
-- **One developer gets all tickets of a feature.** The commits of the feature are then in one branch.
+- **One developer gets all tickets of a feature.** The commits of the feature are then in one branch. If several agents have the role, use the name of one agent as the assignee, for example `--assignee ada`.
 - **A developer has one feature at a time.** Connect its next feature to the present one with `--depends-on`. Features of different developers run in parallel.
 - **Give a difficult feature to the `Senior Developer`:** a defect with an unknown cause, a speed limit, sign-in, payments, or the deletion of data.
 
@@ -272,16 +309,18 @@ The supervisor can also write the tickets with you: `agent session new superviso
 
 ## 5. Start the squad
 
-Use one terminal for each worker, in the main folder of the project. `agent squad new` printed these commands with the correct ids:
+Run this command in the main folder of the project:
 
 ```sh
-LPM_USER=RS-4 agent run python-developer --worktree python-developer
-LPM_USER=RS-3 agent run senior-developer --worktree senior-developer
-LPM_USER=RS-2 agent run supervisor --worktree supervisor
+agent squad up shop                          # all agents
+agent squad up shop python-developer         # only the agents that you name
 ```
 
+It adds new agents and roles of the file to the board. Then it starts each agent in its own worktree. Each line of the output starts with the name of the agent.
+
 - The first start creates the worktrees in `../<project>-worktrees/`. Do not edit files there.
-- Ctrl+C stops a worker. It saves the unfinished changes in a local branch and returns the ticket to the queue.
+- Ctrl+C stops all agents. Each one saves its unfinished changes in a local branch and returns its ticket to the queue.
+- If one agent stops with an error, the others continue. Start it again in a second terminal: `agent squad up shop <agent>`.
 
 ## 6. Follow the work and decide
 
@@ -316,9 +355,9 @@ instructions: |
 
 **A different model, test command or hook.** See [step 2](#look-at-the-files-and-change-them). The workers use the same files. [Tutorial 3](tutorials.md#3-use-a-cheap-model-for-the-easy-tasks) explains the models of the sub-agents.
 
-**One more developer.** Run `agent squad new` with the additional developer, for example `agent squad new developer+csharp`. The command does not change the worker file of the senior developer. Add the new flavor there: `session_type: senior-developer+python+csharp`. For two developers with the same flavors, write the text two times: `agent squad new developer+python developer+python`.
+**One more agent.** Add it to the squad file, and add its flavors to the senior developer, for example `session_type: senior-developer+python+csharp`. The next `agent squad up` adds the agent to the board. A project can have several squad files. Give each agent a different name in all of them.
 
-**A different worker.** `agent worker new <name>` creates a worker file with comments to fill in. `agent worker new <name> --interactive` asks you the questions.
+**A worker without a squad.** `agent worker new <name>` creates a worker file with comments to fill in. `agent worker new <name> --interactive` asks you the questions.
 
 **A session type of your own.** Copy a file in `.agent_sessions/session_types`, for example to `reviewer.session.yml`, and change it. The text before `.session.yml` is the name of the type. Keep the order of the keys and the form of `instructions`, so that you can compare the files.
 

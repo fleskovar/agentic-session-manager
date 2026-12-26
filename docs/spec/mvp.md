@@ -103,6 +103,22 @@ route:                        # ticket metadata to session parameters
     set: { effort: high }
 ```
 
+### 4.4 Squad file
+
+`.agent_sessions/squads/<name>.squad.yml` defines the agents of a squad:
+
+```yaml
+description: Builds the web shop
+agents:
+  ada:                        # the person on the board, the worktree and the branch
+    role: Python Developer    # optional: the role on the board that this agent covers
+    description: general code # optional: the board shows it
+    session_type: developer+python
+    escalate: grace           # optional: another agent of the file, or a person on the board
+```
+
+An agent can also have each key of a worker file, except `identity`. The defaults are `idle_timeout: 8h`, `max_turns: 3` and the provider for `lpm`.
+
 ## 5. Requirements
 
 ### 5.1 Sessions
@@ -177,10 +193,19 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 - **P2.** `agent session add <name>...` copies ready-made session types and their guardrails into the project. `agent session new <name>` does this first when the project does not have the type. Without a name, each command shows a list. When the project has the type, both commands use the files of the project.
 - **P3.** The guardrail `tests` gets the test command that the tool finds, after a question. `--test-command` gives a different command. Without a command, the tool writes no file.
 - **P4.** `agent worker new <name>` creates a worker file with placeholders. `--interactive` asks questions and writes the answers.
-- **P5.** `agent squad new <developer type>...` creates the session types, the guardrails, the worker files, `config.yml` and the people on the board. A second call adds only what is absent. A developer can have flavors: `developer+python` makes the worker `python-developer`. The senior developer gets the flavors of the developers that its session type also has.
+- **P5.** `agent squad new <name> <developer type>...` creates the squad file, the session types, the guardrails, `config.yml` and the members of the board. It stops when the squad file exists. A developer can have flavors: `developer+python` makes the agent `python-developer`. The senior developer gets the flavors of the developers that its session type also has.
 - **P6.** No setup command replaces a file.
 
-### 5.6 Records
+### 5.6 Squads
+
+- **Q1.** `agent squad up <name>` adds the agents and the roles of the file to the board. It changes no person and no role that the board has, except that a person gets the role of the file.
+- **Q2.** The command starts one worker for each agent, each in the worktree with the name of the agent. With names of agents, it starts only these agents.
+- **Q3.** A ticket or a review with a role as its assignee goes to a free agent with this role. A ticket with an agent as its assignee goes only to that agent.
+- **Q4.** The command checks the full file first: the keys, the session types, the flavors, the helpers, and names that the board cannot distinguish. An error starts no agent and changes no board.
+- **Q5.** Ctrl+C stops all agents. Each one saves its changes and returns its ticket. An agent that fails does not stop the others, and the exit code is then 1.
+- **Q6.** `agent run <squad>/<agent>` runs one agent in the present folder.
+
+### 5.7 Records
 
 - **R1.** Each session appends one JSON record to a log outside the project folder. The record contains the session type, the model, the duration, the cost, the tokens, the tools, the skills, the sub-agents and the guardrail results.
 - **R2.** `agent stats` prints totals for each session type and model.

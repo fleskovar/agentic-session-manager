@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { SessionType } from '../domain/session.ts'
 import { listSessionTypes, loadSessionType } from './settings.ts'
+import { SQUAD_FILE_END, SQUADS } from './tickets/squad-file.ts'
 import { WORKERS } from './tickets/worker-file.ts'
 
 /** This folder has the layout of a project, so the functions for the settings of a project can read it. */
@@ -17,6 +18,12 @@ export class Templates {
   copySessionType(name: string, project: string): void {
     for (const guardrail of loadSessionType(TEMPLATES, name).guardrails) this.#copy(`guardrails/${guardrail}/guardrail.yml`, project)
     this.#copy(`session_types/${name}.session.yml`, project)
+  }
+
+  /** Creates a squad file. `content` is the YAML text of the squad. The template explains the keys. */
+  copySquad(name: string, project: string, content: string): void {
+    const template = readFileSync(join(TEMPLATES, SQUADS, 'squad.yml'), 'utf8')
+    this.#write(join(SQUADS, `${name}${SQUAD_FILE_END}`), project, `${template.replace('SQUAD', () => name)}\n${content}`)
   }
 
   /** Creates a worker file. Each value is YAML text for a key. An empty value removes the key. */

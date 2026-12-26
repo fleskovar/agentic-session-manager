@@ -11,8 +11,11 @@ export interface WorkerBasics {
   escalate?: Escalation
 }
 
-/** The content of a worker file. The times are in milliseconds. */
-export interface WorkerConfig extends WorkerBasics {
+/** What a worker does, and its limits. A worker file and an agent of a squad have these keys. The times are in milliseconds. */
+export interface WorkerSettings {
+  session_type: string
+  /** In US dollars, for all sessions of one run of the worker. */
+  max_cost?: number
   provider: ProviderCommand
   poll_interval: number
   idle_timeout: number
@@ -22,6 +25,13 @@ export interface WorkerConfig extends WorkerBasics {
   commit: boolean
   guardrails: GuardrailChanges
   route: Route[]
+}
+
+/** The content of a worker file. */
+export interface WorkerConfig extends WorkerSettings {
+  /** The id of the agent on the board. */
+  identity: string
+  escalate?: Escalation
 }
 
 export interface ProviderCommand {

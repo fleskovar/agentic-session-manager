@@ -80,9 +80,11 @@ class Board implements TicketProvider {
     const { identity, options: { include_unassigned } } = this.#input
     for (let attempt = 1; attempt <= CLAIM_ATTEMPTS; attempt += 1) {
       const board = this.#load()
-      if (!findResource(board, identity)) throw new UserError(`The board has no person or agent "${identity}".`)
-      // A review approves the work of other agents, so it goes only to the agent that somebody selected.
-      const candidate = nextTasks(board, identity, { includeUnassigned: include_unassigned }).find(({ stage, issue }) => stage === 'work' || issue.assignee === identity)
+      const agent = findResource(board, identity)
+      if (!agent) throw new UserError(`The board has no person or agent "${identity}".`)
+      // A review approves the work of other agents, so it goes only to the agent or the role that somebody selected.
+      const reviewers = [identity, ...agent.covers]
+      const candidate = nextTasks(board, identity, { includeUnassigned: include_unassigned }).find(({ stage, issue }) => stage === 'work' || reviewers.includes(issue.assignee ?? ''))
       if (!candidate) return null
       try {
         // A second worker with the same identity claimed it a moment ago.
