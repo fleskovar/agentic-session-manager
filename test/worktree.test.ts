@@ -6,7 +6,7 @@ import type { SessionRecord } from '../src/infrastructure/records.ts'
 import { startFakeModel, type FakeModel } from './fake-model.ts'
 import { createSessionProject } from './session-project.ts'
 
-// Requirements T1, T2, R1 and R2 of docs/spec/mvp.md.
+// Requirements T1, T2, R1 and R2 of docs/specification.md.
 
 const SETTINGS = `worktree:
   folder: worktrees

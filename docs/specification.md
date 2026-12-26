@@ -1,7 +1,6 @@
-# Agentic Session Manager: MVP specification
+# Specification
 
-Status: baseline, 2026-12-25.
-If the two documents disagree, obey this document.
+This document gives the requirements of `asm` and the format of its files. The tests name the requirements that they check, for example `S4`.
 
 ## 1. Purpose
 
@@ -31,7 +30,7 @@ If the two documents disagree, obey this document.
 | Project assets | Configurable for each session type. The default hides project assets and keeps the project instructions. |
 | Ticket state | The worker changes it through the provider. The agent does not. |
 | Workspace | The current folder. `--worktree` selects a new git worktree. |
-| Git | One local commit for each finished ticket. The worker program never pushes. An agent can push when its session type allows it (decision of 2026-12-25). |
+| Git | One local commit for each finished ticket. The worker program never pushes. An agent can push when its session type allows it. |
 | Pull requests | Not a part of the tool. A senior agent or a person makes them in the review of a feature or a higher ticket. |
 | Unfinished work | The worker commits it to a local branch and returns to a clean state. |
 | Permissions | With no person present, a tool call is allowed unless a rule denies it. An interactive session uses the OpenCode defaults. |
@@ -230,7 +229,7 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 - The default permission is `allow`, also for a worker with no person present. The included session types deny `git push`. A deny rule is not a sandbox.
 - Hidden assets are not secret. The agent can still read a file in the project folder.
 
-## 7. Not in the MVP
+## 7. Out of scope
 
 - A marketplace or registry for session types and guardrails.
 - An adapter for Claude Code or other harnesses.

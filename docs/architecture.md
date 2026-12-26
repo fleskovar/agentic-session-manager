@@ -1,6 +1,6 @@
 # Architecture and code walkthrough
 
-This document explains how `asm` works and why. Read it to review the design or to change the code. For the behaviour of each feature, read the [feature map](features/index.md). For the requirements, read the [specification](spec/mvp.md).
+This document explains how `asm` works and why. Read it to review the design or to change the code. For the behaviour of each feature, read the [feature map](features/index.md). For the requirements, read the [specification](specification.md).
 
 ## 1. The idea
 
@@ -312,7 +312,7 @@ The worker does not know about squads. Each agent is an independent process: one
 | --- | --- | --- |
 | A temporary folder for each session | Isolation, and no change in the project | `apm` runs at each start (a few seconds) |
 | Start the OpenCode CLI, not its server API | Interactive and unattended sessions use the same path | Results return through files |
-| Pinned OpenCode version | The stop hook is experimental | An update needs work. See [Open items](open-items.md) |
+| Pinned OpenCode version | The stop hook is experimental | An update needs work. See [Limits](limitations.md) |
 | The worker commits, not the agent | One commit for each ticket, only after the checks | The agent cannot structure its commits |
 | The session type gives the right to push | A person decides which agent can publish, and to which branches | The instructions of that agent must contain the steps for a pull request |
 | Tool calls are allowed when no person is present | A worker cannot wait for an answer | The rules are not a sandbox |

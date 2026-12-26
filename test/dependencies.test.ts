@@ -7,7 +7,7 @@ import { PyprojectFile } from '../src/infrastructure/packages/pyproject-file.ts'
 import { FakePython, fakePythonFiles, NO_PYTHON } from './fake-python.ts'
 import { createFolder, runAgent, sessionFile } from './support.ts'
 
-// Requirement G7 of docs/spec/mvp.md. The package manager is a fake that keeps its packages in a file.
+// Requirement G7 of docs/specification.md. The package manager is a fake that keeps its packages in a file.
 
 function createProject(needed: string[], tools = 'tools: { python: ./bin/python }\n') {
   const project = createFolder({

@@ -1,7 +1,8 @@
 {
   "name": "agentic-session-manager",
   "version": "0.1.0",
-  "description": "Agentic Session Manager: start OpenCode agents with a selected set of assets and guardrails",
+  "description": "Start OpenCode agents with a selected set of skills, permissions and guardrails",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "bin": {

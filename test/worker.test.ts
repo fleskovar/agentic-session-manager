@@ -7,7 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { startFakeModel, type FakeModel } from './fake-model.ts'
 import { createSessionProject } from './session-project.ts'
 
-// Requirements W1 to W8 and W11 of docs/spec/mvp.md. The provider is a small program, and the model is a fake.
+// Requirements W1 to W8 and W11 of docs/specification.md. The provider is a small program, and the model is a fake.
 
 /** Gives the tickets of tickets.json one time, and writes each call to calls.jsonl. */
 const PROVIDER = `

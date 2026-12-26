@@ -8,7 +8,7 @@ import { startFakeModel, type FakeModel } from './fake-model.ts'
 import { createSessionProject } from './session-project.ts'
 import { createFolder } from './support.ts'
 
-// Requirements W3 and W8 to W10 of docs/spec/mvp.md, on a real light-plan board.
+// Requirements W3 and W8 to W10 of docs/specification.md, on a real light-plan board.
 
 const ROOT = join(import.meta.dirname, '..')
 const LPM = join(ROOT, 'node_modules/.bin/lpm')

@@ -1,11 +1,14 @@
-
-# APM dependencies
-apm_modules/
-.lpm-apm/
-.apm-local/
-.claude/
-.lpm/
-.lpm-apm/
-apm_modules/
-.mcp.json
+# Dependencies
 node_modules/
+
+# Local files
+.DS_Store
+.env
+*.log
+coverage/
+
+# Architecture check: only the rules and the reference are shared
+.cdec_cache/
+.cdec/*/history/
+.cdec/*/proposals/
+.cdec/*/snapshots/
