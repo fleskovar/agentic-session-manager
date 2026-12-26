@@ -21,10 +21,10 @@ options:
 ```yaml
 use: progressive-tests
 options: { language: python, args: "-q", timeout: 600 }
-dependencies: { python: [pytest, pytest-testmon] }
 ```
 
-- Python: `pytest-testmon` selects the tests. The first session of a project runs all tests. The data file stays outside the project for later sessions.
+- Python: the guardrail needs `pytest` and `pytest-testmon`. The tool offers to [install them](packages.md) when a session starts.
+- `pytest-testmon` selects the tests. The first session of a project runs all tests. The data file stays outside the project for later sessions.
 - `pytest-testmon` follows Python code. It does not see a change in a data file that a test reads.
 - C#: use `language: csharp`. The guardrail finds the changed files since the start, then the test projects that use them through `ProjectReference`. It runs `dotnet test` for each one.
 - A changed `.props` file, `.targets` file, `global.json` or `.editorconfig` runs all C# test projects. A linked source file runs the projects that link it.

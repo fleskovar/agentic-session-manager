@@ -9,8 +9,8 @@ A person selects checks that control the agent during a session. A failed check 
 - `use: command` runs a command on the hook in `on`. An exit code that is not 0 blocks. `fix` runs first.
 - `use: protected-files` restores changed files after each tool call and when the agent stops.
 - `use: coverage-floor`, `progressive-tests` and `cdec` are described in [Built-in checks](guardrails/built-in-checks.md).
-- `agent guardrails install` installs the missing `dependencies` of all guardrails of the project, after a question. `--yes` skips the question.
-- `agent guardrails prune` deletes the packages that `install` added and that no guardrail needs now.
+- The tool checks the [packages](guardrails/packages.md) of the guardrails when a session, a worker or a squad starts, and offers to install what is missing.
+- `agent guardrails install` and `agent guardrails prune` install and delete the packages for all guardrails of the project. `--yes` skips the question.
 - `use: ./guardrail.ts` runs a function that returns `allow`, or `block` with a reason.
 - After `max_blocks` consecutive blocks on `stop`, the agent writes a report, and the session ends with exit code 1.
 - In an interactive session, `protected-files` also restores a change that a person makes.
@@ -21,9 +21,10 @@ A person selects checks that control the agent during a session. A failed check 
 - `src/infrastructure/guardrails/built-in-guardrail.ts`, `BuiltInGuardrail`: the parent of the five built-in guardrails. `registry.ts` has the list.
 - `src/domain/guardrail.ts`, `Guardrail`: the interface for a TypeScript guardrail.
 - `src/infrastructure/guardrails/config.ts`: reads `guardrail.yml` and checks it.
-- `src/application/guardrail-dependencies.ts`, `installDependencies`, `pruneDependencies`: Python and npm packages.
+- `src/application/guardrail-packages.ts`, `GuardrailPackages`: the check at the start, `install` and `prune`.
+- `src/infrastructure/packages/`, `PackageManager`: `PythonPackages` with `PyprojectFile`, and `NpmPackages`.
 - `src/entry/plugin.ts`, `createPlugin`: connects the engine to OpenCode.
-- Tests: `test/engine.test.ts`, `test/protected-files.test.ts`, `test/guardrails.test.ts`, `test/built-in-guardrails.test.ts`, `test/dependencies.test.ts`
+- Tests: `test/engine.test.ts`, `test/protected-files.test.ts`, `test/guardrails.test.ts`, `test/built-in-guardrails.test.ts`, `test/dependencies.test.ts`, `test/guardrail-packages.test.ts`
 
 ## Rules
 
@@ -31,7 +32,9 @@ A person selects checks that control the agent during a session. A failed check 
 - An error in a guardrail blocks. It never allows.
 - The event `start` runs before OpenCode starts. OpenCode can load the plugin again during a session, and that must not record changed files as the first state.
 - An unattended session fails when the guardrails did not run.
-- `install` records only the packages that it adds. The record is outside the project, because each computer has its own packages.
+- `prune` deletes only packages that the tool added. It must never delete a package of the project.
+- Read a changed `pyproject.toml` as TOML before you write it. The file belongs to the user.
+- Without a guardrail that has packages, the check runs no program. A session must not become slower.
 
 ## Related
 
@@ -40,3 +43,4 @@ A person selects checks that control the agent during a session. A failed check 
 ## Details
 
 - [Built-in checks](guardrails/built-in-checks.md): options and limits of `coverage-floor`, `progressive-tests` and `cdec`.
+- [Packages](guardrails/packages.md): where a guardrail lists its packages, what the tool writes in `pyproject.toml`, and the limits.

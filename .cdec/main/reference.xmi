@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='UTF-8'?>
 <xmi:XMI xmlns:xmi="http://www.omg.org/spec/XMI/20110701" xmlns:uml="http://www.omg.org/spec/UML/20110701" xmlns:cdec="http://code-constraints/ext/1" xmi:version="2.1">
   <uml:Model xmi:id="model-root" name="RootModel" cdec:status="unchanged" cdec:sourceLanguage="typescript" cdec:rootPath="src">
-    <cdec:info kind="snapshot" id="df7b4998ae11" created="2026-12-26T18:09:58+00:00" author="francisco" commit="3ed72a342f348497c7eaf8d7f409d17f1caea566" branch="mvp" source="src" dirty="true"/>
+    <cdec:info kind="snapshot" id="7f98075f0fb6" created="2026-12-26T19:47:00+00:00" author="francisco" commit="a2ede8ef66f305b04e6d07bdda3ae840ff26305d" branch="mvp" source="src" dirty="true"/>
     <packagedElement xmi:type="uml:Package" xmi:id="package-7199c7e0b96f9e61" name="application" cdec:qualifiedName="application" cdec:status="unchanged">
       <packagedElement xmi:type="uml:Class" xmi:id="class-a2c1156e73e06f5e" name="AgentPackage" cdec:qualifiedName="application.AgentPackage" cdec:kind="class" cdec:status="unchanged" cdec:file="application/agent-package.ts" cdec:startLine="9" cdec:endLine="53">
         <ownedComment xmi:type="uml:Comment" xmi:id="comment-9ec5444f757866d7">
@@ -36,14 +36,6 @@
           <ownedParameter xmi:type="uml:Parameter" name="dependency" direction="in" cdec:type="PackageReference"/>
           <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="PackageReference"/>
         </ownedOperation>
-      </packagedElement>
-      <packagedElement xmi:type="uml:Interface" xmi:id="class-9a3fabe1fb7490a3" name="Ecosystem" cdec:qualifiedName="application.Ecosystem" cdec:kind="interface" cdec:status="unchanged" cdec:file="application/guardrail-dependencies.ts" cdec:startLine="9" cdec:endLine="9">
-        <ownedAttribute xmi:type="uml:Property" name="_alias" visibility="public" cdec:type="'python' | 'npm'" cdec:status="unchanged"/>
-      </packagedElement>
-      <packagedElement xmi:type="uml:Interface" xmi:id="class-2dcec1e2803069d2" name="DependencyOptions" cdec:qualifiedName="application.DependencyOptions" cdec:kind="interface" cdec:status="unchanged" cdec:file="application/guardrail-dependencies.ts" cdec:startLine="13" cdec:endLine="17">
-        <ownedAttribute xmi:type="uml:Property" name="project" visibility="public" cdec:type="string" cdec:status="unchanged"/>
-        <ownedAttribute xmi:type="uml:Property" name="tools" visibility="public" cdec:type="Record&lt;string, string&gt;" cdec:status="unchanged"/>
-        <ownedAttribute xmi:type="uml:Property" name="confirm" visibility="public" cdec:type="(question: string) =&gt; Promise&lt;boolean&gt;" cdec:status="unchanged"/>
       </packagedElement>
       <packagedElement xmi:type="uml:Interface" xmi:id="class-b8d4bce7362f97cc" name="LoadedGuardrail" cdec:qualifiedName="application.LoadedGuardrail" cdec:kind="interface" cdec:status="unchanged" cdec:file="application/guardrail-engine.ts" cdec:startLine="8" cdec:endLine="12">
         <generalization xmi:type="uml:Generalization" cdec:general="GuardrailSettings"/>
@@ -123,6 +115,70 @@
         <ownedOperation xmi:type="uml:Operation" name="#saveOutcome" visibility="private" cdec:status="unchanged">
           <ownedParameter xmi:type="uml:Parameter" name="changes" direction="in" cdec:type="Partial&lt;EngineOutcome&gt;"/>
           <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="void"/>
+        </ownedOperation>
+      </packagedElement>
+      <packagedElement xmi:type="uml:Class" xmi:id="class-616bc8347d7e33e0" name="GuardrailPackages" cdec:qualifiedName="application.GuardrailPackages" cdec:kind="class" cdec:status="unchanged" cdec:file="application/guardrail-packages.ts" cdec:startLine="13" cdec:endLine="86">
+        <ownedComment xmi:type="uml:Comment" xmi:id="comment-24f0e1188c6332ab">
+          <body>The packages that a set of guardrails needs.</body>
+        </ownedComment>
+        <ownedAttribute xmi:type="uml:Property" name="#guardrails" visibility="private" cdec:type="GuardrailDefinition[]" isReadOnly="true" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="#managers" visibility="private" cdec:type="PackageManager[]" isReadOnly="true" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="#person" visibility="private" cdec:type="Person" isReadOnly="true" cdec:status="unchanged"/>
+        <ownedOperation xmi:type="uml:Operation" name="constructor" visibility="public" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-08570b6aa3301a77">
+            <body>`project` is the folder where the guardrails run.</body>
+          </ownedComment>
+          <ownedParameter xmi:type="uml:Parameter" name="guardrails" direction="in" cdec:type="GuardrailDefinition[]"/>
+          <ownedParameter xmi:type="uml:Parameter" name="config" direction="in" cdec:type="ProjectConfig"/>
+          <ownedParameter xmi:type="uml:Parameter" name="project" direction="in" cdec:type="string"/>
+          <ownedParameter xmi:type="uml:Parameter" name="person" direction="in" cdec:type="Person"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="guardrailsOf" visibility="public" isStatic="true" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-9bd6872f29388764">
+            <body>The guardrails of a worker, and also those that only one of its routes selects.</body>
+          </ownedComment>
+          <ownedParameter xmi:type="uml:Parameter" name="project" direction="in" cdec:type="string"/>
+          <ownedParameter xmi:type="uml:Parameter" name="sessionType" direction="in" cdec:type="SessionType"/>
+          <ownedParameter xmi:type="uml:Parameter" name="worker" direction="in" cdec:type="WorkerSettings"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="GuardrailDefinition[]"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="prepare" visibility="public" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-a6ee8b7812f0fb9e">
+            <body>Before a session: offers to install what is missing. Without a person, it stops with the command.</body>
+          </ownedComment>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;void&gt;"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="install" visibility="public" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-f408ba9e651e8398">
+            <body>The command "agent guardrails install".</body>
+          </ownedComment>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;void&gt;"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="prune" visibility="public" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-95c2f30b1ab006f8">
+            <body>The command "agent guardrails prune".</body>
+          </ownedComment>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;void&gt;"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="#needed" visibility="private" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="manager" direction="in" cdec:type="PackageManager"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="string[]"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="#missing" visibility="private" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-0c6246d6e4b0c73f">
+            <body>Without a needed package, no program runs.</body>
+          </ownedComment>
+          <ownedParameter xmi:type="uml:Parameter" name="manager" direction="in" cdec:type="PackageManager"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="MissingPackage[]"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="#install" visibility="private" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="manager" direction="in" cdec:type="PackageManager"/>
+          <ownedParameter xmi:type="uml:Parameter" name="missing" direction="in" cdec:type="MissingPackage[]"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="void"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="#describe" visibility="private" isStatic="true" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="missing" direction="in" cdec:type="MissingPackage[]"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="string"/>
         </ownedOperation>
       </packagedElement>
       <packagedElement xmi:type="uml:Class" xmi:id="class-237a3f5ec013a300" name="ModelAccess" cdec:qualifiedName="application.ModelAccess" cdec:kind="class" cdec:status="unchanged" cdec:file="application/model-access.ts" cdec:startLine="11" cdec:endLine="68">
@@ -298,7 +354,7 @@
         <generalization xmi:type="uml:Generalization" cdec:general="Pick&lt;SessionOptions, 'project' | 'sessionType' | 'prompt' | 'signal'&gt;"/>
         <ownedAttribute xmi:type="uml:Property" name="configFolder" visibility="public" cdec:type="string" cdec:status="unchanged"/>
       </packagedElement>
-      <packagedElement xmi:type="uml:Class" xmi:id="class-f848a172f6c044be" name="SquadRunner" cdec:qualifiedName="application.SquadRunner" cdec:kind="class" cdec:status="unchanged" cdec:file="application/squad-runner.ts" cdec:startLine="14" cdec:endLine="85">
+      <packagedElement xmi:type="uml:Class" xmi:id="class-f848a172f6c044be" name="SquadRunner" cdec:qualifiedName="application.SquadRunner" cdec:kind="class" cdec:status="unchanged" cdec:file="application/squad-runner.ts" cdec:startLine="15" cdec:endLine="97">
         <ownedComment xmi:type="uml:Comment" xmi:id="comment-f30e900546d3e9f2">
           <body>Puts the agents of a squad on the board and runs their workers.</body>
         </ownedComment>
@@ -314,7 +370,7 @@
         </ownedOperation>
         <ownedOperation xmi:type="uml:Operation" name="start" visibility="public" cdec:status="unchanged">
           <ownedComment xmi:type="uml:Comment" xmi:id="comment-3a799c5ec99abd13">
-            <body>Connects the accounts, joins the board, starts one process for each agent and waits for all of them. Returns 1 when one of them failed.</body>
+            <body>Connects the accounts, installs the packages, joins the board, starts one process for each agent and waits for all of them. Returns 1 when one of them failed.</body>
           </ownedComment>
           <ownedParameter xmi:type="uml:Parameter" name="agents" direction="in" cdec:type="string[]"/>
           <ownedParameter xmi:type="uml:Parameter" name="person" direction="in" cdec:type="Person"/>
@@ -323,6 +379,14 @@
         <ownedOperation xmi:type="uml:Operation" name="#prepareModels" visibility="private" cdec:status="unchanged">
           <ownedComment xmi:type="uml:Comment" xmi:id="comment-3ffb7ead6f8035e2">
             <body>Connects the accounts of all agents now, because each agent runs in its own process without a terminal.</body>
+          </ownedComment>
+          <ownedParameter xmi:type="uml:Parameter" name="agents" direction="in" cdec:type="string[]"/>
+          <ownedParameter xmi:type="uml:Parameter" name="person" direction="in" cdec:type="Person"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;void&gt;"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="#preparePackages" visibility="private" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-3b90de14c5f239f9">
+            <body>Installs the packages of all agents with one question. The worktrees link the environment of the project.</body>
           </ownedComment>
           <ownedParameter xmi:type="uml:Parameter" name="agents" direction="in" cdec:type="string[]"/>
           <ownedParameter xmi:type="uml:Parameter" name="person" direction="in" cdec:type="Person"/>
@@ -875,10 +939,10 @@
       </packagedElement>
     </packagedElement>
     <packagedElement xmi:type="uml:Package" xmi:id="package-7d953a31d4a9ecb5" name="entry" cdec:qualifiedName="entry" cdec:status="unchanged">
-      <packagedElement xmi:type="uml:Interface" xmi:id="class-40eed9806a9193ab" name="Values" cdec:qualifiedName="entry.Values" cdec:kind="interface" cdec:status="unchanged" cdec:file="entry/cli.ts" cdec:startLine="203" cdec:endLine="203">
+      <packagedElement xmi:type="uml:Interface" xmi:id="class-40eed9806a9193ab" name="Values" cdec:qualifiedName="entry.Values" cdec:kind="interface" cdec:status="unchanged" cdec:file="entry/cli.ts" cdec:startLine="209" cdec:endLine="209">
         <ownedAttribute xmi:type="uml:Property" name="_alias" visibility="public" cdec:type="ReturnType&lt;typeof parseArguments&gt;['values']" cdec:status="unchanged"/>
       </packagedElement>
-      <packagedElement xmi:type="uml:Interface" xmi:id="class-2defadae68032b17" name="Folders" cdec:qualifiedName="entry.Folders" cdec:kind="interface" cdec:status="unchanged" cdec:file="entry/cli.ts" cdec:startLine="241" cdec:endLine="246">
+      <packagedElement xmi:type="uml:Interface" xmi:id="class-2defadae68032b17" name="Folders" cdec:qualifiedName="entry.Folders" cdec:kind="interface" cdec:status="unchanged" cdec:file="entry/cli.ts" cdec:startLine="250" cdec:endLine="255">
         <ownedAttribute xmi:type="uml:Property" name="project" visibility="public" cdec:type="string" cdec:status="unchanged"/>
         <ownedAttribute xmi:type="uml:Property" name="workspace" visibility="public" cdec:type="string" cdec:status="unchanged"/>
       </packagedElement>
@@ -1160,7 +1224,7 @@
         </ownedOperation>
       </packagedElement>
       <packagedElement xmi:type="uml:Package" xmi:id="package-ce792991b6f19490" name="guardrails" cdec:qualifiedName="infrastructure.guardrails" cdec:status="unchanged">
-        <packagedElement xmi:type="uml:Class" xmi:id="class-6eb509d4b43e4c73" name="BuiltInGuardrail" cdec:qualifiedName="infrastructure.guardrails.BuiltInGuardrail" cdec:kind="abstract" cdec:status="unchanged" isAbstract="true" cdec:file="infrastructure/guardrails/built-in-guardrail.ts" cdec:startLine="8" cdec:endLine="15">
+        <packagedElement xmi:type="uml:Class" xmi:id="class-6eb509d4b43e4c73" name="BuiltInGuardrail" cdec:qualifiedName="infrastructure.guardrails.BuiltInGuardrail" cdec:kind="abstract" cdec:status="unchanged" isAbstract="true" cdec:file="infrastructure/guardrails/built-in-guardrail.ts" cdec:startLine="8" cdec:endLine="20">
           <ownedComment xmi:type="uml:Comment" xmi:id="comment-b6ee311aead03b96">
             <body>A guardrail that comes with the tool.</body>
           </ownedComment>
@@ -1170,6 +1234,13 @@
             <ownedParameter xmi:type="uml:Parameter" name="event" direction="in" cdec:type="GuardrailEvent"/>
             <ownedParameter xmi:type="uml:Parameter" name="context" direction="in" cdec:type="GuardrailContext"/>
             <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="GuardrailAnswer"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="dependencies" visibility="public" cdec:status="unchanged">
+            <ownedComment xmi:type="uml:Comment" xmi:id="comment-f1b232b34de1a66d">
+              <body>The packages that the guardrail needs with these options.</body>
+            </ownedComment>
+            <ownedParameter xmi:type="uml:Parameter" name="_options" direction="in" cdec:type="Record&lt;string, unknown&gt;"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="GuardrailDependencies"/>
           </ownedOperation>
         </packagedElement>
         <packagedElement xmi:type="uml:Interface" xmi:id="class-80809adbe22971bf" name="CdecOptions" cdec:qualifiedName="infrastructure.guardrails.CdecOptions" cdec:kind="interface" cdec:status="unchanged" cdec:file="infrastructure/guardrails/cdec.ts" cdec:startLine="7" cdec:endLine="11">
@@ -1266,7 +1337,7 @@
           <ownedAttribute xmi:type="uml:Property" name="timeout" visibility="public" cdec:type="number" cdec:status="unchanged"/>
           <ownedAttribute xmi:type="uml:Property" name="test_projects" visibility="public" cdec:type="string[]" cdec:status="unchanged"/>
         </packagedElement>
-        <packagedElement xmi:type="uml:Class" xmi:id="class-5fd3e8d7ddfae09c" name="ProgressiveTests" cdec:qualifiedName="infrastructure.guardrails.ProgressiveTests" cdec:kind="class" cdec:status="unchanged" cdec:file="infrastructure/guardrails/progressive-tests.ts" cdec:startLine="17" cdec:endLine="26">
+        <packagedElement xmi:type="uml:Class" xmi:id="class-5fd3e8d7ddfae09c" name="ProgressiveTests" cdec:qualifiedName="infrastructure.guardrails.ProgressiveTests" cdec:kind="class" cdec:status="unchanged" cdec:file="infrastructure/guardrails/progressive-tests.ts" cdec:startLine="17" cdec:endLine="31">
           <ownedComment xmi:type="uml:Comment" xmi:id="comment-a85550e63cd389c2">
             <body>Runs only the tests that the changes of the agent affect.</body>
           </ownedComment>
@@ -1278,8 +1349,12 @@
             <ownedParameter xmi:type="uml:Parameter" name="context" direction="in" cdec:type="GuardrailContext"/>
             <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="GuardrailAnswer"/>
           </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="dependencies" visibility="public" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="options" direction="in" cdec:type="Record&lt;string, unknown&gt;"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="GuardrailDependencies"/>
+          </ownedOperation>
         </packagedElement>
-        <packagedElement xmi:type="uml:Interface" xmi:id="class-f8216c324fbd9655" name="CSharpProject" cdec:qualifiedName="infrastructure.guardrails.CSharpProject" cdec:kind="interface" cdec:status="unchanged" cdec:file="infrastructure/guardrails/progressive-tests.ts" cdec:startLine="43" cdec:endLine="51">
+        <packagedElement xmi:type="uml:Interface" xmi:id="class-f8216c324fbd9655" name="CSharpProject" cdec:qualifiedName="infrastructure.guardrails.CSharpProject" cdec:kind="interface" cdec:status="unchanged" cdec:file="infrastructure/guardrails/progressive-tests.ts" cdec:startLine="48" cdec:endLine="56">
           <ownedAttribute xmi:type="uml:Property" name="file" visibility="public" cdec:type="string" cdec:status="unchanged"/>
           <ownedAttribute xmi:type="uml:Property" name="isTest" visibility="public" cdec:type="boolean" cdec:status="unchanged"/>
           <ownedAttribute xmi:type="uml:Property" name="references" visibility="public" cdec:type="string[]" cdec:status="unchanged"/>
@@ -1436,6 +1511,235 @@
           <ownedOperation xmi:type="uml:Operation" name="#read" visibility="private" cdec:status="unchanged">
             <ownedParameter xmi:type="uml:Parameter" name="" direction="in" cdec:type="string[]"/>
             <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;string&gt;"/>
+          </ownedOperation>
+        </packagedElement>
+      </packagedElement>
+      <packagedElement xmi:type="uml:Package" xmi:id="package-b9315c9f01ea6ec7" name="packages" cdec:qualifiedName="infrastructure.packages" cdec:status="unchanged">
+        <packagedElement xmi:type="uml:Interface" xmi:id="class-4d64831c75929d07" name="PackageLists" cdec:qualifiedName="infrastructure.packages.PackageLists" cdec:kind="interface" cdec:status="unchanged" cdec:file="infrastructure/packages/npm-packages.ts" cdec:startLine="8" cdec:endLine="11">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-b3ef2f1a0573af70">
+            <body>The part of package.json and of "npm ls --json" that this class uses.</body>
+          </ownedComment>
+          <ownedAttribute xmi:type="uml:Property" name="dependencies" visibility="public" cdec:type="Record&lt;string, unknown&gt;" cdec:status="unchanged"/>
+          <ownedAttribute xmi:type="uml:Property" name="devDependencies" visibility="public" cdec:type="Record&lt;string, unknown&gt;" cdec:status="unchanged"/>
+        </packagedElement>
+        <packagedElement xmi:type="uml:Interface" xmi:id="class-951038cdb31b2afa" name="InstalledPackage" cdec:qualifiedName="infrastructure.packages.InstalledPackage" cdec:kind="interface" cdec:status="unchanged" cdec:file="infrastructure/packages/npm-packages.ts" cdec:startLine="13" cdec:endLine="16">
+          <ownedAttribute xmi:type="uml:Property" name="version" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+        </packagedElement>
+        <packagedElement xmi:type="uml:Class" xmi:id="class-6a97115dac4eefcd" name="NpmPackages" cdec:qualifiedName="infrastructure.packages.NpmPackages" cdec:kind="class" cdec:status="unchanged" cdec:file="infrastructure/packages/npm-packages.ts" cdec:startLine="19" cdec:endLine="85">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-e0079591f9e817d8">
+            <body>The development dependencies in package.json. The record is outside the project, because package.json has no groups.</body>
+          </ownedComment>
+          <generalization xmi:type="uml:Generalization" cdec:general="PackageManager"/>
+          <ownedAttribute xmi:type="uml:Property" name="language" visibility="public" cdec:type="" isReadOnly="true" cdec:default="'npm'" cdec:status="unchanged"/>
+          <ownedOperation xmi:type="uml:Operation" name="nameOf" visibility="public" isStatic="true" cdec:status="unchanged">
+            <ownedComment xmi:type="uml:Comment" xmi:id="comment-e5c1b75d8f983bc4">
+              <body>The name without a version, for example "@scope/tool" for "@scope/tool@1.2".</body>
+            </ownedComment>
+            <ownedParameter xmi:type="uml:Parameter" name="requirement" direction="in" cdec:type="string"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="string"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="missing" visibility="public" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="wanted" direction="in" cdec:type="string[]"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="MissingPackage[]"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="install" visibility="public" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="requirements" direction="in" cdec:type="string[]"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="void"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="unused" visibility="public" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="needed" direction="in" cdec:type="string[]"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="string[]"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="uninstall" visibility="public" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="names" direction="in" cdec:type="string[]"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="void"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="#listed" visibility="private" cdec:status="unchanged">
+            <ownedComment xmi:type="uml:Comment" xmi:id="comment-0e43a80d8ca6638d">
+              <body>The names in package.json.</body>
+            </ownedComment>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="string[]"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="#installedVersion" visibility="private" cdec:status="unchanged">
+            <ownedComment xmi:type="uml:Comment" xmi:id="comment-a998922ddad3f99d">
+              <body>Nothing, when no installed version is in the range of the requirement.</body>
+            </ownedComment>
+            <ownedParameter xmi:type="uml:Parameter" name="requirement" direction="in" cdec:type="string"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="string | undefined"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="#recordFile" visibility="private" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="string"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="#record" visibility="private" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="string[]"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="#writeRecord" visibility="private" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="names" direction="in" cdec:type="string[]"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="void"/>
+          </ownedOperation>
+        </packagedElement>
+        <packagedElement xmi:type="uml:Interface" xmi:id="class-0f83a4db5554ab5f" name="MissingPackage" cdec:qualifiedName="infrastructure.packages.MissingPackage" cdec:kind="interface" cdec:status="unchanged" cdec:file="infrastructure/packages/package-manager.ts" cdec:startLine="6" cdec:endLine="11">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-727ad044a120ad6a">
+            <body>A package that the environment does not have, or has with a wrong version.</body>
+          </ownedComment>
+          <ownedAttribute xmi:type="uml:Property" name="requirement" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+          <ownedAttribute xmi:type="uml:Property" name="installed" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+        </packagedElement>
+        <packagedElement xmi:type="uml:Class" xmi:id="class-27f99fcc1d2798f6" name="PackageManager" cdec:qualifiedName="infrastructure.packages.PackageManager" cdec:kind="abstract" cdec:status="unchanged" isAbstract="true" cdec:file="infrastructure/packages/package-manager.ts" cdec:startLine="14" cdec:endLine="44">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-15f261539a6b713c">
+            <body>Installs and deletes the packages of one language for the guardrails.</body>
+          </ownedComment>
+          <ownedAttribute xmi:type="uml:Property" name="language" visibility="public" cdec:type="keyof GuardrailDependencies" isReadOnly="true" cdec:status="unchanged"/>
+          <ownedAttribute xmi:type="uml:Property" name="project" visibility="protected" cdec:type="string" isReadOnly="true" cdec:status="unchanged"/>
+          <ownedOperation xmi:type="uml:Operation" name="constructor" visibility="public" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="project" direction="in" cdec:type="string"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="missing" visibility="public" isAbstract="true" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="wanted" direction="in" cdec:type="string[]"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="MissingPackage[]"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="install" visibility="public" isAbstract="true" cdec:status="unchanged">
+            <ownedComment xmi:type="uml:Comment" xmi:id="comment-deb012ec66eea59c">
+              <body>Installs the packages and records that the tool added them.</body>
+            </ownedComment>
+            <ownedParameter xmi:type="uml:Parameter" name="requirements" direction="in" cdec:type="string[]"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="void"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="unused" visibility="public" isAbstract="true" cdec:status="unchanged">
+            <ownedComment xmi:type="uml:Comment" xmi:id="comment-5a53d35774124f59">
+              <body>The names of the packages that the tool added and that no guardrail needs.</body>
+            </ownedComment>
+            <ownedParameter xmi:type="uml:Parameter" name="needed" direction="in" cdec:type="string[]"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="string[]"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="uninstall" visibility="public" isAbstract="true" cdec:status="unchanged">
+            <ownedComment xmi:type="uml:Comment" xmi:id="comment-2e58195821554888">
+              <body>Deletes the packages and their record.</body>
+            </ownedComment>
+            <ownedParameter xmi:type="uml:Parameter" name="names" direction="in" cdec:type="string[]"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="void"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="change" visibility="protected" cdec:status="unchanged">
+            <ownedComment xmi:type="uml:Comment" xmi:id="comment-a56baed654262eba">
+              <body>Runs a command that changes packages. The person sees its output.</body>
+            </ownedComment>
+            <ownedParameter xmi:type="uml:Parameter" name="command" direction="in" cdec:type="string"/>
+            <ownedParameter xmi:type="uml:Parameter" name="packages" direction="in" cdec:type="string[]"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="void"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="read" visibility="protected" cdec:status="unchanged">
+            <ownedComment xmi:type="uml:Comment" xmi:id="comment-bcaee2d7a36b8959">
+              <body>Runs a command that only reads.</body>
+            </ownedComment>
+            <ownedParameter xmi:type="uml:Parameter" name="command" direction="in" cdec:type="string"/>
+            <ownedParameter xmi:type="uml:Parameter" name="input" direction="in" cdec:type="" cdec:default="''"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="SpawnSyncReturns&lt;string&gt;"/>
+          </ownedOperation>
+        </packagedElement>
+        <packagedElement xmi:type="uml:Interface" xmi:id="class-d8d4f331c9308853" name="Pyproject" cdec:qualifiedName="infrastructure.packages.Pyproject" cdec:kind="interface" cdec:status="unchanged" cdec:file="infrastructure/packages/pyproject-file.ts" cdec:startLine="31" cdec:endLine="31">
+          <ownedAttribute xmi:type="uml:Property" name="_alias" visibility="public" cdec:type="z.infer&lt;typeof pyproject&gt;" cdec:status="unchanged"/>
+        </packagedElement>
+        <packagedElement xmi:type="uml:Class" xmi:id="class-509960ac056014ff" name="PyprojectFile" cdec:qualifiedName="infrastructure.packages.PyprojectFile" cdec:kind="class" cdec:status="unchanged" cdec:file="infrastructure/packages/pyproject-file.ts" cdec:startLine="34" cdec:endLine="118">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-c94660c1db9f82ce">
+            <body>The dependency group "guardrails" in pyproject.toml. All other lines stay the same.</body>
+          </ownedComment>
+          <ownedAttribute xmi:type="uml:Property" name="#path" visibility="private" cdec:type="string" isReadOnly="true" cdec:status="unchanged"/>
+          <ownedAttribute xmi:type="uml:Property" name="#project" visibility="private" cdec:type="string" isReadOnly="true" cdec:status="unchanged"/>
+          <ownedAttribute xmi:type="uml:Property" name="#python" visibility="private" cdec:type="string" isReadOnly="true" cdec:status="unchanged"/>
+          <ownedOperation xmi:type="uml:Operation" name="constructor" visibility="public" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="project" direction="in" cdec:type="string"/>
+            <ownedParameter xmi:type="uml:Parameter" name="python" direction="in" cdec:type="string"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="nameOf" visibility="public" isStatic="true" cdec:status="unchanged">
+            <ownedComment xmi:type="uml:Comment" xmi:id="comment-74a8ee477be16ed9">
+              <body>The name without a version, for example "pytest-cov" for "Pytest_Cov[toml]&gt;=5". pip treats the spellings as one package.</body>
+            </ownedComment>
+            <ownedParameter xmi:type="uml:Parameter" name="requirement" direction="in" cdec:type="string"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="string"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="guardrailGroup" visibility="public" cdec:status="unchanged">
+            <ownedComment xmi:type="uml:Comment" xmi:id="comment-d530c5f2b3b13a91">
+              <body>The packages that the tool added.</body>
+            </ownedComment>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="string[]"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="listsItself" visibility="public" cdec:status="unchanged">
+            <ownedComment xmi:type="uml:Comment" xmi:id="comment-f20a273ea944326b">
+              <body>True when the project lists the package in a different place.</body>
+            </ownedComment>
+            <ownedParameter xmi:type="uml:Parameter" name="name" direction="in" cdec:type="string"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="boolean"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="writeGroup" visibility="public" cdec:status="unchanged">
+            <ownedComment xmi:type="uml:Comment" xmi:id="comment-2fea1c4b37469284">
+              <body>Changes one line. It reads the new text as TOML first, and does not write it when another value is different.</body>
+            </ownedComment>
+            <ownedParameter xmi:type="uml:Parameter" name="packages" direction="in" cdec:type="string[]"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="void"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="#insert" visibility="private" isStatic="true" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="text" direction="in" cdec:type="string"/>
+            <ownedParameter xmi:type="uml:Parameter" name="line" direction="in" cdec:type="string"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="string"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="#changesOnlyGroup" visibility="private" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="before" direction="in" cdec:type="string"/>
+            <ownedParameter xmi:type="uml:Parameter" name="after" direction="in" cdec:type="string"/>
+            <ownedParameter xmi:type="uml:Parameter" name="packages" direction="in" cdec:type="string[]"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="boolean"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="#text" visibility="private" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="string"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="#lists" visibility="private" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="text" direction="in" cdec:type="string"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Pyproject"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="#read" visibility="private" cdec:status="unchanged">
+            <ownedComment xmi:type="uml:Comment" xmi:id="comment-5d6d5434abeefae4">
+              <body>The values of the file, or nothing when the text is not valid.</body>
+            </ownedComment>
+            <ownedParameter xmi:type="uml:Parameter" name="text" direction="in" cdec:type="string"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Record&lt;string, unknown&gt; | undefined"/>
+          </ownedOperation>
+        </packagedElement>
+        <packagedElement xmi:type="uml:Class" xmi:id="class-7708571d929ee007" name="PythonPackages" cdec:qualifiedName="infrastructure.packages.PythonPackages" cdec:kind="class" cdec:status="unchanged" cdec:file="infrastructure/packages/python-packages.ts" cdec:startLine="35" cdec:endLine="89">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-467c946a1744174e">
+            <body>The packages of the Python environment in "tools.python". The dependency group in pyproject.toml is the record.</body>
+          </ownedComment>
+          <generalization xmi:type="uml:Generalization" cdec:general="PackageManager"/>
+          <ownedAttribute xmi:type="uml:Property" name="language" visibility="public" cdec:type="" isReadOnly="true" cdec:default="'python'" cdec:status="unchanged"/>
+          <ownedAttribute xmi:type="uml:Property" name="#python" visibility="private" cdec:type="string" isReadOnly="true" cdec:status="unchanged"/>
+          <ownedAttribute xmi:type="uml:Property" name="#isConfigured" visibility="private" cdec:type="boolean" isReadOnly="true" cdec:status="unchanged"/>
+          <ownedAttribute xmi:type="uml:Property" name="#file" visibility="private" cdec:type="PyprojectFile" isReadOnly="true" cdec:status="unchanged"/>
+          <ownedOperation xmi:type="uml:Operation" name="constructor" visibility="public" cdec:status="unchanged">
+            <ownedComment xmi:type="uml:Comment" xmi:id="comment-947dec16ef46cb6c">
+              <body>Without a configured Python, the tool can check the packages of the active environment, but it does not change them.</body>
+            </ownedComment>
+            <ownedParameter xmi:type="uml:Parameter" name="project" direction="in" cdec:type="string"/>
+            <ownedParameter xmi:type="uml:Parameter" name="python" direction="in" cdec:type="string"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="missing" visibility="public" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="wanted" direction="in" cdec:type="string[]"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="MissingPackage[]"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="install" visibility="public" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="requirements" direction="in" cdec:type="string[]"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="void"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="unused" visibility="public" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="needed" direction="in" cdec:type="string[]"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="string[]"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="uninstall" visibility="public" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="names" direction="in" cdec:type="string[]"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="void"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="#requirePip" visibility="private" cdec:status="unchanged">
+            <ownedComment xmi:type="uml:Comment" xmi:id="comment-3298f558fabdbc37">
+              <body>An environment of uv often has no pip.</body>
+            </ownedComment>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="void"/>
           </ownedOperation>
         </packagedElement>
       </packagedElement>

@@ -344,22 +344,22 @@ tools:
 description: The affected Python tests pass
 use: progressive-tests
 options: { language: python }
-dependencies: { python: [pytest, pytest-testmon, pytest-cov] }
+dependencies: { python: [pytest-cov] }
 ```
 
-4. Install the missing packages:
+The guardrail needs `pytest` and `pytest-testmon`, and the tool knows that. You list only other packages. Tutorial 9 needs `pytest-cov`.
 
-```sh
-agent guardrails install --yes
-```
-
-5. Start a session that changes one module. The first run of the guardrail runs all tests:
+4. Start a session that changes one module. The tool shows the three missing packages and asks to install them. Answer `y`:
 
 ```sh
 agent session new basic --guardrails-enable python-tests --prompt "Change one.py so that one() returns 1 + 0. Do not run tests yourself."
 ```
 
-6. Break the module yourself, and tell the agent not to correct it:
+The first run of the guardrail runs all tests.
+
+**Check:** `cat pyproject.toml` shows the group `guardrails` with the packages. Commit this file in a real project. A colleague then gets the same question at the first start.
+
+5. Break the module yourself, and tell the agent not to correct it:
 
 ```sh
 printf 'def one():\n    return 5\n' > one.py
@@ -369,13 +369,13 @@ printf 'def one():\n    return 1\n' > one.py
 
 **Check:** the session ends with exit code 1, and the output shows `1 failed`. There is no `1 passed`, because the tool did not run `test_two.py`: the change does not affect it.
 
-7. When no guardrail needs the packages, `prune` deletes them. It deletes only packages that `install` added:
+6. When no guardrail needs the packages, `prune` deletes them from the environment and from the group. It deletes only packages that the tool added:
 
 ```sh
 agent guardrails prune --yes
 ```
 
-Now it prints `nothing to delete`, because `python-tests` still needs them.
+Now it prints `nothing to delete`, because `python-tests` still needs them. The document [Packages](../features/guardrails/packages.md) has all rules.
 
 **C#:** use `options: { language: csharp }`. See [Built-in checks](../features/guardrails/built-in-checks.md).
 
@@ -748,6 +748,8 @@ npm test
 npm run typecheck
 node --test test/worker.test.ts        one file
 ```
+
+The tests of the Python packages need `python3` 3.11 or later with pip. Without it, `npm test` skips them.
 
 Two tests use real `pytest-testmon` and `dotnet`. They run only when you set the paths:
 

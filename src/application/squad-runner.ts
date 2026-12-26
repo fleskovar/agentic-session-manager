@@ -5,6 +5,7 @@ import type { Readable, Writable } from 'node:stream'
 import type { Person } from '../domain/interviewer.ts'
 import { loadProjectConfig, loadSessionType } from '../infrastructure/settings.ts'
 import type { SquadFile } from '../infrastructure/tickets/squad-file.ts'
+import { GuardrailPackages } from './guardrail-packages.ts'
 import { ModelAccess } from './model-access.ts'
 import { createWorktree, findWorktree, mainProjectFolder } from './worktree.ts'
 
@@ -23,9 +24,10 @@ export class SquadRunner {
     for (const [name, { role, description }] of Object.entries(this.#file.squad.agents)) this.#file.roster.join(name, role, description)
   }
 
-  /** Connects the accounts, joins the board, starts one process for each agent and waits for all of them. Returns 1 when one of them failed. */
+  /** Connects the accounts, installs the packages, joins the board, starts one process for each agent and waits for all of them. Returns 1 when one of them failed. */
   async start(agents: string[], person: Person): Promise<number> {
     await this.#prepareModels(agents, person)
+    await this.#preparePackages(agents, person)
     this.join()
     // The worktrees come first and one after the other, because git locks its files.
     for (const agent of agents) this.#createWorktree(agent)
@@ -57,6 +59,16 @@ export class SquadRunner {
       const sessionType = loadSessionType(this.#file.project, session_type)
       await ModelAccess.forWorker(sessionType, route, { isPresent: person.isPresent, confirm }).prepare()
     }
+  }
+
+  /** Installs the packages of all agents with one question. The worktrees link the environment of the project. */
+  async #preparePackages(agents: string[], person: Person): Promise<void> {
+    const { project } = this.#file
+    const guardrails = agents.flatMap((name) => {
+      const agent = this.#file.agent(name)
+      return GuardrailPackages.guardrailsOf(project, loadSessionType(project, agent.session_type), agent)
+    })
+    await new GuardrailPackages(guardrails, loadProjectConfig(project), project, person).prepare()
   }
 
   #createWorktree(name: string): void {

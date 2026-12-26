@@ -34,15 +34,16 @@ The code in `src` has four layers. Each layer is a folder. A file uses its own l
 | Layer | Responsibility | Does not know |
 | --- | --- | --- |
 | `src/entry/` | The two places where a call comes in: `cli.ts` from a person, and `plugin.ts` from OpenCode | How a session or a check works |
-| `src/application/` | What the tool does: `session.ts`, `model-access.ts`, `agent-package.ts`, `worker.ts`, `squad-runner.ts`, `guardrail-engine.ts`, `guardrail-dependencies.ts`, `worktree.ts`, `project-setup.ts` | Who calls it |
+| `src/application/` | What the tool does: `session.ts`, `model-access.ts`, `agent-package.ts`, `worker.ts`, `squad-runner.ts`, `guardrail-engine.ts`, `guardrail-packages.ts`, `worktree.ts`, `project-setup.ts` | Who calls it |
 | `src/infrastructure/` | The contact with files, git and other programs | Why the tool needs the data |
 | `src/domain/` | Shared types. It reads no file and starts no program | All other layers |
 
-`src/infrastructure/` has three folders. Each one hides one subject from the other code:
+`src/infrastructure/` has four folders. Each one hides one subject from the other code:
 
 | Folder | Responsibility | Does not know |
 | --- | --- | --- |
 | `guardrails/` | The built-in guardrails, and the files `guardrail.yml` | OpenCode |
+| `packages/` | pip, npm and `pyproject.toml`: finds, installs and deletes packages | Which guardrail needs a package |
 | `opencode/` | The program, the model accounts, the database, the agent files and the activity of OpenCode | What a guardrail checks |
 | `tickets/` | The worker file, the squad file, the board and its members, the provider command and the `lpm` provider | Sessions |
 
@@ -56,23 +57,24 @@ The code is TypeScript that Node runs directly, without a build step.
 
 ## 3. One session, step by step
 
-`agent session new developer --prompt "..."` checks the settings and the accounts, and calls `runSession` in `src/application/session.ts`. Everything happens in this order:
+`agent session new developer --prompt "..."` checks the settings, the accounts and the packages, and calls `runSession` in `src/application/session.ts`. Everything happens in this order:
 
 | Step | Function | Result |
 | --- | --- | --- |
 | 1 | `loadSessionType`, `loadGuardrails` | Checked settings. An invalid file stops here, before any change |
 | 2 | `ModelAccess.prepare` | Each account that the models need is connected. A missing account starts a login, or stops here |
-| 3 | `createConfigFolder` | The temporary folder `agent-session-<name>-XXXX` |
-| 4 | `AgentPackage.install` | `apm_commands` and `apm` install the assets into it |
-| 5 | `convertAgentFiles` | Agent files in the OpenCode format |
-| 6 | `openCodeConfig` | `.opencode/opencode.json`: model, rules, skills, MCP servers |
-| 7 | `runSetupCommand` | The `setup` commands run in the project folder |
-| 8 | `startGuardrails` | Each guardrail records the first state |
-| 9 | `writePlugins` | A file of two lines that loads our plugin, and one line for each plugin of the session type |
-| 10 | `prepareDatabase` | The OpenCode database exists (only the first time) |
-| 11 | `startOpenCode` | The agent works |
-| 12 | `readOutcome`, `readActivity`, `saveRecord` | Result, report and one line in the log |
-| 13 | `finally` | The tool deletes the temporary folder |
+| 3 | `GuardrailPackages.prepare` | Each package that the guardrails need is installed. A missing package starts a question, or stops here |
+| 4 | `createConfigFolder` | The temporary folder `agent-session-<name>-XXXX` |
+| 5 | `AgentPackage.install` | `apm_commands` and `apm` install the assets into it |
+| 6 | `convertAgentFiles` | Agent files in the OpenCode format |
+| 7 | `openCodeConfig` | `.opencode/opencode.json`: model, rules, skills, MCP servers |
+| 8 | `runSetupCommand` | The `setup` commands run in the project folder |
+| 9 | `startGuardrails` | Each guardrail records the first state |
+| 10 | `writePlugins` | A file of two lines that loads our plugin, and one line for each plugin of the session type |
+| 11 | `prepareDatabase` | The OpenCode database exists (only the first time) |
+| 12 | `startOpenCode` | The agent works |
+| 13 | `readOutcome`, `readActivity`, `saveRecord` | Result, report and one line in the log |
+| 14 | `finally` | The tool deletes the temporary folder |
 
 The temporary folder looks like this. Use `--keep` to see a real one:
 
@@ -149,7 +151,9 @@ Each event is a class with the parent `GuardrailEvent`. Its method `starts` tell
 
 **From YAML to function.** `loadGuardrails` in `src/infrastructure/guardrails/config.ts` reads `guardrail.yml` and checks the options. `use` is the name of a built-in guardrail or the path of a TypeScript file. The engine finds a built-in guardrail in the map `BUILT_IN` in `registry.ts`, or imports the file.
 
-**Built-in guardrails.** Each one is a class with the parent `BuiltInGuardrail`. The class has the options, the hooks and the check, so one file shows all of them.
+**Built-in guardrails.** Each one is a class with the parent `BuiltInGuardrail`. The class has the options, the hooks, the packages and the check, so one file shows all of them.
+
+**Packages.** `GuardrailPackages` in `src/application/guardrail-packages.ts` collects the packages of the guardrails and asks the person. A `PackageManager` does the work: `PythonPackages` for pip and `NpmPackages` for npm. `PyprojectFile` changes one line in `pyproject.toml` and compares all other values before it writes the file. The [packages](features/guardrails/packages.md) document has the behaviour.
 
 **Two processes.** The guardrails start in our process and continue inside the OpenCode process, because the plugin runs there. The two processes share the files in `guardrails/`:
 
@@ -295,7 +299,7 @@ A squad file defines several workers. Three classes do the work of `agent squad 
 | --- | --- |
 | `SquadFile` in `src/infrastructure/tickets/squad-file.ts` | Reads and checks the file. `worker` makes the `WorkerConfig` of one agent, with the ids of the board |
 | `Roster` in `src/infrastructure/tickets/roster.ts` | `join` adds the agent as a person and its role as a role, and connects them |
-| `SquadRunner` in `src/application/squad-runner.ts` | Connects the accounts of all agents and creates the worktrees one after the other. Then it starts the process `agent run <squad>/<agent>` for each agent, and prints its output |
+| `SquadRunner` in `src/application/squad-runner.ts` | Connects the accounts of all agents, installs the packages of their guardrails, and creates the worktrees one after the other. Then it starts the process `agent run <squad>/<agent>` for each agent, and prints its output |
 
 The worker does not know about squads. Each agent is an independent process: one that fails does not stop the others. This is also necessary, because `runWorker` uses commands that block, such as `apm install`. `loadSquadWorker` in `src/entry/cli.ts` sets `LPM_USER`, so an agent that calls `lpm` acts with its own identity.
 
@@ -312,6 +316,7 @@ The worker does not know about squads. Each agent is an independent process: one
 | The session type gives the right to push | A person decides which agent can publish, and to which branches | The instructions of that agent must contain the steps for a pull request |
 | Tool calls are allowed when no person is present | A worker cannot wait for an answer | The rules are not a sandbox |
 | The board goes to the agent as `LPM_BOARD_PATH` | `lpm` documents it, and it works for commands and MCP servers | A person who runs `lpm` in a worktree does not have the variable |
+| The Python packages of the guardrails are in `pyproject.toml` | Each colleague and each new environment gets them | The tool changes a file of the project, after your agreement |
 | A role is a role of the board, not a setting of the worker | `lpm` already gives the tickets of a role to the persons that cover it | Two agents with one role can split a feature over two branches |
 | A ready-made type is a copy in the project | You can change it, and a worker reads it from the branch | A new version of the tool does not update the copy |
 | No build step | Less to maintain | Not possible to publish to npm as it is |
@@ -324,7 +329,8 @@ The worker does not know about squads. Each agent is an independent process: one
 | Add a flavor to a ready-made type | `flavors` in its file in `templates/.agent_sessions/session_types/` |
 | Add a key to `<name>.session.yml` | `sessionSettings` in `src/infrastructure/settings.ts`, then `openCodeConfig`. For a key that a flavor can also have: `sessionLayer`, then `SessionReference.addFlavors` |
 | Add a key to the squad file | `workerSettings` in `src/infrastructure/tickets/worker-file.ts` for a key that a worker file can also have. If not, the schema in `squad-file.ts` |
-| Add a built-in guardrail | A class with the parent `BuiltInGuardrail` in `src/infrastructure/guardrails/`, and one line in `registry.ts` |
+| Add a built-in guardrail | A class with the parent `BuiltInGuardrail` in `src/infrastructure/guardrails/`, and one line in `registry.ts`. The method `dependencies` names its packages |
+| Support the packages of a different language | A class with the parent `PackageManager` in `src/infrastructure/packages/`, and a key in `GuardrailDependencies` |
 | Support a different board | A new provider command. The worker does not change |
 | Support a different harness | A replacement for `src/entry/plugin.ts`, for `src/infrastructure/opencode/`, and for `startOpenCode` and `openCodeConfig` |
 | Update OpenCode | `package.json`, then `npm test`. The end-to-end tests start the real program |

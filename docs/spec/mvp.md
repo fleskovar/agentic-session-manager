@@ -82,8 +82,9 @@ on: stop                      # stop | before-tool | after-tool
 max_blocks: 3
 options:
   run: npm test
-dependencies:
-  python: [pytest-testmon]
+dependencies:               # packages in the project
+  python: ["ruff>=0.9"]
+  npm: [eslint]
 ```
 
 ### 4.3 Worker file
@@ -129,7 +130,7 @@ An agent can also have each key of a worker file, except `identity`. The default
 
 - **S1.** `agent session list` prints each session type and its description.
 - **S2.** `agent session new <name>` creates the session folder, installs the agent package, runs `setup`, and starts OpenCode in the project folder.
-- **S3.** The tool writes no file in the project folder, except files that `setup` commands or guardrails write.
+- **S3.** The tool writes no file in the project folder, except files that `setup` commands or guardrails write. After your agreement, it also writes the packages of the guardrails in `pyproject.toml` or `package.json`.
 - **S4.** `project_assets: none` hides project skills, sub-agents, plugins, MCP servers and instructions. `instructions` hides the same assets, but loads the root `AGENTS.md`, or `CLAUDE.md` if there is no `AGENTS.md`. These two values also hide the personal skills of the user. `all` hides no project asset.
 - **S5.** Each session has a different folder. Two sessions of one project can run at the same time.
 - **S6.** The tool deletes the session folder when the session ends. `--keep` keeps it.
@@ -158,6 +159,9 @@ An agent can also have each key of a worker file, except `identity`. The default
 - **G5.** A guardrail can keep state for the duration of a session.
 - **G6.** All `stop` guardrails run, and the agent receives all reasons in one message.
 - **G7.** `agent guardrails install` installs the dependencies of the guardrails after confirmation. `agent guardrails prune` offers to delete dependencies that no guardrail needs. The tool deletes only dependencies that it installed.
+- **G8.** A built-in guardrail names its own packages. An entry in `dependencies` replaces the built-in entry for the same package. A package with a wrong version is missing.
+- **G9.** The start of a session, a worker or a squad checks the packages of the guardrails that it uses. With a terminal, the tool asks and installs them. Without a terminal, the start stops, and the message names the command.
+- **G10.** The tool lists the Python packages that it installed in the dependency group `guardrails` of `pyproject.toml`. It changes no other value of the file.
 
 | Built-in guardrail | Behaviour |
 | --- | --- |

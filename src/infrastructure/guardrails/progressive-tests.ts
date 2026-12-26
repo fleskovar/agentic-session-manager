@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, matchesGlob, normalize } from 'node:path'
 import { z } from 'zod'
-import { ALLOW, block, checkedOptions, isBlocked, type CommandResult, type GuardrailAnswer, type GuardrailContext, type GuardrailEvent, type GuardrailResult, type Hook } from '../../domain/guardrail.ts'
+import { ALLOW, block, checkedOptions, isBlocked, type CommandResult, type GuardrailAnswer, type GuardrailContext, type GuardrailDependencies, type GuardrailEvent, type GuardrailResult, type Hook } from '../../domain/guardrail.ts'
 import { BuiltInGuardrail, seconds } from './built-in-guardrail.ts'
 import { projectStateFolder } from '../state.ts'
 
@@ -23,11 +23,16 @@ export class ProgressiveTests extends BuiltInGuardrail {
     if (language === 'python') return event.hook === 'start' ? checkTestmon(context) : runPythonTests(context)
     return event.hook === 'start' ? startCSharp(context) : runCSharpTests(context)
   }
+
+  override dependencies(options: Record<string, unknown>): GuardrailDependencies {
+    const { language } = checkedOptions<ProgressiveTestsOptions>(options)
+    return { python: language === 'python' ? ['pytest', 'pytest-testmon'] : [], npm: [] }
+  }
 }
 
 async function checkTestmon({ tools, run }: GuardrailContext): Promise<GuardrailResult> {
   const { code, output } = await run(`${tools.python ?? 'python'} -c "import testmon"`)
-  return code === 0 ? ALLOW : block(`pytest-testmon is not available. Add it to the dependencies of the guardrail and run "agent guardrails install".\n${output}`)
+  return code === 0 ? ALLOW : block(`pytest-testmon is not available. Run "agent guardrails install".\n${output}`)
 }
 
 async function runPythonTests({ project, tools, options, run }: GuardrailContext): Promise<GuardrailResult> {

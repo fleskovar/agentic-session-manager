@@ -2,7 +2,7 @@
 import { existsSync } from 'node:fs'
 import { basename, join, relative } from 'node:path'
 import { parseArgs } from 'node:util'
-import { installDependencies, pruneDependencies } from '../application/guardrail-dependencies.ts'
+import { GuardrailPackages } from '../application/guardrail-packages.ts'
 import { ModelAccess } from '../application/model-access.ts'
 import { HUMAN_SUPERVISOR, ProjectSetup } from '../application/project-setup.ts'
 import { runSession } from '../application/session.ts'
@@ -15,7 +15,7 @@ import { SessionReference } from '../domain/session-reference.ts'
 import type { TeamMember } from '../domain/team.ts'
 import { UserError } from '../domain/user-error.ts'
 import type { WorkerConfig } from '../domain/worker.ts'
-import { loadGuardrails, selectGuardrails } from '../infrastructure/guardrails/config.ts'
+import { guardrailNames, loadGuardrails, selectGuardrails } from '../infrastructure/guardrails/config.ts'
 import { prepareDatabase } from '../infrastructure/opencode/database.ts'
 import { ModelAccount } from '../infrastructure/opencode/model-account.ts'
 import { OpenCode } from '../infrastructure/opencode/open-code.ts'
@@ -49,8 +49,9 @@ const USAGE = `Usage
                                         Without agent names, start all of them. Ctrl+C stops them
   agent worktree new <name>             Create a git worktree that is ready for an agent, and print its path
   agent stats                           Print the sessions, the cost and the tokens for each session type and model
-  agent guardrails install              Install the dependencies of the guardrails that the project does not have
-  agent guardrails prune                Delete the installed dependencies that no guardrail needs
+  agent guardrails install              Install the packages of the guardrails that the project does not have. The start of
+                                        an agent also asks for them
+  agent guardrails prune                Delete the packages that the tool installed and that no guardrail needs
   agent run <worker>                    Do the tickets of a worker file with no person present. For one agent of a squad:
                                         agent run <squad>/<agent>
   agent provider lpm <operation>        Get or close a ticket on a light-plan board. A worker uses this command
@@ -70,6 +71,7 @@ Options
   -i, --interactive              Ask questions, and write the answers in the new worker file
   --test-command <command>       The command for the guardrail "tests" of a ready-made session type
   -y, --yes                      Do not ask questions: agree, and use the test command that the tool finds
+                                 The start of an agent does not install a missing package. It stops and names the command
   -h, --help                     Print this text`
 
 async function main(argv: string[]): Promise<number> {
@@ -153,8 +155,9 @@ async function main(argv: string[]): Promise<number> {
   }
   if (group === 'guardrails' && (command === 'install' || command === 'prune')) {
     const project = findProject(process.cwd())
-    const options = { project, tools: loadProjectConfig(project).tools, confirm: values.yes ? async () => true : (question: string) => terminal.confirm(question) }
-    await (command === 'install' ? installDependencies(options) : pruneDependencies(options))
+    const person: Person = values.yes ? { isPresent: true, confirm: async () => true } : terminal
+    const packages = new GuardrailPackages(loadGuardrails(project, guardrailNames(project)), loadProjectConfig(project), project, person)
+    await (command === 'install' ? packages.install() : packages.prune())
     return 0
   }
   if (group === 'worktree' && command === 'new' && name) {
@@ -187,11 +190,14 @@ async function main(argv: string[]): Promise<number> {
     const access = new ModelAccess([changedType], terminal)
     await access.prepare()
     access.share()
+    const guardrails = loadGuardrails(project, names)
+    const config = loadProjectConfig(project)
+    await new GuardrailPackages(guardrails, config, workspace, terminal).prepare()
     const result = await runSession({
       project: workspace,
       sessionType: changedType,
-      guardrails: loadGuardrails(project, names),
-      tools: loadProjectConfig(project).tools,
+      guardrails,
+      tools: config.tools,
       prompt: values.prompt,
       keepFolder: values.keep,
     })
@@ -216,13 +222,16 @@ async function startWorker(nameOrFile: string, values: Values, person: Person, s
   const access = ModelAccess.forWorker(sessionType, worker.route, person)
   await access.prepare()
   access.share()
+  const config = loadProjectConfig(project)
+  const changedWorker = { ...worker, guardrails }
+  await new GuardrailPackages(GuardrailPackages.guardrailsOf(project, sessionType, changedWorker), config, workspace, person).prepare()
   return runWorker({
     project: workspace,
     settingsFolder: project,
     boardFolder,
-    worker: { ...worker, guardrails },
+    worker: changedWorker,
     sessionType,
-    tools: loadProjectConfig(project).tools,
+    tools: config.tools,
   })
 }
 

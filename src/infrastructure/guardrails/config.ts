@@ -1,8 +1,10 @@
 import { existsSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { z } from 'zod'
-import type { GuardrailChanges, GuardrailDefinition } from '../../domain/guardrail.ts'
+import type { GuardrailChanges, GuardrailDefinition, GuardrailDependencies } from '../../domain/guardrail.ts'
 import { UserError } from '../../domain/user-error.ts'
+import { NpmPackages } from '../packages/npm-packages.ts'
+import { PyprojectFile } from '../packages/pyproject-file.ts'
 import { readYaml } from '../settings.ts'
 import { BUILT_IN } from './registry.ts'
 
@@ -60,5 +62,14 @@ function loadGuardrail(project: string, name: string): GuardrailDefinition {
   }
   const source = builtIn ? use : resolve(folder, use)
   if (!builtIn && !existsSync(source)) throw new UserError(`${file} is not valid:\n  use: ${source} does not exist.`)
-  return { name, description, use: source, hooks: builtIn?.hooks ?? on ?? ['stop'], onlyTools: only_tools, maxBlocks: max_blocks, options, dependencies }
+  return { name, description, use: source, hooks: builtIn?.hooks ?? on ?? ['stop'], onlyTools: only_tools, maxBlocks: max_blocks, options, dependencies: builtIn ? addDependencies(dependencies, builtIn.dependencies(options)) : dependencies }
+}
+
+/** The entry of the file has priority over the built-in entry for the same package, for example "pytest>=8" over "pytest". */
+function addDependencies(own: GuardrailDependencies, builtIn: GuardrailDependencies): GuardrailDependencies {
+  const add = (entries: string[], others: string[], nameOf: (requirement: string) => string) => {
+    const names = entries.map(nameOf)
+    return [...entries, ...others.filter((entry) => !names.includes(nameOf(entry)))]
+  }
+  return { python: add(own.python, builtIn.python, PyprojectFile.nameOf), npm: add(own.npm, builtIn.npm, NpmPackages.nameOf) }
 }
