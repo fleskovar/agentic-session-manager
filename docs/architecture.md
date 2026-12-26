@@ -67,7 +67,7 @@ The code is TypeScript that Node runs directly, without a build step.
 | 5 | `openCodeConfig` | `.opencode/opencode.json`: model, rules, skills, MCP servers |
 | 6 | `runSetupCommand` | The `setup` commands run in the project folder |
 | 7 | `startGuardrails` | Each guardrail records the first state |
-| 8 | `writePlugin` | A file of two lines that loads our plugin |
+| 8 | `writePlugins` | A file of two lines that loads our plugin, and one line for each plugin of the session type |
 | 9 | `prepareDatabase` | The OpenCode database exists (only the first time) |
 | 10 | `startOpenCode` | The agent works |
 | 11 | `readOutcome`, `readActivity`, `saveRecord` | Result, report and one line in the log |
@@ -84,7 +84,7 @@ agent-session-developer-a1b2c3/
 ├─ .opencode/                   the only configuration folder that OpenCode reads
 │  ├─ opencode.json
 │  ├─ skills/  agents/
-│  └─ plugins/agent-sessions.ts
+│  └─ plugins/                 agent-sessions.ts, and session-<name>.ts for each plugin of the session type
 └─ guardrails/
    ├─ settings.json             which guardrails, with which options
    ├─ outcome.json              results (read after OpenCode ends)

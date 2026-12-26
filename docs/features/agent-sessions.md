@@ -7,6 +7,8 @@ A person starts an OpenCode agent with the model, the assets and the permissions
 - `agent session list` prints the session types of the closest project folder.
 - `agent session new <name>` opens the OpenCode interface. `--prompt` does one task and exits.
 - `instructions` in `session.yml` is a text for the agent. The agent gets it with each value of `project_assets`.
+- The folder `plugins` beside `session.yml` contains OpenCode plugins. The session loads each `.ts` and `.js` file directly in this folder.
+- OpenCode ignores a plugin with an error, and the session continues. The cause is in `~/.local/share/opencode/log/opencode.log`.
 - `project_assets` selects the project assets that the agent sees: `none`, `instructions` (the default) or `all`.
 - The values `none` and `instructions` also hide the personal skills of the user.
 - `opencode.agents.<name>.model` selects the model of a sub-agent, for example `anthropic/claude-haiku-5-5` or `anthropic/claude-opus-5-6#high`. It has priority over the model in the agent file of a package.
@@ -32,6 +34,7 @@ A person starts an OpenCode agent with the model, the assets and the permissions
 - The session permits only the providers that `session.yml` names. Without this rule, OpenCode can send the code to a different provider. The agent file of a package cannot add a provider.
 - Refuse a value that OpenCode ignores, for example the model `haiku` without a provider. The sub-agent would use the model of the session without a warning.
 - With `project_assets: all`, an agent file of the project keeps its own model. The tool does not change project files.
+- Load a plugin of a session type from its original file. A copy could not import the files beside it.
 - Write each `deny` rule as a permission and as a policy. An agent file can override a permission, but not a policy.
 - A Claude Code tool with no equivalent stays denied. A guess can give an agent more access than its author permitted.
 - The end-to-end tests use a fake model and a blocked proxy. They must not call a real provider.

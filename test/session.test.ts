@@ -71,6 +71,30 @@ describe('agent session new', { concurrency: 4 }, () => {
     for (const visible of ['INLINE-FIRST-LINE', 'INLINE-SECOND-LINE', 'SESSION-INSTRUCTION']) assert.ok(sentText('prompt-inline').includes(visible), `${visible} is absent`)
   })
 
+  test('a session loads the plugins of its own session type, and its guardrails still run', async () => {
+    const plugin = (tool: string) => `export default { id: ${tool}, setup: ({ tool }) => tool.transform((tools) => tools.add({
+      name: ${tool}, description: 'Test', input: { type: 'object', properties: {} }, options: { codemode: false }, execute: async () => ({ content: 'ok' }),
+    })) }\n`
+    const { project, run, sentText } = createSessionProject(model, {
+      settings: 'guardrails: [check]\n',
+      files: {
+        // The name of the plugin of the tool. This file must not replace it.
+        '.agent_sessions/session_types/dev/plugins/agent-sessions.ts': `import { NAME } from './lib/name.ts'\n${plugin('NAME')}`,
+        '.agent_sessions/session_types/dev/plugins/lib/name.ts': `export const NAME: string = 'typescript_tool'\n`,
+        '.agent_sessions/session_types/dev/plugins/second.js': plugin(`'javascript_tool'`),
+        '.agent_sessions/session_types/dev/plugins/README.md': 'Not a plugin\n',
+        '.agent_sessions/session_types/other/plugins/other.ts': plugin(`'other_tool'`),
+        '.agent_sessions/guardrails/check/guardrail.yml': 'use: command\noptions: { run: touch checked }\n',
+      },
+    })
+    const result = await run('prompt-plugins')
+    assert.equal(result.code, 0, result.stderr)
+    const text = sentText('prompt-plugins')
+    for (const visible of ['typescript_tool', 'javascript_tool']) assert.ok(text.includes(visible), `${visible} is absent`)
+    assert.ok(!text.includes('other_tool'), 'the session has a plugin of a different session type')
+    assert.ok(existsSync(join(project, 'checked')), 'the guardrail did not run')
+  })
+
   test('an overrides file replaces the instructions of session.yml', async () => {
     const { project, run, sentText } = createProject('instructions: INLINE-ORIGINAL\n')
     writeFileSync(join(project, 'other.yml'), 'instructions: INLINE-REPLACED\n')

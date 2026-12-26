@@ -74,6 +74,7 @@ The files belong to your project. The tool never replaces them, and a new versio
 | The instructions | Change `instructions` in `session.yml` |
 | The test command | Change `run` in `guardrails/tests/guardrail.yml`. All session types with this guardrail use the new command |
 | The hooks | Add or delete a name in `guardrails` in `session.yml`. To write a hook of your own, see [tutorial 7](tutorials.md#7-write-a-guardrail-in-typescript) |
+| The plugins | Put a `.ts` or `.js` file in `session_types/<name>/plugins`. See [Add a plugin](#add-a-plugin) |
 
 For example, these two lines in `session.yml` start the type with Claude Opus and your Claude subscription:
 
@@ -85,6 +86,33 @@ effort: high
 Make sure that `ANTHROPIC_API_KEY` is not set. See step 1 for the reason.
 
 To try a change without a change to the file, write only the changed keys in a different file. Then add `--overrides-file <path>` to the start command.
+
+### Add a plugin
+
+Use a guardrail to block a tool call or to check the work. Use an OpenCode plugin for other changes, for example a new tool. This file, `.agent_sessions/session_types/python-developer/plugins/clock.ts`, gives the agent a tool that returns the time:
+
+```ts
+export default {
+  id: 'clock',
+  async setup({ tool }) {
+    await tool.transform((tools) => {
+      tools.add({
+        name: 'current_time',
+        description: 'Returns the present date and time',
+        input: { type: 'object', properties: {} },
+        options: { codemode: false },
+        execute: async () => ({ content: new Date().toISOString() }),
+      })
+    })
+  },
+}
+```
+
+Only the sessions of this type load the plugin. OpenCode ignores a plugin with an error and shows no message. If the plugin has no effect, look for the cause:
+
+```sh
+grep "failed to load plugin" ~/.local/share/opencode/log/opencode.log
+```
 
 ### Start the session
 

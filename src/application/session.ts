@@ -42,7 +42,7 @@ export async function runSession({ project, sessionType, guardrails, tools, prom
     runSetupCommands(sessionType.setup, project)
     const engineFolder = join(folder, 'guardrails')
     await startGuardrails(engineFolder, { project, canAskForHelp, tools, guardrails })
-    writePlugin(configFolder, engineFolder)
+    writePlugins(configFolder, engineFolder, sessionType)
     await prepareDatabase(openCodePath(), openCodeVersion())
     const exitCode = await startOpenCode({ project, sessionType, prompt, configFolder, signal })
     const outcome = readOutcome(engineFolder)
@@ -201,12 +201,18 @@ async function startGuardrails(engineFolder: string, settings: Parameters<typeof
   }
 }
 
-/** OpenCode loads each file in this folder as a plugin. */
-function writePlugin(configFolder: string, engineFolder: string): void {
+/** OpenCode loads each file in the folder "plugins" of its configuration folder as a plugin. */
+function writePlugins(configFolder: string, engineFolder: string, sessionType: SessionType): void {
   const plugins = join(configFolder, 'plugins')
   mkdirSync(plugins, { recursive: true })
   const source = `import { createPlugin } from ${JSON.stringify(PLUGIN_SOURCE)}\nexport default createPlugin(${JSON.stringify(engineFolder)})\n`
   writeFileSync(join(plugins, 'agent-sessions.ts'), source)
+
+  // A copy of the file could not import the files beside the original. The prefix keeps the plugin of the tool.
+  const ownPlugins = join(sessionType.folder, 'plugins')
+  for (const name of fileNames(ownPlugins).filter((file) => /\.[jt]s$/.test(file))) {
+    writeFileSync(join(plugins, `session-${name}`), `export { default } from ${JSON.stringify(join(ownPlugins, name))}\n`)
+  }
 }
 
 interface EndOfSession {

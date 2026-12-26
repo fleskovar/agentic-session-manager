@@ -117,6 +117,7 @@ route:                        # ticket metadata to session parameters
 - **S12.** No agent file can override a `deny` rule of the session type.
 - **S10.** `agent session guardrails <name>` lists the guardrails of a session type.
 - **S14.** `instructions` is a text for the agent, in addition to the instructions of the packages and of the project.
+- **S15.** A session loads each `.ts` and `.js` file in the folder `plugins` beside its `session.yml` as an OpenCode plugin. It does not load the plugins of other session types.
 
 ### 5.2 Guardrails
 
