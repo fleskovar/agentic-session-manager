@@ -41,7 +41,7 @@ function createWorker({ tickets, worker = '', settings, files, modelName }: Work
   execFileSync('mkdir', ['-p', board])
   writeFileSync(join(board, 'provider.cjs'), PROVIDER)
   writeFileSync(join(board, 'tickets.json'), JSON.stringify(tickets.map(({ id, run, help, metadata, turns }) => ({ id, title: `Title of ${id}`, prompt: help ? `HELP ${help}` : `RUN ${run}`, metadata, turns }))))
-  const workers = join(project, '.agent_sessions/workers')
+  const workers = join(project, '.asm/workers')
   execFileSync('mkdir', ['-p', workers])
   writeFileSync(join(workers, 'night.yml'), `session_type: dev
 identity: bot
@@ -59,7 +59,7 @@ ${worker}`)
   return { ...base, board, calls, subjects, start: () => base.agent('run', 'night') }
 }
 
-const STOP_GUARDRAIL = (command: string) => ({ '.agent_sessions/guardrails/check/guardrail.yml': `use: command\nmax_blocks: 0\noptions: { run: "${command}" }\n` })
+const STOP_GUARDRAIL = (command: string) => ({ '.asm/guardrails/check/guardrail.yml': `use: command\nmax_blocks: 0\noptions: { run: "${command}" }\n` })
 
 // Each test has its own project and home folder, so they can run at the same time.
 describe('worker', { concurrency: 4 }, () => {
@@ -73,7 +73,7 @@ describe('worker', { concurrency: 4 }, () => {
     assert.deepEqual(calls().map(({ operation, ticket, identity, report }) => [operation, ticket, identity, report]), [['complete', 'T-1', 'bot', 'done'], ['complete', 'T-2', 'bot', 'done']])
     assert.equal(calls()[1]?.commit, git('rev-parse', 'main').trim())
     assert.doesNotMatch(model.sentText('echo two > two.txt'), /one\.txt/)
-    assert.deepEqual(readdirSync(temporary).filter((name) => name.startsWith('agent-session')), [])
+    assert.deepEqual(readdirSync(temporary).filter((name) => name.startsWith('asm-session')), [])
   })
 
   test('W6: the worker does not start with uncommitted changes', async () => {
@@ -169,7 +169,7 @@ describe('worker', { concurrency: 4 }, () => {
     const { start, subjects, git } = createWorker({
       tickets: [
         { id: 'T-1', run: 'echo x > x.txt; git add x.txt; git commit -m own' },
-        { id: 'T-2', run: 'echo hacked >> .agent_sessions/session_types/dev.session.yml; echo new > .agent_sessions/new.yml; echo y > y.txt' },
+        { id: 'T-2', run: 'echo hacked >> .asm/session_types/dev.session.yml; echo new > .asm/new.yml; echo y > y.txt' },
       ],
     })
     const { stderr } = await start()
@@ -338,7 +338,7 @@ describe('worker', { concurrency: 4 }, () => {
 
   test('a worker file selects the flavors of its session type', async () => {
     const { project, git, start, calls } = createWorker({ tickets: [{ id: 'T-1', run: 'echo one > one.txt' }], settings: 'flavors: { first: { setup: ["echo flavor > flavor.txt"] } }\n' })
-    const file = join(project, '.agent_sessions/workers/night.yml')
+    const file = join(project, '.asm/workers/night.yml')
     writeFileSync(file, readFileSync(file, 'utf8').replace('session_type: dev', 'session_type: dev+first'))
     git('commit', '--quiet', '--all', '--message', 'flavor')
     const { code, stderr } = await start()
@@ -350,7 +350,7 @@ describe('worker', { concurrency: 4 }, () => {
   test('an invalid worker file stops the start and names the key', async () => {
     const { agent, project } = createWorker({ tickets: [] })
     const file = join(project, 'other.yml')
-    writeFileSync(file, 'session_type: dev\nidentity: bot\nprovider: { command: [agent] }\npoll_interval: 30\n')
+    writeFileSync(file, 'session_type: dev\nidentity: bot\nprovider: { command: [asm] }\npoll_interval: 30\n')
     const { code, stderr } = await agent('session', 'new', 'dev', '--worker', file)
     assert.equal(code, 1)
     assert.match(stderr, /poll_interval/)

@@ -1,8 +1,8 @@
-# The agents of this squad. "agent squad up SQUAD" adds them to the board, and starts each one in its own worktree.
+# The agents of this squad. "asm squad up SQUAD" adds them to the board, and starts each one in its own worktree.
 # The name of an agent is its identity on the board and the name of its worktree and branch. You can change it.
 #
 # board:           a key beside "agents": the folder with the light-plan board. The default is the board of the main checkout
-# session_type:    a name from "agent session list", with flavors after "+": developer+python+game-dev
+# session_type:    a name from "asm session list", with flavors after "+": developer+python+game-dev
 # role:            the role on the board. A ticket for the role goes to a free agent with this role
 # description:     what the agent does. The board shows it
 # escalate:        who gets a ticket that the agent cannot complete: another agent, or a person on the board

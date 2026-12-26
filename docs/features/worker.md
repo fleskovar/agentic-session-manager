@@ -4,8 +4,9 @@ A person starts a worker, and the worker does the tickets of a queue with no per
 
 ## Behavior
 
-- `agent run <name>` reads `.agent_sessions/workers/<name>.yml`. It also accepts the path of a file, or `<squad>/<agent>` for one agent of a [squad](squads.md).
-- `agent session new <type> --worker <name>` does the same with a different session type.
+- `asm run <name>` reads `.asm/workers/<name>.yml`. It also accepts the path of a file, or `<squad>/<agent>` for one agent of a [squad](squads.md).
+- `asm session new <type> --worker <name>` does the same with a different session type.
+- The command `agent` of the earlier version in `provider` stops the start. The message gives the new command, `asm`.
 - The worker does not start when the project folder has uncommitted changes. It ignores `.lpm`.
 - The worker checks the [model accounts](model-accounts.md) before it asks for a ticket, also those of each `route`. Then it checks the [packages of the guardrails](guardrails/packages.md) in the same way.
 - Each ticket gets a new session. The worker commits only after all `stop` guardrails allow.
@@ -68,12 +69,12 @@ Both settings are optional. Without them, the worker has no limit.
 - `src/infrastructure/tickets/provider.ts`, `Provider`: the JSON contract with a provider command.
 - `src/infrastructure/tickets/worker-file.ts`, `loadWorker`: the worker file.
 - `src/infrastructure/tickets/lpm.ts`, `runLpmProvider`: the operations `next`, `complete` and `fail` on a light-plan board.
-- Tests: `test/worker.test.ts`, `test/lpm-provider.test.ts`
+- Tests: `test/worker.test.ts`, `test/lpm-provider.test.ts`, `test/rename.test.ts`
 
 ## Rules
 
 - The worker saves changes before it restores the folder. It does not use `git reset --hard` or `git clean`.
-- The worker protects `.agent_sessions/`. Without this rule, the agent could change the checks of its own work.
+- The worker protects `.asm/`. Without this rule, the agent could change the checks of its own work.
 - A push must be a deliberate decision. Thus only a rule that names `git push` allows it.
 - The lpm provider does not flag a ticket for an agent, because `lpm` offers no flagged ticket.
 - The limit `max_turns` goes to a person and not to the next agent, because an agent would only take another turn.

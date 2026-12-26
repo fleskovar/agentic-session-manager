@@ -69,7 +69,7 @@ describe('accounts without a terminal', { concurrency: 4 }, () => {
     const project = createProject(`model: anthropic/claude-fable-5-2\napm_commands: ["touch ${home}/installed"]\n${STOP}`)
     const { code, stderr } = await runAgent(project, ['session', 'new', 'dev', '--prompt', 'x'], env)
     assert.equal(code, 1)
-    assert.match(stderr, /anthropic\/claude-fable-5-2 .*"anthropic".*agent login anthropic/s)
+    assert.match(stderr, /anthropic\/claude-fable-5-2 .*"anthropic".*asm login anthropic/s)
     assert.ok(!existsSync(join(home, 'installed')))
     assert.doesNotMatch(stderr, /exit code 7/)
   })
@@ -79,7 +79,7 @@ describe('accounts without a terminal', { concurrency: 4 }, () => {
     const project = createProject(`model: anthropic/claude-fable-5-2\n${STOP}`)
     const { stderr } = await runAgent(project, ['session', 'new', 'dev', '--prompt', 'x'], { ...env, ANTHROPIC_API_KEY: 'fake' })
     assert.match(stderr, /key=\[fake\][^]*exit code 7/)
-    assert.doesNotMatch(stderr, /agent login|does not offer/)
+    assert.doesNotMatch(stderr, /asm login|does not offer/)
   })
 
   test('a model that the account does not offer gives a warning, and the session starts', async () => {
@@ -89,7 +89,7 @@ describe('accounts without a terminal', { concurrency: 4 }, () => {
     assert.match(stderr, /anthropic\/no-such-model[^]*exit code 7/)
   })
 
-  test('agent login needs a terminal', async () => {
+  test('asm login needs a terminal', async () => {
     const { code, stderr } = await runAgent(createFolder({}), ['login', 'anthropic'], createHome().env)
     assert.equal(code, 1)
     assert.match(stderr, /terminal/)
@@ -99,10 +99,10 @@ describe('accounts without a terminal', { concurrency: 4 }, () => {
   test('a worker stops before it asks for a ticket, also when only a route needs the account', async () => {
     const { env, home } = createHome()
     const worker = `provider: { command: [touch, ${home}/asked] }\nidentity: RS-1\nsession_type: dev\nroute: [{ when: { hard: true }, set: { model: anthropic/claude-fable-5-2 } }]\n`
-    const project = createProject(`model: local/big\n${LOCAL_PROVIDER}`, { '.agent_sessions/workers/w.yml': worker })
+    const project = createProject(`model: local/big\n${LOCAL_PROVIDER}`, { '.asm/workers/w.yml': worker })
     const { code, stderr } = await runAgent(project, ['run', 'w'], env)
     assert.equal(code, 1)
-    assert.match(stderr, /agent login anthropic/)
+    assert.match(stderr, /asm login anthropic/)
     assert.ok(!existsSync(join(home, 'asked')))
   })
 })
@@ -133,7 +133,7 @@ describe('accounts with a person at the terminal', () => {
     const settings = 'model: claude-agent/opus'
     await access(settings, createPerson(true)).prepare()
     rmSync(join(home.home, 'claude-login'))
-    await assert.rejects(access(settings, { ...createPerson(true), isPresent: false }).prepare(), /agent login claude-agent/)
+    await assert.rejects(access(settings, { ...createPerson(true), isPresent: false }).prepare(), /asm login claude-agent/)
   })
 
   test('a cancelled login stops the command', async () => {
@@ -160,7 +160,7 @@ describe('accounts with a person at the terminal', () => {
     await access('model: anthropic/no-such-model', yes).prepare()
     assert.equal(yes.questions.length, 1)
     assert.match(yes.questions[0]!, /anthropic\/no-such-model/)
-    await assert.rejects(access('model: anthropic/no-such-model', no).prepare(), /agent login anthropic/)
+    await assert.rejects(access('model: anthropic/no-such-model', no).prepare(), /asm login anthropic/)
   })
 
   test('a squad asks each question one time, and it changes nothing before all accounts are ready', async () => {
@@ -168,7 +168,7 @@ describe('accounts with a person at the terminal', () => {
     writeFileSync(join(home.home, 'refuse'), '')
     const project = createProject('model: anthropic/no-such-model', {
       [sessionFile('senior')]: 'model: claude-agent/opus\n',
-      '.agent_sessions/squads/shop.squad.yml': 'agents: { ada: { session_type: dev }, bob: { session_type: dev }, sue: { session_type: senior } }\n',
+      '.asm/squads/shop.squad.yml': 'agents: { ada: { session_type: dev }, bob: { session_type: dev }, sue: { session_type: senior } }\n',
     })
     execFileSync(LPM, ['init', '--template', 'scrum', '--prefix', 'T', '--local', '--no-omni', '--no-git'], { cwd: project, env: { ...process.env, LPM_HOME: home.home }, stdio: 'ignore' })
     const person = createPerson(true)

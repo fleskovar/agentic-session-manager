@@ -5,7 +5,7 @@ import { basename, join } from 'node:path'
 
 /** The folder for data that must stay after a session and must not be in the project. */
 export function stateFolder(...path: string[]): string {
-  const folder = join(process.env.XDG_STATE_HOME || join(homedir(), '.local/state'), 'agent-sessions', ...path)
+  const folder = join(process.env.XDG_STATE_HOME || join(homedir(), '.local/state'), 'agentic-session-manager', ...path)
   mkdirSync(folder, { recursive: true })
   return folder
 }

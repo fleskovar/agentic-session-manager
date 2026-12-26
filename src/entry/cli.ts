@@ -32,30 +32,30 @@ import { Terminal } from './terminal.ts'
 import { WorkerInterview } from './worker-interview.ts'
 
 const USAGE = `Usage
-  agent session list                    Print the session types of the project
-  agent session guardrails <name>       Print the guardrails of a session type
-  agent session templates               Print the ready-made session types
-  agent session add [name...]           Copy ready-made session types and their guardrails into the project, to change them.
+  asm session list                      Print the session types of the project
+  asm session guardrails <name>         Print the guardrails of a session type
+  asm session templates                 Print the ready-made session types
+  asm session add [name...]             Copy ready-made session types and their guardrails into the project, to change them.
                                         Without a name, select one from a list
-  agent session new [name] [options]    Start OpenCode with a session type of the project. Without a name, select it from
+  asm session new [name] [options]      Start OpenCode with a session type of the project. Without a name, select it from
                                         a list. The tool first adds a ready-made type that the project does not have.
                                         Add flavors to the name with "+", for example developer+csharp+game-dev
-  agent login <provider>                Connect or replace the account of a model provider, for example anthropic. The
+  asm login <provider>                  Connect or replace the account of a model provider, for example anthropic. The
                                         other commands start this login themselves when an account is missing
-  agent worker new <name>               Create a worker file to fill in. With --interactive, answer questions instead
-  agent squad new <name> [types...]     Create a squad file, its session types and its members on the board: the developers
+  asm worker new <name>                 Create a worker file to fill in. With --interactive, answer questions instead
+  asm squad new <name> [types...]       Create a squad file, its session types and its members on the board: the developers
                                         that you name, a senior developer and a supervisor.
-                                        For example: agent squad new shop developer+python developer+typescript
-  agent squad up <name> [agents...]     Add the agents of a squad file to the board and start them, each in its own worktree.
+                                        For example: asm squad new shop developer+python developer+typescript
+  asm squad up <name> [agents...]       Add the agents of a squad file to the board and start them, each in its own worktree.
                                         Without agent names, start all of them. Ctrl+C stops them
-  agent worktree new <name>             Create a git worktree that is ready for an agent, and print its path
-  agent stats                           Print the sessions, the cost and the tokens for each session type and model
-  agent guardrails install              Install the packages of the guardrails that the project does not have. The start of
+  asm worktree new <name>               Create a git worktree that is ready for an agent, and print its path
+  asm stats                             Print the sessions, the cost and the tokens for each session type and model
+  asm guardrails install                Install the packages of the guardrails that the project does not have. The start of
                                         an agent also asks for them
-  agent guardrails prune                Delete the packages that the tool installed and that no guardrail needs
-  agent run <worker>                    Do the tickets of a worker file with no person present. For one agent of a squad:
-                                        agent run <squad>/<agent>
-  agent provider lpm <operation>        Get or close a ticket on a light-plan board. A worker uses this command
+  asm guardrails prune                  Delete the packages that the tool installed and that no guardrail needs
+  asm run <worker>                      Do the tickets of a worker file with no person present. For one agent of a squad:
+                                        asm run <squad>/<agent>
+  asm provider lpm <operation>          Get or close a ticket on a light-plan board. A worker uses this command
 
 Options
   -p, --prompt <text>            Do one task with no person present, then exit
@@ -82,7 +82,7 @@ async function main(argv: string[]): Promise<number> {
     console.log(USAGE)
     return 0
   }
-  if (values.board !== undefined && !(group === 'squad' && command === 'new')) throw new UserError('Use --board only with "agent squad new". For other commands, write the key "board" in the file, or set LPM_BOARD_PATH.')
+  if (values.board !== undefined && !(group === 'squad' && command === 'new')) throw new UserError('Use --board only with "asm squad new". For other commands, write the key "board" in the file, or set LPM_BOARD_PATH.')
   const isInteractive = Boolean(process.stdin.isTTY) && !values.yes
   const terminal = new Terminal(process.stdin, process.stderr, isInteractive)
   const testCommand = values['test-command']
@@ -92,7 +92,7 @@ async function main(argv: string[]): Promise<number> {
     printSessionTypes(project)
     const present = listSessionTypes(project).map((type) => type.name)
     const others = new Templates().sessionTypes().map((type) => type.name).filter((type) => !present.includes(type))
-    if (others.length > 0) console.error(`\nReady-made types that this project does not have: ${others.join(', ')}.\nTo copy one: agent session add <name>`)
+    if (others.length > 0) console.error(`\nReady-made types that this project does not have: ${others.join(', ')}.\nTo copy one: asm session add <name>`)
     return 0
   }
   if (group === 'session' && command === 'guardrails' && name) {
@@ -113,7 +113,7 @@ async function main(argv: string[]): Promise<number> {
       const kept = present.find((type) => type.name === new SessionReference(sessionType).type)
       if (kept) console.error(`Kept   ${relative(setup.project, kept.folder)}/${kept.name}.session.yml`)
     }
-    console.error(`\nChange the files if necessary. Then start a session:\n${selected.map((sessionType) => `  agent session new ${sessionType}`).join('\n')}`)
+    console.error(`\nChange the files if necessary. Then start a session:\n${selected.map((sessionType) => `  asm session new ${sessionType}`).join('\n')}`)
     return 0
   }
   if (group === 'worker' && command === 'new' && name) {
@@ -132,8 +132,8 @@ async function main(argv: string[]): Promise<number> {
     return 0
   }
   if (group === 'squad' && command === 'new') {
-    // The name comes first, so "agent squad new developer+python" must not make a squad with that name.
-    if (!name || !/^\w[\w-]*$/.test(name)) throw new UserError('Give the squad a name with letters, digits, "-" and "_": agent squad new <name> [session types of the developers...]')
+    // The name comes first, so "asm squad new developer+python" must not make a squad with that name.
+    if (!name || !/^\w[\w-]*$/.test(name)) throw new UserError('Give the squad a name with letters, digits, "-" and "_": asm squad new <name> [session types of the developers...]')
     const setup = new ProjectSetup(process.cwd(), interviewer)
     const members = new Roster(new BoardLocation(mainProjectFolder(setup.project), values.board).folder).members()
     const developers = positionals.length > 3 ? positionals.slice(3) : [await terminal.choose('Session type of the developer', selectableNames(setup.project).filter((type) => /^(?!senior-)(.*-)?developer(\+|$)/.test(type)))]
@@ -142,7 +142,7 @@ async function main(argv: string[]): Promise<number> {
     const person = values.person ?? (mustChoose ? await terminal.choose('Person who decides', [`Add "${HUMAN_SUPERVISOR}" to the board`, ...members.map(label)]) : undefined)
     const personId = members.find((member) => label(member) === person)?.id ?? values.person
     await setup.addSquad(name, developers, { person: personId, board: values.board })
-    console.log(`\nLook at .agent_sessions/squads/${name}.squad.yml. Then commit .agent_sessions and push it to main.\nTo start the squad: agent squad up ${name}`)
+    console.log(`\nLook at .asm/squads/${name}.squad.yml. Then commit .asm and push it to main.\nTo start the squad: asm squad up ${name}`)
     return 0
   }
   if (group === 'squad' && command === 'up' && name) {

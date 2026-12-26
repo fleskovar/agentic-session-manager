@@ -14,7 +14,7 @@ import { createFolder, sessionFile } from './support.ts'
 
 const ROOT = join(import.meta.dirname, '..')
 const LPM_HOME = createFolder({})
-const SQUAD = '.agent_sessions/squads/shop.squad.yml'
+const SQUAD = '.asm/squads/shop.squad.yml'
 
 function runLpm(project: string, ...args: string[]): string {
   return execFileSync(join(ROOT, 'node_modules/.bin/lpm'), args, { cwd: project, env: { ...process.env, LPM_HOME }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
@@ -213,7 +213,7 @@ describe('squad up', { concurrency: 4 }, () => {
     assert.ok(!existsSync(worktree('bob')))
   })
 
-  test('agent run <squad>/<agent> runs one agent in the present folder', async () => {
+  test('asm run <squad>/<agent> runs one agent in the present folder', async () => {
     const { project, agent, issue } = createSquad(`agents:\n  ada: { session_type: dev, ${SHORT} }\n`, { First: ['ada', 'echo $LPM_USER > user.txt'] })
     const { code, stderr } = await agent('run', 'shop/ada')
     assert.equal(code, 0, stderr)

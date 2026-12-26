@@ -4,12 +4,13 @@ A person starts an OpenCode agent with the model, the assets and the permissions
 
 ## Behavior
 
-- `agent session list` prints the session types of the closest project folder.
-- `agent session new <name>` opens the OpenCode interface. `--prompt` does one task and exits.
+- `asm session list` prints the session types of the closest project folder.
+- `asm session new <name>` opens the OpenCode interface. `--prompt` does one task and exits.
 - `instructions` in `<name>.session.yml` is a text for the agent. The agent gets it with each value of `project_assets`.
-- Each session type is one file, `.agent_sessions/session_types/<name>.session.yml`. A file in the old layout, `<name>/session.yml`, stops each command. The message gives the command that moves the file.
-- `flavors` in the file contains more settings for a language or a domain. `agent session new developer+csharp+game-dev` adds two flavors. The base comes first, then the flavors in the written order.
+- Each session type is one file, `.asm/session_types/<name>.session.yml`. A file in the old layout, `<name>/session.yml`, stops each command. The message gives the command that moves the file.
+- `flavors` in the file contains more settings for a language or a domain. `asm session new developer+csharp+game-dev` adds two flavors. The base comes first, then the flavors in the written order.
 - A flavor can have `description`, `instructions`, `apm`, `apm_commands`, `mcp`, `permissions`, `setup` and `guardrails`. The last permission rule that matches decides, so a flavor can allow what the base denies.
+- The settings folder of the earlier version, `.agent_sessions`, stops each command that needs settings. The message gives the command that moves it to `.asm`. No command creates a second folder.
 - An unknown flavor stops the command, and the message lists the flavors of the type.
 - A relative path in `apm` starts from the folder `session_types`.
 - `apm_commands` lists the commands with which tools install their own agent packages, for example `cdec apm install`. They run in the session folder, before `apm install` and `apm compile`. The project gets no file. A command that fails stops the start.
@@ -40,7 +41,7 @@ A person starts an OpenCode agent with the model, the assets and the permissions
 - `src/infrastructure/tickets/board-location.ts`, `BoardLocation`: finds the board and sets `LPM_BOARD_PATH`.
 - `src/infrastructure/opencode/database.ts`, `prepareDatabase`: creates the OpenCode database with a lock.
 - `src/infrastructure/opencode/agent-file.ts`, `toOpenCodeAgent`: conversion of Claude Code agent files.
-- Tests: `test/config.test.ts`, `test/agent-file.test.ts`, `test/session.test.ts`, `test/board.test.ts`
+- Tests: `test/config.test.ts`, `test/agent-file.test.ts`, `test/session.test.ts`, `test/board.test.ts`, `test/rename.test.ts`
 
 ## Rules
 

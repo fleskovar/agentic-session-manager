@@ -50,9 +50,9 @@ export class PythonPackages extends PackageManager {
     const { status, stdout, stderr } = this.read(`${this.#python} -c '${FIND_MISSING}'`, JSON.stringify(wanted))
     const missing = status === 0 ? JSON.parse(stdout) as MissingPackage[] : undefined
     if (missing?.length !== 0 && !this.#isConfigured) {
-      throw new UserError(`The guardrails need these Python packages: ${wanted.join(', ')}. Set "tools.python" in .agent_sessions/config.yml, for example .venv/bin/python. Without it, the packages could go into the Python of the system.`)
+      throw new UserError(`The guardrails need these Python packages: ${wanted.join(', ')}. Set "tools.python" in .asm/config.yml, for example .venv/bin/python. Without it, the packages could go into the Python of the system.`)
     }
-    if (!missing) throw new UserError(`"${this.#python}" cannot read its packages. Look at "tools.python" in .agent_sessions/config.yml.\n${stderr}`)
+    if (!missing) throw new UserError(`"${this.#python}" cannot read its packages. Look at "tools.python" in .asm/config.yml.\n${stderr}`)
     return missing
   }
 

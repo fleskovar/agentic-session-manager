@@ -9,7 +9,7 @@ import { PyprojectFile } from '../packages/pyproject-file.ts'
 import { listSessionTypes, readYaml } from '../settings.ts'
 import { BUILT_IN } from './registry.ts'
 
-const GUARDRAILS = '.agent_sessions/guardrails'
+const GUARDRAILS = '.asm/guardrails'
 const BUILT_IN_NAMES = Object.keys(BUILT_IN).join(', ')
 
 /** Without this message, an earlier file would only have an unknown name. */

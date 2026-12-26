@@ -68,7 +68,7 @@ describe('board location', () => {
 
   test('a session type and a worker file can name the board, but a flavor and a route cannot', () => {
     const load = (session: string, worker = '') => {
-      const folder = createFolder({ [sessionFile('dev')]: `model: a/b\n${session}`, '.agent_sessions/workers/night.yml': `session_type: dev\nidentity: RS-1\nprovider: { command: [x] }\n${worker}` })
+      const folder = createFolder({ [sessionFile('dev')]: `model: a/b\n${session}`, '.asm/workers/night.yml': `session_type: dev\nidentity: RS-1\nprovider: { command: [x] }\n${worker}` })
       return [loadSessionType(folder, 'dev').board, loadWorker(folder, 'night').board]
     }
     assert.deepEqual(load('board: ../plan\n', 'board: ~/plan\n'), ['../plan', '~/plan'])

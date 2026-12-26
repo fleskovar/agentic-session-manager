@@ -36,7 +36,7 @@ export interface SessionOptions {
 }
 
 export async function runSession({ project, sessionType, guardrails, tools, prompt, keepFolder, canAskForHelp = false, ticket, signal }: SessionOptions): Promise<SessionResult> {
-  const folder = mkdtempSync(join(tmpdir(), `agent-session-${sessionType.name}-`))
+  const folder = mkdtempSync(join(tmpdir(), `asm-session-${sessionType.name}-`))
   const start = new Date()
   try {
     const configFolder = createConfigFolder(folder, project, sessionType)
@@ -169,7 +169,7 @@ function writePlugins(configFolder: string, engineFolder: string, sessionType: S
   const plugins = join(configFolder, 'plugins')
   mkdirSync(plugins, { recursive: true })
   const source = `import { createPlugin } from ${JSON.stringify(PLUGIN_SOURCE)}\nexport default createPlugin(${JSON.stringify(engineFolder)})\n`
-  writeFileSync(join(plugins, 'agent-sessions.ts'), source)
+  writeFileSync(join(plugins, 'agentic-session-manager.ts'), source)
 
   // A copy of the file could not import the files beside the original. The prefix keeps the plugin of the tool.
   const ownPlugins = join(sessionType.folder, sessionType.name, 'plugins')
@@ -187,7 +187,7 @@ function guardrailFailures({ checked, failures }: EngineOutcome, guardrails: Gua
   const hasStopGuardrail = guardrails.some(({ hooks }) => hooks.includes('stop'))
   if (!hasStopGuardrail) return []
   // The hook that starts these guardrails is experimental. If it does not run, the work is not verified.
-  if (isUnattended && exitCode === 0 && !checked) return [{ name: 'agent-sessions', reason: 'The session ended, but the guardrails did not check the result.' }]
+  if (isUnattended && exitCode === 0 && !checked) return [{ name: 'agentic-session-manager', reason: 'The session ended, but the guardrails did not check the result.' }]
   return failures
 }
 

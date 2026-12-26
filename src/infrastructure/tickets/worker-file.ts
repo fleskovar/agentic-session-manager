@@ -5,7 +5,7 @@ import { UserError } from '../../domain/user-error.ts'
 import type { WorkerConfig } from '../../domain/worker.ts'
 import { boardPath, readYaml, sessionOverrides } from '../settings.ts'
 
-export const WORKERS = '.agent_sessions/workers'
+export const WORKERS = '.asm/workers'
 const MILLISECONDS = { s: 1000, m: 60_000, h: 3_600_000 }
 
 /** Milliseconds, from a text such as "30s", "30m" or "1h". */
@@ -19,10 +19,13 @@ const escalation = z.strictObject({
   support_ticket: z.boolean().default(false),
 })
 
+/** The earlier version of this tool had the name "agent". */
+const providerCommand = z.array(z.string()).min(1).refine(([program]) => program !== 'agent', 'the command "agent" is now "asm". Write [asm, provider, lpm].')
+
 /** The keys of a worker file that an agent of a squad also has. */
 export const workerSettings = z.strictObject({
   session_type: z.string(),
-  provider: z.strictObject({ command: z.array(z.string()).min(1), options: z.record(z.string(), z.unknown()).default({}) }),
+  provider: z.strictObject({ command: providerCommand, options: z.record(z.string(), z.unknown()).default({}) }),
   poll_interval: duration.prefault('30s'),
   idle_timeout: duration.prefault('30m'),
   ticket_timeout: duration.prefault('60m'),

@@ -1,12 +1,12 @@
 # Architecture and code walkthrough
 
-This document explains how `agent` works and why. Read it to review the design or to change the code. For the behaviour of each feature, read the [feature map](features/index.md). For the requirements, read the [specification](spec/mvp.md).
+This document explains how `asm` works and why. Read it to review the design or to change the code. For the behaviour of each feature, read the [feature map](features/index.md). For the requirements, read the [specification](spec/mvp.md).
 
 ## 1. The idea
 
 An agent harness such as OpenCode reads its skills, sub-agents and rules from the project folder and from the home folder. All sessions of a project then get the same set.
 
-`agent` turns this around. It builds a **temporary folder for each session** with only the selected assets, and tells OpenCode to read its configuration from that folder. The agent still works in the project folder. Thus two sessions can use one project with different models, skills and rules, and the project files do not change.
+`asm` turns this around. It builds a **temporary folder for each session** with only the selected assets, and tells OpenCode to read its configuration from that folder. The agent still works in the project folder. Thus two sessions can use one project with different models, skills and rules, and the project files do not change.
 
 Three parts use this base:
 
@@ -27,7 +27,7 @@ The code in `src` has four layers. Each layer is a folder. A file uses its own l
                     v               v             v
  infrastructure   tickets/       opencode/    guardrails/        settings.ts, records.ts
                     |
-                    '--JSON--> provider command, for example "agent provider lpm" --> board
+                    '--JSON--> provider command, for example "asm provider lpm" --> board
  domain           the types that all layers share: events, results, sessions, tickets
 ```
 
@@ -57,14 +57,14 @@ The code is TypeScript that Node runs directly, without a build step.
 
 ## 3. One session, step by step
 
-`agent session new developer --prompt "..."` checks the settings, the accounts and the packages, and calls `runSession` in `src/application/session.ts`. Everything happens in this order:
+`asm session new developer --prompt "..."` checks the settings, the accounts and the packages, and calls `runSession` in `src/application/session.ts`. Everything happens in this order:
 
 | Step | Function | Result |
 | --- | --- | --- |
 | 1 | `loadSessionType`, `GuardrailCatalog.load` | Checked settings. An invalid file stops here, before any change |
 | 2 | `ModelAccess.prepare` | Each account that the models need is connected. A missing account starts a login, or stops here |
 | 3 | `GuardrailPackages.prepare` | Each package that the guardrails need is installed. A missing package starts a question, or stops here |
-| 4 | `createConfigFolder` | The temporary folder `agent-session-<name>-XXXX` |
+| 4 | `createConfigFolder` | The temporary folder `asm-session-<name>-XXXX` |
 | 5 | `AgentPackage.install` | `apm_commands` and `apm` install the assets into it |
 | 6 | `convertAgentFiles` | Agent files in the OpenCode format |
 | 7 | `openCodeConfig` | `.opencode/opencode.json`: model, rules, skills, MCP servers |
@@ -79,7 +79,7 @@ The code is TypeScript that Node runs directly, without a build step.
 The temporary folder looks like this. Use `--keep` to see a real one:
 
 ```text
-agent-session-developer-a1b2c3/
+asm-session-developer-a1b2c3/
 ├─ apm.yml, apm.lock.yaml       input and output of apm
 ├─ AGENTS.md                    instructions from the packages
 ├─ session-instructions.md      the text of "instructions" in the session type
@@ -87,7 +87,7 @@ agent-session-developer-a1b2c3/
 ├─ .opencode/                   the only configuration folder that OpenCode reads
 │  ├─ opencode.json
 │  ├─ skills/  agents/
-│  └─ plugins/                 agent-sessions.ts, and session-<name>.ts for each plugin of the session type
+│  └─ plugins/                 agentic-session-manager.ts, and session-<name>.ts for each plugin of the session type
 └─ guardrails/
    ├─ settings.json             which guardrails, with which options
    ├─ outcome.json              results (read after OpenCode ends)
@@ -112,7 +112,7 @@ Then the tool corrects four differences between `apm` and OpenCode:
 | MCP servers in the format of OpenCode V1 | The format of V2 | `installedMcpServers` |
 | `AGENTS.md` in the temporary folder | A path in `instructions` | `openCodeConfig`. The text of `instructions` in `<name>.session.yml` gets a file and a path too |
 
-`loadSessionType` accepts a name with flavors, for example `developer+python`. `SessionReference` in `src/domain/session-reference.ts` reads this text, and `addFlavors` adds the settings of each flavor to the base settings. The rest of the code gets one complete `SessionType`. Only the records use the text again, so `agent stats` has a row for each combination.
+`loadSessionType` accepts a name with flavors, for example `developer+python`. `SessionReference` in `src/domain/session-reference.ts` reads this text, and `addFlavors` adds the settings of each flavor to the base settings. The rest of the code gets one complete `SessionType`. Only the records use the text again, so `asm stats` has a row for each combination.
 
 The commands in `apm_commands` run between the write of `apm.yml` and `apm install`. For example, `cdec apm install` adds the package of `cdec` to this file.
 
@@ -230,7 +230,7 @@ ask the provider for a ticket (next)
 
 **Git.** `Repository` in `src/infrastructure/repository.ts` never uses `git reset --hard` or `git clean`. To get a clean folder, it commits everything to `agent/<ticket>-attempt-<n>` and goes back to the start. If this fails, the worker stops and leaves the folder as it is.
 
-**The agent does not control its own checks.** `prepareSessions` adds two rules to each session: no `git commit` or `git push`, and all files in `.agent_sessions/` are protected. A rule of the session type that names `git push` comes after them, so it has priority. The worker also reads all settings one time at the start.
+**The agent does not control its own checks.** `prepareSessions` adds two rules to each session: no `git commit` or `git push`, and all files in `.asm/` are protected. A rule of the session type that names `git push` comes after them, so it has priority. The worker also reads all settings one time at the start.
 
 ### The provider contract
 
@@ -264,7 +264,7 @@ A provider is a command. The worker adds the operation as the last argument, wri
 | Workspace | The files that the agent changes |
 | Board folder | The main worktree. The provider runs here |
 
-`ActivityLog` in `src/infrastructure/opencode/activity.ts` collects usage and tool calls in the plugin. After the session, `saveRecord` adds one line to `sessions.jsonl` outside the project. `agent stats` reads this file.
+`ActivityLog` in `src/infrastructure/opencode/activity.ts` collects usage and tool calls in the plugin. After the session, `saveRecord` adds one line to `sessions.jsonl` outside the project. `asm stats` reads this file.
 
 ### The board of an agent
 
@@ -282,9 +282,9 @@ A provider is a command. The worker adds the operation as the last argument, wri
 
 | Method | Command | It adds |
 | --- | --- | --- |
-| `addSessionType` | `agent session add`, `agent session new` | The session type and its guardrails |
-| `addWorker` | `agent worker new` | One worker file |
-| `addSquad` | `agent squad new` | Session types, a squad file, `config.yml` and the members of the board |
+| `addSessionType` | `asm session add`, `asm session new` | The session type and its guardrails |
+| `addWorker` | `asm worker new` | One worker file |
+| `addSquad` | `asm squad new` | Session types, a squad file, `config.yml` and the members of the board |
 
 It uses three classes. `Templates` copies the files of the folder `templates`, and never replaces a file. `TestCommandFinder` looks at the files of the project and finds the test command. `Roster` reads and adds the people and the roles of the board.
 
@@ -294,13 +294,13 @@ The folder `templates` has the layout of a project. Thus `listSessionTypes` and 
 
 ## 8. Squads
 
-A squad file defines several workers. Three classes do the work of `agent squad up`:
+A squad file defines several workers. Three classes do the work of `asm squad up`:
 
 | Class | Work |
 | --- | --- |
 | `SquadFile` in `src/infrastructure/tickets/squad-file.ts` | Reads and checks the file. `worker` makes the `WorkerConfig` of one agent, with the ids of the board |
 | `Roster` in `src/infrastructure/tickets/roster.ts` | `join` adds the agent as a person and its role as a role, and connects them |
-| `SquadRunner` in `src/application/squad-runner.ts` | Connects the accounts of all agents, installs the packages of their guardrails, and creates the worktrees one after the other. Then it starts the process `agent run <squad>/<agent>` for each agent, and prints its output |
+| `SquadRunner` in `src/application/squad-runner.ts` | Connects the accounts of all agents, installs the packages of their guardrails, and creates the worktrees one after the other. Then it starts the process `asm run <squad>/<agent>` for each agent, and prints its output |
 
 The worker does not know about squads. Each agent is an independent process: one that fails does not stop the others. This is also necessary, because `runWorker` uses commands that block, such as `apm install`. `loadSquadWorker` in `src/entry/cli.ts` sets `LPM_USER`, so an agent that calls `lpm` acts with its own identity.
 
@@ -326,8 +326,8 @@ The worker does not know about squads. Each agent is an independent process: one
 
 | You want to | Start here |
 | --- | --- |
-| Add a ready-made session type | A file in `templates/.agent_sessions/session_types/`. Add its name to `test/setup.test.ts` |
-| Add a flavor to a ready-made type | `flavors` in its file in `templates/.agent_sessions/session_types/` |
+| Add a ready-made session type | A file in `templates/.asm/session_types/`. Add its name to `test/setup.test.ts` |
+| Add a flavor to a ready-made type | `flavors` in its file in `templates/.asm/session_types/` |
 | Add a key to `<name>.session.yml` | `sessionSettings` in `src/infrastructure/settings.ts`, then `openCodeConfig`. For a key that a flavor can also have: `sessionLayer`, then `SessionReference.addFlavors` |
 | Add a key to the squad file | `workerSettings` in `src/infrastructure/tickets/worker-file.ts` for a key that a worker file can also have. If not, the schema in `squad-file.ts` |
 | Add a built-in guardrail | A class with the parent `BuiltInGuardrail` in `src/infrastructure/guardrails/`, and one line in `registry.ts`. The method `dependencies` names its packages. Give the check and its options a text with `.describe()`, and `npm run docs` adds them to the [guardrail index](guardrails.md) |

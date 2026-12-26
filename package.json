@@ -1,11 +1,11 @@
 {
-  "name": "agent-sessions",
+  "name": "agentic-session-manager",
   "version": "0.1.0",
-  "description": "Start OpenCode agents with a selected set of assets and guardrails",
+  "description": "Agentic Session Manager: start OpenCode agents with a selected set of assets and guardrails",
   "private": true,
   "type": "module",
   "bin": {
-    "agent": "src/entry/cli.ts"
+    "asm": "src/entry/cli.ts"
   },
   "engines": {
     "node": ">=24"

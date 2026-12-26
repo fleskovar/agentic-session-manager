@@ -23,7 +23,7 @@ guardrails:
   - { use: command, name: lint-web, options: { run: npm run lint --prefix web } }
 ```
 
-To share the settings between session types, write them in `.agent_sessions/guardrails/<name>/guardrail.yml`, and add `<name>` to `guardrails`. [Options in a session type](features/guardrails/session-options.md) explains the two forms. [Built-in checks](features/guardrails/built-in-checks.md) has examples and limits.
+To share the settings between session types, write them in `.asm/guardrails/<name>/guardrail.yml`, and add `<name>` to `guardrails`. [Options in a session type](features/guardrails/session-options.md) explains the two forms. [Built-in checks](features/guardrails/built-in-checks.md) has examples and limits.
 
 ### `command`
 
@@ -105,6 +105,6 @@ The tool copies these guardrails into your project with the session types that u
 
 | Name | Description | Check | Session types |
 | --- | --- | --- | --- |
-| [`published`](../templates/.agent_sessions/guardrails/published/guardrail.yml) | Each commit that the supervisor reviewed is in main | `command` | `supervisor` |
-| [`read-only`](../templates/.agent_sessions/guardrails/read-only/guardrail.yml) | The supervisor changed no file | `command` | `supervisor` |
-| [`tests`](../templates/.agent_sessions/guardrails/tests/guardrail.yml) | The tests and the checks of the project pass | `command` | `bug-fixer`, `developer`, `senior-developer` |
+| [`published`](../templates/.asm/guardrails/published/guardrail.yml) | Each commit that the supervisor reviewed is in main | `command` | `supervisor` |
+| [`read-only`](../templates/.asm/guardrails/read-only/guardrail.yml) | The supervisor changed no file | `command` | `supervisor` |
+| [`tests`](../templates/.asm/guardrails/tests/guardrail.yml) | The tests and the checks of the project pass | `command` | `bug-fixer`, `developer`, `senior-developer` |

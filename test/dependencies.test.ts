@@ -12,8 +12,8 @@ import { createFolder, runAgent, sessionFile } from './support.ts'
 function createProject(needed: string[], tools = 'tools: { python: ./bin/python }\n') {
   const project = createFolder({
     [sessionFile('dev')]: 'model: a/b\n',
-    '.agent_sessions/config.yml': tools,
-    '.agent_sessions/guardrails/tests/guardrail.yml': `use: command\noptions: { run: "true" }\ndependencies: { python: ${JSON.stringify(needed)} }\n`,
+    '.asm/config.yml': tools,
+    '.asm/guardrails/tests/guardrail.yml': `use: command\noptions: { run: "true" }\ndependencies: { python: ${JSON.stringify(needed)} }\n`,
     ...fakePythonFiles(['pytest']),
   })
   const python = new FakePython(project)
@@ -34,7 +34,7 @@ test('install adds only missing packages, and prune deletes only those when no g
   await agent('prune', '--yes')
   assert.deepEqual(packages(), ['pytest', 'pytest_testmon'])
 
-  rmSync(join(project, '.agent_sessions/guardrails/tests'), { recursive: true })
+  rmSync(join(project, '.asm/guardrails/tests'), { recursive: true })
   // pip accepts each spelling of the name. This fake accepts only one.
   writeFileSync(join(project, 'bin/packages.json'), '["pytest","pytest-testmon"]')
   const prune = await agent('prune', '--yes')

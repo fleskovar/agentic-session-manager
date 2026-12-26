@@ -28,7 +28,7 @@ export class PythonTests extends TestGuardrail {
 
   async #checkTestmon({ tools, run }: GuardrailContext): Promise<GuardrailResult> {
     const { code, output } = await run(`${tools.python ?? 'python'} -c "import testmon"`)
-    return code === 0 ? ALLOW : block(`pytest-testmon is not available. Run "agent guardrails install".\n${output}`)
+    return code === 0 ? ALLOW : block(`pytest-testmon is not available. Run "asm guardrails install".\n${output}`)
   }
 
   async #runTests({ project, tools, options, run }: GuardrailContext): Promise<GuardrailResult> {

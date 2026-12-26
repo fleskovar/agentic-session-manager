@@ -1,6 +1,6 @@
-session_type: SESSION_TYPE   # a name from "agent session list" or "agent session templates"
+session_type: SESSION_TYPE   # a name from "asm session list" or "asm session templates"
 identity: ID_OF_AGENT        # the id of this agent on the board. "lpm team" prints the ids
-provider: { command: [agent, provider, lpm] }
+provider: { command: [asm, provider, lpm] }
 # board: ~/boards/shop       # the folder with the light-plan board. The default is the board of the main checkout
 commit: true                 # false: the agent changes no file
 poll_interval: 30s           # the time between two searches for a ticket

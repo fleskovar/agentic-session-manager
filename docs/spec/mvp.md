@@ -1,11 +1,11 @@
-# Agent sessions: MVP specification
+# Agentic Session Manager: MVP specification
 
 Status: baseline, 2026-12-25.
 If the two documents disagree, obey this document.
 
 ## 1. Purpose
 
-`agent` is a command-line tool. It starts an OpenCode agent on a project with a selected set of skills, sub-agents, MCP servers and guardrails. The project folder does not change. The set comes from a temporary folder.
+`asm` is a command-line tool. It starts an OpenCode agent on a project with a selected set of skills, sub-agents, MCP servers and guardrails. The project folder does not change. The set comes from a temporary folder.
 
 ## 2. Terms
 
@@ -39,7 +39,7 @@ If the two documents disagree, obey this document.
 ## 4. Files
 
 ```text
-.agent_sessions/
+.asm/
 ├─ config.yml                      paths of external tools
 ├─ guardrails/<name>/guardrail.yml  and, if necessary, guardrail.ts
 ├─ session_types/<name>.session.yml
@@ -92,7 +92,7 @@ dependencies:               # packages in the project
 ```yaml
 session_type: developer       # with flavors: developer+python+game-dev
 identity: RS-2                # the agent on the board
-provider: { command: [agent, provider, lpm], options: {} }
+provider: { command: [asm, provider, lpm], options: {} }
 board: ../plan                # optional: the folder with the light-plan board
 poll_interval: 30s
 idle_timeout: 30m             # the worker exits after this time without a ticket
@@ -109,7 +109,7 @@ route:                        # ticket metadata to session parameters
 
 ### 4.4 Squad file
 
-`.agent_sessions/squads/<name>.squad.yml` defines the agents of a squad:
+`.asm/squads/<name>.squad.yml` defines the agents of a squad:
 
 ```yaml
 description: Builds the web shop
@@ -128,8 +128,8 @@ An agent can also have each key of a worker file, except `identity`. The default
 
 ### 5.1 Sessions
 
-- **S1.** `agent session list` prints each session type and its description.
-- **S2.** `agent session new <name>` creates the session folder, installs the agent package, runs `setup`, and starts OpenCode in the project folder.
+- **S1.** `asm session list` prints each session type and its description.
+- **S2.** `asm session new <name>` creates the session folder, installs the agent package, runs `setup`, and starts OpenCode in the project folder.
 - **S3.** The tool writes no file in the project folder, except files that `setup` commands or guardrails write. After your agreement, it also writes the packages of the guardrails in `pyproject.toml` or `package.json`.
 - **S4.** `project_assets: none` hides project skills, sub-agents, plugins, MCP servers and instructions. `instructions` hides the same assets, but loads the root `AGENTS.md`, or `CLAUDE.md` if there is no `AGENTS.md`. These two values also hide the personal skills of the user. `all` hides no project asset.
 - **S5.** Each session has a different folder. Two sessions of one project can run at the same time.
@@ -140,7 +140,7 @@ An agent can also have each key of a worker file, except `identity`. The default
 - **S9.** `--overrides-file` (`-of`) merges a YAML file over the session type. `--guardrails-disable` and `--guardrails-enable` change the guardrails of one session.
 - **S11.** `--prompt <text>` does one task with no person present, then exits. The worker uses the same path.
 - **S12.** No agent file can override a `deny` rule of the session type.
-- **S10.** `agent session guardrails <name>` lists the guardrails of a session type.
+- **S10.** `asm session guardrails <name>` lists the guardrails of a session type.
 - **S14.** `instructions` is a text for the agent, in addition to the instructions of the packages and of the project.
 - **S15.** A session loads each `.ts` and `.js` file in the folder `session_types/<name>/plugins` as an OpenCode plugin. It does not load the plugins of other session types.
 - **S16.** A file in the old layout, `session_types/<name>/session.yml`, stops each command that reads the session types. The message gives the command that moves the file.
@@ -158,7 +158,7 @@ An agent can also have each key of a worker file, except `identity`. The default
 - **G4.** After `max_blocks` consecutive blocks on `stop`, the session ends as failed. The default is 3. An interactive session shows the guardrail that fails. A worker escalates the ticket.
 - **G5.** A guardrail can keep state for the duration of a session.
 - **G6.** All `stop` guardrails run, and the agent receives all reasons in one message.
-- **G7.** `agent guardrails install` installs the dependencies of the guardrails after confirmation. `agent guardrails prune` offers to delete dependencies that no guardrail needs. The tool deletes only dependencies that it installed.
+- **G7.** `asm guardrails install` installs the dependencies of the guardrails after confirmation. `asm guardrails prune` offers to delete dependencies that no guardrail needs. The tool deletes only dependencies that it installed.
 - **G8.** A built-in guardrail names its own packages. An entry in `dependencies` replaces the built-in entry for the same package. A package with a wrong version is missing.
 - **G9.** The start of a session, a worker or a squad checks the packages of the guardrails that it uses. With a terminal, the tool asks and installs them. Without a terminal, the start stops, and the message names the command.
 - **G10.** The tool lists the Python packages that it installed in the dependency group `guardrails` of `pyproject.toml`. It changes no other value of the file.
@@ -177,7 +177,7 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 
 ### 5.3 Worker
 
-- **W1.** `agent session new <name> --worker <file>` starts a worker. `agent run <file>` does the same with the session type in the file.
+- **W1.** `asm session new <name> --worker <file>` starts a worker. `asm run <file>` does the same with the session type in the file.
 - **W2.** The worker calls the provider with one of the operations `next`, `complete` or `fail`. The input is one JSON object on stdin. The output is one JSON object on stdout.
 - **W3.** `next` claims a ticket and returns `id`, `title`, `prompt` and `metadata`, or returns `{"ticket": null}`.
 - **W4.** The worker calls `complete` only after all `stop` guardrails allow.
@@ -190,39 +190,39 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 - **W11.** `idle_timeout` and Ctrl+C stop the worker. Ctrl+C does not lose the changes of the current ticket.
 - **W12.** The agent of a worker can call the tool `ask_for_help` with a reason. The session ends, the `stop` guardrails do not run, and the worker escalates the ticket.
 - **W13.** A session error that no guardrail caused returns the ticket to the queue and stops the worker with exit code 1. Thus a model provider that is not available does not escalate all tickets.
-- **W14.** A worker session denies `git commit`, and always restores changes in `.agent_sessions/`. It denies `git push`, unless a rule of the session type names `git push`.
+- **W14.** A worker session denies `git commit`, and always restores changes in `.asm/`. It denies `git push`, unless a rule of the session type names `git push`.
 - **W15.** The `lpm` provider gives a finished feature or epic to its assignee as a review. When the review adds a ticket, the feature stays open, and the review starts again after that ticket.
 - **W16.** With `max_turns`, a ticket that agents took more often starts no session and waits for a person. The count starts again after a person clears the flag.
 - **W17.** With `max_cost`, the worker stops after the ticket that reaches this cost. A session without a cost gives a warning.
 
 ### 5.4 Worktrees
 
-- **T1.** `agent worktree new <name>` creates a git worktree. The key `worktree` in `config.yml` lists the paths to `link`, the paths to `copy` and the commands to `run`.
+- **T1.** `asm worktree new <name>` creates a git worktree. The key `worktree` in `config.yml` lists the paths to `link`, the paths to `copy` and the commands to `run`.
 - **T2.** `--no-link` copies nothing and links nothing. It runs the `install` commands and the `run` commands. The `install` commands run only here, because `npm ci` would delete the packages of the project through a link. Use it for an independent environment.
 
 ### 5.5 Setup
 
-- **P1.** `agent session templates` prints the ready-made session types. `agent session list` names those that the project does not have, on stderr.
-- **P2.** `agent session add <name>...` copies ready-made session types and their guardrails into the project. `agent session new <name>` does this first when the project does not have the type. Without a name, each command shows a list. When the project has the type, both commands use the files of the project.
+- **P1.** `asm session templates` prints the ready-made session types. `asm session list` names those that the project does not have, on stderr.
+- **P2.** `asm session add <name>...` copies ready-made session types and their guardrails into the project. `asm session new <name>` does this first when the project does not have the type. Without a name, each command shows a list. When the project has the type, both commands use the files of the project.
 - **P3.** The guardrail `tests` gets the test command that the tool finds, after a question. `--test-command` gives a different command. Without a command, the tool writes no file.
-- **P4.** `agent worker new <name>` creates a worker file with placeholders. `--interactive` asks questions and writes the answers.
-- **P5.** `agent squad new <name> <developer type>...` creates the squad file, the session types, the guardrails, `config.yml` and the members of the board. It stops when the squad file exists. `--board` writes the key `board` in the squad file. A developer can have flavors: `developer+python` makes the agent `python-developer`. The senior developer gets the flavors of the developers that its session type also has.
+- **P4.** `asm worker new <name>` creates a worker file with placeholders. `--interactive` asks questions and writes the answers.
+- **P5.** `asm squad new <name> <developer type>...` creates the squad file, the session types, the guardrails, `config.yml` and the members of the board. It stops when the squad file exists. `--board` writes the key `board` in the squad file. A developer can have flavors: `developer+python` makes the agent `python-developer`. The senior developer gets the flavors of the developers that its session type also has.
 - **P6.** No setup command replaces a file.
 
 ### 5.6 Squads
 
-- **Q1.** `agent squad up <name>` adds the agents and the roles of the file to the board. It changes no person and no role that the board has, except that a person gets the role of the file.
+- **Q1.** `asm squad up <name>` adds the agents and the roles of the file to the board. It changes no person and no role that the board has, except that a person gets the role of the file.
 - **Q2.** The command starts one worker for each agent, each in the worktree with the name of the agent. With names of agents, it starts only these agents.
 - **Q3.** A ticket or a review with a role as its assignee goes to a free agent with this role. A ticket with an agent as its assignee goes only to that agent.
 - **Q4.** The command checks the full file first: the keys, the session types, the flavors, the helpers, and names that the board cannot distinguish. An error starts no agent and changes no board.
 - **Q5.** Ctrl+C stops all agents. Each one saves its changes and returns its ticket. An agent that fails does not stop the others, and the exit code is then 1.
-- **Q6.** `agent run <squad>/<agent>` runs one agent in the present folder.
+- **Q6.** `asm run <squad>/<agent>` runs one agent in the present folder.
 - **Q7.** A squad has one board. A session type that names a different board stops the command.
 
 ### 5.7 Records
 
 - **R1.** Each session appends one JSON record to a log outside the project folder. The record contains the session type, the model, the duration, the cost, the tokens, the tools, the skills, the sub-agents and the guardrail results.
-- **R2.** `agent stats` prints totals for each session type and model.
+- **R2.** `asm stats` prints totals for each session type and model.
 
 ## 6. Security
 

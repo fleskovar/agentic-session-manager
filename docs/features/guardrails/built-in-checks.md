@@ -55,4 +55,4 @@ options:
 
 ## Tools
 
-The guardrails use `tools.python`, `tools.dotnet` and `tools.cdec` from `.agent_sessions/config.yml`. The defaults are `python`, `dotnet` and `cdec`.
+The guardrails use `tools.python`, `tools.dotnet` and `tools.cdec` from `.asm/config.yml`. The defaults are `python`, `dotnet` and `cdec`.

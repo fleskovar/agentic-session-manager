@@ -4,14 +4,14 @@ A person selects checks that control the agent during a session. A failed check 
 
 ## Behavior
 
-- A session type lists its guardrails. An entry is a folder in `.agent_sessions/guardrails/` or a built-in check.
+- A session type lists its guardrails. An entry is a folder in `.asm/guardrails/` or a built-in check.
 - An entry can have [options](guardrails/session-options.md). One session can use a guardrail more than one time, with different options.
-- `agent session guardrails <name>` prints them. `--guardrails-disable` and `--guardrails-enable` change them for one session.
+- `asm session guardrails <name>` prints them. `--guardrails-disable` and `--guardrails-enable` change them for one session.
 - `use: command` runs a command on the hook in `on`. An exit code that is not 0 blocks. `fix` runs first.
 - `use: protected-files` restores changed files after each tool call and when the agent stops.
 - `use: coverage-floor`, `python-tests`, `csharp-tests` and `cdec` are described in [Built-in checks](guardrails/built-in-checks.md).
 - The tool checks the [packages](guardrails/packages.md) of the guardrails when a session, a worker or a squad starts, and offers to install what is missing.
-- `agent guardrails install` and `agent guardrails prune` install and delete the packages for all guardrails of the project. `--yes` skips the question.
+- `asm guardrails install` and `asm guardrails prune` install and delete the packages for all guardrails of the project. `--yes` skips the question.
 - `use: ./guardrail.ts` runs a function that returns `allow`, or `block` with a reason.
 - After `max_blocks` consecutive blocks on `stop`, the agent writes a report, and the session ends with exit code 1.
 - In an interactive session, `protected-files` also restores a change that a person makes.

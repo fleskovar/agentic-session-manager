@@ -15,7 +15,7 @@ import { BoardLocation } from '../infrastructure/tickets/board-location.ts'
 import { Roster } from '../infrastructure/tickets/roster.ts'
 import { SQUAD_FILE_END, SquadFile, SQUADS } from '../infrastructure/tickets/squad-file.ts'
 import { SquadRunner } from './squad-runner.ts'
-import { findSettings, mainProjectFolder } from './worktree.ts'
+import { lookForSettings, mainProjectFolder } from './worktree.ts'
 
 /** The guardrail that needs a command of the project. */
 const TESTS = 'tests'
@@ -41,13 +41,13 @@ export interface SquadOptions {
 export class ProjectSetup {
   readonly #templates = new Templates()
   readonly #testCommands = new TestCommandFinder()
-  /** The folder that contains, or will contain, the folder .agent_sessions. */
+  /** The folder that contains, or will contain, the folder .asm. */
   readonly project: string
   readonly #interviewer: Interviewer
 
   /** Uses the closest project with settings. Without one, `folder` becomes the project. */
   constructor(folder: string, interviewer: Interviewer) {
-    this.project = this.#findProject(folder)
+    this.project = lookForSettings(folder) ?? folder
     this.#interviewer = interviewer
   }
 
@@ -125,14 +125,14 @@ export class ProjectSetup {
 
   /** The agents in a worktree need the dependencies that git ignores. */
   #addProjectConfig(): void {
-    const file = join(this.project, '.agent_sessions/config.yml')
+    const file = join(this.project, '.asm/config.yml')
     if (existsSync(file)) {
-      console.error('Kept   .agent_sessions/config.yml')
+      console.error('Kept   .asm/config.yml')
       return
     }
     const link = DEPENDENCY_FOLDERS.filter((name) => existsSync(join(this.project, name)) && spawnSync('git', ['check-ignore', '--quiet', name], { cwd: this.project }).status === 0)
     writeFileSync(file, stringify({ worktree: { link, copy: [], run: [] } }))
-    console.error('Added  .agent_sessions/config.yml')
+    console.error('Added  .asm/config.yml')
   }
 
   /** A session type of the project has priority over the ready-made type with the same name. */
@@ -149,17 +149,8 @@ export class ProjectSetup {
     return Object.fromEntries(Object.entries(settings).map(([key, value]) => [key, value === undefined ? '' : stringify(value, { collectionStyle: 'flow', lineWidth: 0 }).trim()]))
   }
 
-  #findProject(folder: string): string {
-    try {
-      return findSettings(folder)
-    } catch (error) {
-      if (error instanceof UserError) return folder
-      throw error
-    }
-  }
-
   #setTestCommand(command: string): void {
-    const file = join(this.project, '.agent_sessions/guardrails', TESTS, 'guardrail.yml')
+    const file = join(this.project, '.asm/guardrails', TESTS, 'guardrail.yml')
     // JSON text is also valid YAML text. The function prevents a special meaning of "$" in the command.
     writeFileSync(file, readFileSync(file, 'utf8').replace(TEST_COMMAND, () => JSON.stringify(command)))
   }

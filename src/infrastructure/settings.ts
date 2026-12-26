@@ -7,7 +7,10 @@ import type { SessionOverrides, SessionType } from '../domain/session.ts'
 import { SessionReference } from '../domain/session-reference.ts'
 import { UserError } from '../domain/user-error.ts'
 
-const SESSION_TYPES = '.agent_sessions/session_types'
+const SETTINGS = '.asm'
+const SESSION_TYPES = `${SETTINGS}/session_types`
+/** The settings folder of the earlier version, when the command was "agent". */
+const OLD_SETTINGS = '.agent_sessions'
 const SESSION_FILE_END = '.session.yml'
 
 const permissionRule = z.strictObject({
@@ -96,17 +99,32 @@ const projectConfig = z.strictObject({
 
 /** Finds the closest folder, from `start` to the root, that contains session types. */
 export function findProject(start: string): string {
+  const project = lookForProject(start)
+  if (!project) throw new UserError(`No folder ${SESSION_TYPES} in ${start} or in a folder above it.`)
+  return project
+}
+
+/** As findProject, but a project without settings gives nothing. Settings with the old name stop the command. */
+export function lookForProject(start: string): string | undefined {
   let folder = resolve(start)
   while (!existsSync(join(folder, SESSION_TYPES))) {
+    requireNewName(folder)
     const parent = dirname(folder)
-    if (parent === folder) throw new UserError(`No folder ${SESSION_TYPES} in ${start} or in a folder above it.`)
+    if (parent === folder) return undefined
     folder = parent
   }
   return folder
 }
 
+/** Without this message, a command could create a second settings folder and ignore the first one. */
+function requireNewName(folder: string): void {
+  const old = join(folder, OLD_SETTINGS)
+  if (!existsSync(join(old, 'session_types'))) return
+  throw new UserError(`The command "agent" is now "asm", and the settings folder ${OLD_SETTINGS} is now ${SETTINGS}. Move the folder:\n  mv -n "${old}" "${join(folder, SETTINGS)}"`)
+}
+
 export function loadProjectConfig(project: string): ProjectConfig {
-  const file = join(project, '.agent_sessions/config.yml')
+  const file = join(project, '.asm/config.yml')
   return existsSync(file) ? readYaml(file, projectConfig) : projectConfig.parse({})
 }
 

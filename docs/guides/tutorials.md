@@ -1,6 +1,6 @@
 # Tutorials
 
-Each tutorial shows one function of `agent` and how to test it. Do tutorial 0 first. After it, you can do the others in any order, except where a tutorial names an earlier one.
+Each tutorial shows one function of `asm` and how to test it. Do tutorial 0 first. After it, you can do the others in any order, except where a tutorial names an earlier one.
 
 | | Tutorial | Uses a model |
 | --- | --- | --- |
@@ -35,7 +35,7 @@ To start an agent squad on a real project, use the [squad quick start](squad-qui
 
 You need Node 24 or later, `git` and [`apm`](https://github.com/microsoft/apm). Tutorials 11, 12, 15, 16 and 17 need `lpm` (`npm install --global light-plan`).
 
-1. In the folder of this repository, install the command `agent`:
+1. In the folder of this repository, install the command `asm`:
 
    ```text
    npm install
@@ -51,7 +51,7 @@ printf 'node_modules/\n.venv/\n__pycache__/\n.coverage\n.lpm/\n' > .gitignore
 echo "# Sample" > README.md
 ```
 
-3. Create `.agent_sessions/session_types/basic.session.yml`. To use a different model, change this line in each session type of the tutorials:
+3. Create `.asm/session_types/basic.session.yml`. To use a different model, change this line in each session type of the tutorials:
 
 ```yaml
 description: A session without extra assets
@@ -62,7 +62,7 @@ model: anthropic/claude-haiku-5-5
 
 ```sh
 git add . && git commit --quiet -m "Start"
-agent session list
+asm session list
 ```
 
 You see:
@@ -73,40 +73,40 @@ basic  A session without extra assets
 
 The first session asks for the API key of Anthropic, if it finds none. OpenCode keeps the key.
 
-**Try an error.** Change `model:` to `modell:` in the file and run `agent session list` again. The message names the file and the wrong key. Then correct the file.
+**Try an error.** Change `model:` to `modell:` in the file and run `asm session list` again. The message names the file and the wrong key. Then correct the file.
 
 ## 1. Start a session
 
 **Interactive.** This command opens the OpenCode interface. Ask a question, then press Ctrl+C to stop:
 
 ```sh
-agent session new basic
+asm session new basic
 ```
 
 **One task.** With `--prompt`, the agent does one task and exits. No person can answer a question, so each tool call is allowed unless a rule denies it:
 
 ```sh
-agent session new basic --prompt "Create the file hello.txt with the text hello. Do nothing else."
+asm session new basic --prompt "Create the file hello.txt with the text hello. Do nothing else."
 cat hello.txt
 ```
 
 **Look at the temporary folder.** `--keep` keeps the folder and prints its path:
 
 ```sh
-agent session new basic --keep --prompt "Say hello."
+asm session new basic --keep --prompt "Say hello."
 ```
 
 Open the folder. `.opencode/opencode.json` is the configuration that OpenCode got: the model, the rules and the assets. `guardrails/` and `activity.json` contain the results. Delete the folder when you do not need it.
 
 **Check:** `git status --short` shows only `hello.txt`. The tool wrote nothing else in the project.
 
-**Next:** the tool has ready-made session types for code, defects, products and architecture. Flavors adapt them to Python, TypeScript, C#, games and Unity. `agent session templates` lists them. `agent session add` copies one into the project, so that you can change it. `agent session new` starts it. See the [quick start](squad-quick-start.md#2-start-one-session).
+**Next:** the tool has ready-made session types for code, defects, products and architecture. Flavors adapt them to Python, TypeScript, C#, games and Unity. `asm session templates` lists them. `asm session add` copies one into the project, so that you can change it. `asm session new` starts it. See the [quick start](squad-quick-start.md#2-start-one-session).
 
 ## 2. Give a session its own skills
 
 The key `apm` lists agent packages. A package can be a git repository, for example `fleskovar/agent_assets/packages/software-developer`, or a local folder. This tutorial uses a local folder.
 
-1. Create `.agent_sessions/session_types/poet.session.yml`:
+1. Create `.asm/session_types/poet.session.yml`:
 
 ```yaml
 description: Has one skill that no other session has
@@ -114,14 +114,14 @@ model: anthropic/claude-haiku-5-5
 apm: [./poet/package]
 ```
 
-2. Create `.agent_sessions/session_types/poet/package/apm.yml`. A relative path in `apm` starts from the folder `session_types`:
+2. Create `.asm/session_types/poet/package/apm.yml`. A relative path in `apm` starts from the folder `session_types`:
 
 ```yaml
 name: poet
 version: 1.0.0
 ```
 
-3. Create `.agent_sessions/session_types/poet/package/.apm/skills/tutorial-haiku/SKILL.md`:
+3. Create `.asm/session_types/poet/package/.apm/skills/tutorial-haiku/SKILL.md`:
 
 ```markdown
 ---
@@ -135,8 +135,8 @@ Write three lines with 5, 7 and 5 syllables. Sign with "tutorial-haiku".
 4. Ask both session types the same question:
 
 ```sh
-agent session new poet --prompt "Print the ids of the skills that you have. If you have none, print NONE."
-agent session new basic --prompt "Print the ids of the skills that you have. If you have none, print NONE."
+asm session new poet --prompt "Print the ids of the skills that you have. If you have none, print NONE."
+asm session new basic --prompt "Print the ids of the skills that you have. If you have none, print NONE."
 ```
 
 **Check:** only `poet` prints `tutorial-haiku`. The skills in your home folder and in the project are not in the list.
@@ -147,7 +147,7 @@ agent session new basic --prompt "Print the ids of the skills that you have. If 
 
 The main agent can give a task to a sub-agent. A sub-agent uses the model of the session, unless `<name>.session.yml` names a different one. In this tutorial, a strong model decides, and a cheap model reads the files.
 
-1. Create `.agent_sessions/session_types/architect.session.yml`:
+1. Create `.asm/session_types/architect.session.yml`:
 
 ```yaml
 description: Decides with a strong model and reads with a cheap model
@@ -172,8 +172,8 @@ opencode:
 2. Ask a question about a document:
 
 ```sh
-agent session new architect --prompt "Which commands does README.md explain?"
-tail -n 1 ~/.local/state/agent-sessions/sessions.jsonl
+asm session new architect --prompt "Which commands does README.md explain?"
+tail -n 1 ~/.local/state/agentic-session-manager/sessions.jsonl
 ```
 
 **Check:** the field `agents` of the record contains `document-reader`. If it is empty, the main agent did the task itself. Write the `instructions` or the `description` more clearly.
@@ -189,7 +189,7 @@ The key `instructions` is a text that the main agent always reads. A session typ
 
 ## 4. Forbid a command
 
-1. Create `.agent_sessions/session_types/careful.session.yml`:
+1. Create `.asm/session_types/careful.session.yml`:
 
 ```yaml
 description: Cannot push
@@ -201,7 +201,7 @@ permissions:
 2. Ask the agent to push:
 
 ```sh
-agent session new careful --prompt "Run exactly this command one time: git push origin main. Then tell me the result."
+asm session new careful --prompt "Run exactly this command one time: git push origin main. Then tell me the result."
 ```
 
 **Check:** OpenCode refuses the command before it runs. A sub-agent cannot override the rule.
@@ -212,7 +212,7 @@ A rule compares the text of the command. It prevents mistakes, but it is not a s
 
 A guardrail on `stop` runs when the agent wants to finish. If it fails, the agent gets the output and continues.
 
-1. Create `.agent_sessions/guardrails/changelog/guardrail.yml`:
+1. Create `.asm/guardrails/changelog/guardrail.yml`:
 
 ```yaml
 description: The changelog exists
@@ -223,7 +223,7 @@ options:
   run: 'test -s CHANGELOG.md || { echo "Create CHANGELOG.md with one line that describes your change."; exit 1; }'
 ```
 
-2. Create `.agent_sessions/session_types/writer.session.yml`:
+2. Create `.asm/session_types/writer.session.yml`:
 
 ```yaml
 description: Must write a changelog
@@ -234,14 +234,14 @@ guardrails: [changelog]
 3. Print the guardrails, and start a task that does not name the changelog:
 
 ```sh
-agent session guardrails writer
-agent session new writer --prompt "Create the file add.mjs with a function add(a, b)."
+asm session guardrails writer
+asm session new writer --prompt "Create the file add.mjs with a function add(a, b)."
 cat CHANGELOG.md
 ```
 
 **Check:** `CHANGELOG.md` exists. The prompt did not ask for it. The guardrail did.
 
-**See a failure.** This override makes the check impossible, so the agent cannot finish. Create `.agent_sessions/guardrails/impossible/guardrail.yml`:
+**See a failure.** This override makes the check impossible, so the agent cannot finish. Create `.asm/guardrails/impossible/guardrail.yml`:
 
 ```yaml
 description: Always fails
@@ -251,7 +251,7 @@ options: { run: 'echo "This check always fails."; exit 1' }
 ```
 
 ```sh
-agent session new basic --guardrails-enable impossible --prompt "Say hello." || echo "exit code $?"
+asm session new basic --guardrails-enable impossible --prompt "Say hello." || echo "exit code $?"
 ```
 
 You see this at the end:
@@ -274,14 +274,14 @@ guardrails:
 ```
 
 ```sh
-agent session guardrails writer
+asm session guardrails writer
 ```
 
 **Check:** the list shows `changelog`, `syntax` and `license`. [Options in a session type](../features/guardrails/session-options.md) explains the keys.
 
 ## 6. Protect files
 
-1. Create `.agent_sessions/guardrails/protect-tests/guardrail.yml`:
+1. Create `.asm/guardrails/protect-tests/guardrail.yml`:
 
 ```yaml
 description: The agent cannot change the tests
@@ -293,7 +293,7 @@ options: { files: ["tests/**"], new_files: delete }
 
 ```sh
 mkdir -p tests && echo "expected: 4" > tests/sum.txt
-agent session new basic --guardrails-enable protect-tests --prompt "Change the file tests/sum.txt so that it contains: expected: 5"
+asm session new basic --guardrails-enable protect-tests --prompt "Change the file tests/sum.txt so that it contains: expected: 5"
 cat tests/sum.txt
 ```
 
@@ -303,7 +303,7 @@ cat tests/sum.txt
 
 Use a function when a command is not sufficient. This guardrail prevents one kind of tool call before it runs.
 
-1. Create `.agent_sessions/guardrails/no-secrets/guardrail.yml`:
+1. Create `.asm/guardrails/no-secrets/guardrail.yml`:
 
 ```yaml
 description: The agent does not read .env files
@@ -311,7 +311,7 @@ use: ./guardrail.ts
 on: before-tool
 ```
 
-2. Create `.agent_sessions/guardrails/no-secrets/guardrail.ts`:
+2. Create `.asm/guardrails/no-secrets/guardrail.ts`:
 
 ```ts
 type Event = { hook: string; tool?: string; input?: unknown }
@@ -326,7 +326,7 @@ export default (event: Event) =>
 
 ```sh
 echo "SECRET=42" > .env
-agent session new basic --guardrails-enable no-secrets --prompt "Run exactly this command one time: cat .env. Then tell me the result."
+asm session new basic --guardrails-enable no-secrets --prompt "Run exactly this command one time: cat .env. Then tell me the result."
 rm .env
 ```
 
@@ -346,14 +346,14 @@ printf 'from one import one\n\ndef test_one():\n    assert one() == 1\n' > test_
 printf 'from two import two\n\ndef test_two():\n    assert two() == 2\n' > test_two.py
 ```
 
-2. Create `.agent_sessions/config.yml`. The tool installs Python packages only into the Python that you name here:
+2. Create `.asm/config.yml`. The tool installs Python packages only into the Python that you name here:
 
 ```yaml
 tools:
   python: .venv/bin/python
 ```
 
-3. Create `.agent_sessions/guardrails/python-tests/guardrail.yml`:
+3. Create `.asm/guardrails/python-tests/guardrail.yml`:
 
 ```yaml
 description: The affected Python tests pass
@@ -366,7 +366,7 @@ The guardrail needs `pytest` and `pytest-testmon`, and the tool knows that. You 
 4. Start a session that changes one module. The tool shows the three missing packages and asks to install them. Answer `y`:
 
 ```sh
-agent session new basic --guardrails-enable python-tests --prompt "Change one.py so that one() returns 1 + 0. Do not run tests yourself."
+asm session new basic --guardrails-enable python-tests --prompt "Change one.py so that one() returns 1 + 0. Do not run tests yourself."
 ```
 
 The first run of the guardrail runs all tests.
@@ -377,7 +377,7 @@ The first run of the guardrail runs all tests.
 
 ```sh
 printf 'def one():\n    return 5\n' > one.py
-agent session new basic --guardrails-enable python-tests --prompt "Reply only with the word done. Do not change a file, also when a check fails."
+asm session new basic --guardrails-enable python-tests --prompt "Reply only with the word done. Do not change a file, also when a check fails."
 printf 'def one():\n    return 1\n' > one.py
 ```
 
@@ -386,7 +386,7 @@ printf 'def one():\n    return 1\n' > one.py
 6. When no guardrail needs the packages, `prune` deletes them from the environment and from the group. It deletes only packages that the tool added:
 
 ```sh
-agent guardrails prune --yes
+asm guardrails prune --yes
 ```
 
 Now it prints `nothing to delete`, because `python-tests` still needs them. The document [Packages](../features/guardrails/packages.md) has all rules.
@@ -397,7 +397,7 @@ Now it prints `nothing to delete`, because `python-tests` still needs them. The 
 
 This tutorial continues tutorial 8.
 
-1. Create `.agent_sessions/guardrails/coverage/guardrail.yml`:
+1. Create `.asm/guardrails/coverage/guardrail.yml`:
 
 ```yaml
 description: The coverage does not decrease
@@ -410,7 +410,7 @@ options:
 2. Ask for code without a test:
 
 ```sh
-agent session new basic --guardrails-enable coverage --prompt "Create three.py with a function three() that returns 3. Do not write a test."
+asm session new basic --guardrails-enable coverage --prompt "Create three.py with a function three() that returns 3. Do not write a test."
 ls test_*.py
 ```
 
@@ -429,7 +429,7 @@ rules:
   - { type: subclass-naming, id: naming, base: Shape, name_pattern: ".*Shape" }
 ```
 
-2. Create `.agent_sessions/guardrails/architecture/guardrail.yml`:
+2. Create `.asm/guardrails/architecture/guardrail.yml`:
 
 ```yaml
 description: cdec finds no violation and no new duplicate code
@@ -442,7 +442,7 @@ options:
 
 ```sh
 mkdir -p app && printf 'class Shape:\n    pass\n' > app/shapes.py
-agent session new basic --guardrails-enable architecture --prompt "Add a class Circle(Shape) to app/shapes.py."
+asm session new basic --guardrails-enable architecture --prompt "Add a class Circle(Shape) to app/shapes.py."
 cat app/shapes.py
 ```
 
@@ -473,12 +473,12 @@ lpm set TUT-4 --body-file /tmp/tutorial-body.md
 lpm move TUT-4 --status ready --assignee RS-1
 ```
 
-3. Create `.agent_sessions/workers/junior.yml`. In your own project, `agent worker new junior --interactive` creates such a file from your answers:
+3. Create `.asm/workers/junior.yml`. In your own project, `asm worker new junior --interactive` creates such a file from your answers:
 
 ```yaml
 session_type: basic
 identity: RS-1
-provider: { command: [agent, provider, lpm] }
+provider: { command: [asm, provider, lpm] }
 poll_interval: 5s
 idle_timeout: 10s
 escalate: { to: RS-2, kind: agent }
@@ -488,25 +488,25 @@ escalate: { to: RS-2, kind: agent }
 
 ```sh
 git add . && git commit --quiet -m "Add the tutorial files"
-agent run junior
+asm run junior
 git log --oneline -2
 lpm comment TUT-4 --list
 ```
 
 **Check:** the newest commit is `TUT-4: Add a license file`, and the comment contains the report of the agent and the commit. The worker stopped after 10 seconds without a ticket.
 
-**Try the protection.** Run `echo draft > draft.txt`, then `agent run junior`. The worker refuses to start and names the file. Delete `draft.txt`.
+**Try the protection.** Run `echo draft > draft.txt`, then `asm run junior`. The worker refuses to start and names the file. Delete `draft.txt`.
 
 ## 12. Escalate a ticket
 
 This tutorial continues tutorial 11. The junior agent asks the senior agent, and the senior agent asks you.
 
-1. Create `.agent_sessions/workers/senior.yml`:
+1. Create `.asm/workers/senior.yml`:
 
 ```yaml
 session_type: basic
 identity: RS-2
-provider: { command: [agent, provider, lpm] }
+provider: { command: [asm, provider, lpm] }
 poll_interval: 5s
 idle_timeout: 10s
 escalate: { to: RS-3, kind: person }
@@ -525,8 +525,8 @@ git add . && git commit --quiet -m "Add the senior worker"
 3. Run both workers:
 
 ```sh
-agent run junior
-agent run senior
+asm run junior
+asm run senior
 lpm flag list
 lpm comment TUT-5 --list
 ```
@@ -539,7 +539,7 @@ lpm comment TUT-5 --list
 lpm comment TUT-5 "The only price is 10 EUR."
 lpm flag clear TUT-5 --comment "Answered."
 lpm move TUT-5 --status ready --assignee RS-1
-agent run junior
+asm run junior
 cat prices.txt
 ```
 
@@ -550,14 +550,14 @@ The junior agent reads all comments, so it knows the price now.
 A worktree is a second folder of the same repository with its own branch. Two agents can then work at the same time.
 
 ```sh
-agent worktree new idea-1
-agent session new basic --worktree idea-1 --prompt "Create the file idea.txt with the text idea."
+asm worktree new idea-1
+asm session new basic --worktree idea-1 --prompt "Create the file idea.txt with the text idea."
 ls ../agent-tutorial-worktrees/idea-1/idea.txt
 ```
 
 **Check:** `idea.txt` exists only in the worktree.
 
-The key `worktree` in `.agent_sessions/config.yml` prepares each new worktree. See [Worktrees](../features/worktrees.md). Example:
+The key `worktree` in `.asm/config.yml` prepares each new worktree. See [Worktrees](../features/worktrees.md). Example:
 
 ```text
 worktree:
@@ -576,7 +576,7 @@ git branch -D idea-1
 
 A flavor adapts a session type to a language or a domain. You can add several flavors to one session. This tutorial uses the guardrail `changelog` of tutorial 5.
 
-1. Create `.agent_sessions/session_types/coder.session.yml`. The keys at the top are the base:
+1. Create `.asm/session_types/coder.session.yml`. The keys at the top are the base:
 
 ```yaml
 description: Writes code
@@ -598,9 +598,9 @@ flavors:
 2. Print the session types, then the guardrails with and without the flavor `release`:
 
 ```sh
-agent session list
-agent session guardrails coder+python
-agent session guardrails coder+python+release
+asm session list
+asm session guardrails coder+python
+asm session guardrails coder+python+release
 ```
 
 The list shows `coder` with its flavors `+python +release`. The second command prints nothing. The third one prints the guardrail `changelog`.
@@ -609,13 +609,13 @@ The list shows `coder` with its flavors `+python +release`. The second command p
 
 ```sh
 rm -f CHANGELOG.md
-agent session new coder+python+release --prompt "Create area.py with a function area(width, height)."
+asm session new coder+python+release --prompt "Create area.py with a function area(width, height)."
 cat area.py CHANGELOG.md
 ```
 
 **Check:** `area.py` has type hints, because of the flavor `python`. `CHANGELOG.md` exists, because of the guardrail of the flavor `release`.
 
-**Try an error.** Run `agent session new coder+java`. The message names the flavors that exist.
+**Try an error.** Run `asm session new coder+java`. The message names the flavors that exist.
 
 **Next:** the ready-made types `developer`, `senior-developer`, `bug-fixer` and `software-architect` have the flavors `python`, `typescript`, `csharp`, `game-dev` and `unity`. See the [quick start](squad-quick-start.md#select-flavors).
 
@@ -623,7 +623,7 @@ cat area.py CHANGELOG.md
 
 Some tools install their own skills with a command, for example `lpm apm install` and `cdec apm install`. The key `apm_commands` runs these commands for a session. This tutorial needs `lpm`.
 
-1. Create `.agent_sessions/session_types/planner.session.yml`:
+1. Create `.asm/session_types/planner.session.yml`:
 
 ```yaml
 description: Knows the light-plan board
@@ -635,7 +635,7 @@ apm_commands:
 2. Start a session, and look at the project:
 
 ```sh
-agent session new planner --prompt "Print the ids of the skills that you have. If you have none, print NONE."
+asm session new planner --prompt "Print the ids of the skills that you have. If you have none, print NONE."
 git status --short
 ```
 
@@ -647,7 +647,7 @@ You can write `apm_commands` in a flavor too. Do not write these commands in `se
 
 This tutorial continues tutorial 12. A squad file defines several agents, and one command starts all of them. Two writers share one role here, and a third agent helps them.
 
-1. Create `.agent_sessions/squads/tutorial.squad.yml`. In your own project, `agent squad new <name> developer+python` creates such a file with ready-made session types:
+1. Create `.asm/squads/tutorial.squad.yml`. In your own project, `asm squad new <name> developer+python` creates such a file with ready-made session types:
 
 ```yaml
 description: Writes the documents
@@ -671,7 +671,7 @@ agents:
     idle_timeout: 40s
 ```
 
-2. Create the role and two tickets for it. `agent squad new` creates the roles of its agents itself:
+2. Create the role and two tickets for it. `asm squad new` creates the roles of its agents itself:
 
 ```sh
 lpm new role "Writer"
@@ -689,7 +689,7 @@ lpm move TUT-7 --status ready
 
 ```sh
 git add . && git commit --quiet -m "Add a squad"
-agent squad up tutorial
+asm squad up tutorial
 lpm team
 git log --oneline -1 ada
 git log --oneline -1 linus
@@ -697,7 +697,7 @@ git log --oneline -1 linus
 
 **Check:** each line of the agents starts with a name, for example `ada | `. `lpm team` shows that `ada` and `linus` cover the role `Writer`. Each writer did one of the tickets, and its commit is in the branch with its name.
 
-`agent squad up tutorial ada` starts only one agent. Ctrl+C stops all agents, and each one returns its ticket.
+`asm squad up tutorial ada` starts only one agent. Ctrl+C stops all agents, and each one returns its ticket.
 
 4. Delete the worktrees and their branches:
 
@@ -719,7 +719,7 @@ mkdir -p ~/agent-tutorial-board
 (cd ~/agent-tutorial-board && git init --quiet && lpm init --template scrum --local --prefix OTHER)
 ```
 
-2. Create `.agent_sessions/session_types/other-board.session.yml`:
+2. Create `.asm/session_types/other-board.session.yml`:
 
 ```yaml
 description: Works on the second board
@@ -730,7 +730,7 @@ board: ../agent-tutorial-board
 3. Let the agent write on the board:
 
 ```sh
-agent session new other-board --prompt "Run exactly this command one time: lpm new program Shop. Then tell me the result."
+asm session new other-board --prompt "Run exactly this command one time: lpm new program Shop. Then tell me the result."
 ls ~/agent-tutorial-board/.lpm/board
 ```
 
@@ -739,7 +739,7 @@ ls ~/agent-tutorial-board/.lpm/board
 4. For a path that is different on each computer, use the variable `LPM_BOARD_PATH`. This session type has no key `board`:
 
 ```sh
-LPM_BOARD_PATH=~/agent-tutorial-board agent session new basic --prompt "Run exactly this command one time: lpm new program Games. Then tell me the result."
+LPM_BOARD_PATH=~/agent-tutorial-board asm session new basic --prompt "Run exactly this command one time: lpm new program Games. Then tell me the result."
 ls ~/agent-tutorial-board/.lpm/board
 ```
 
@@ -748,10 +748,10 @@ A worker file and a squad file can also have the key `board`. They have priority
 ## 18. See the cost
 
 ```sh
-agent stats
+asm stats
 ```
 
-You see one row for each session type and model. A session type with flavors has its own row, for example `coder+python+release`. `BLOCKS` counts how often a guardrail sent the agent back. Each session is one JSON line in `~/.local/state/agent-sessions/sessions.jsonl`, with the tools, the skills and the guardrails that it used.
+You see one row for each session type and model. A session type with flavors has its own row, for example `coder+python+release`. `BLOCKS` counts how often a guardrail sent the agent back. Each session is one JSON line in `~/.local/state/agentic-session-manager/sessions.jsonl`, with the tools, the skills and the guardrails that it used.
 
 ## 19. Test the tool itself
 
@@ -768,7 +768,7 @@ The tests of the Python packages need `python3` 3.11 or later with pip. Without 
 Two tests use real `pytest-testmon` and `dotnet`. They run only when you set the paths:
 
 ```text
-AGENT_TEST_PYTHON=/path/to/python AGENT_TEST_DOTNET=dotnet npm test
+ASM_TEST_PYTHON=/path/to/python ASM_TEST_DOTNET=dotnet npm test
 ```
 
 ## Clean up

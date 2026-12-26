@@ -39,13 +39,13 @@ export class GuardrailPackages {
       if (missing.length === 0) continue
       const need = `The guardrails need these ${manager.language} packages: ${GuardrailPackages.#describe(missing)}.`
       if (!this.#person.isPresent || !await this.#person.confirm(`${need}\nInstall them now?`)) {
-        throw new UserError(`${need} To install them: agent guardrails install`)
+        throw new UserError(`${need} To install them: asm guardrails install`)
       }
       this.#install(manager, missing)
     }
   }
 
-  /** The command "agent guardrails install". */
+  /** The command "asm guardrails install". */
   async install(): Promise<void> {
     for (const manager of this.#managers) {
       if (this.#needed(manager).length === 0) continue
@@ -55,7 +55,7 @@ export class GuardrailPackages {
     }
   }
 
-  /** The command "agent guardrails prune". */
+  /** The command "asm guardrails prune". */
   async prune(): Promise<void> {
     for (const manager of this.#managers) {
       const unused = manager.unused(this.#needed(manager))

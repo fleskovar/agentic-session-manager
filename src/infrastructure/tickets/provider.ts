@@ -57,8 +57,8 @@ export class Provider implements TicketProvider {
 }
 
 function runProvider(command: string[], cwd: string, input: string): Promise<string> {
-  // "agent" is this program, also when it is not in PATH.
-  const [program = '', ...args] = command[0] === 'agent' ? [process.execPath, CLI, ...command.slice(1)] : command
+  // "asm" is this program, also when it is not in PATH.
+  const [program = '', ...args] = command[0] === 'asm' ? [process.execPath, CLI, ...command.slice(1)] : command
   return new Promise((resolve, reject) => {
     // In its own process group, so that Ctrl+C does not stop a change of the board.
     const child = spawn(program, args, { cwd, detached: true, stdio: ['pipe', 'pipe', 'inherit'], timeout: TIMEOUT_MS })

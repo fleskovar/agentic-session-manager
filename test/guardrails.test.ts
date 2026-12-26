@@ -5,7 +5,7 @@ import { after, before, describe, test } from 'node:test'
 import { startFakeModel, type FakeModel } from './fake-model.ts'
 import { createSessionProject } from './session-project.ts'
 
-const guardrail = (name: string) => `.agent_sessions/guardrails/${name}/guardrail.yml`
+const guardrail = (name: string) => `.asm/guardrails/${name}/guardrail.yml`
 
 describe('guardrails in a session', { concurrency: 4 }, () => {
   let model: FakeModel
@@ -24,7 +24,7 @@ describe('guardrails in a session', { concurrency: 4 }, () => {
       settings: 'guardrails: [twice]\n',
       files: {
         [guardrail('twice')]: 'use: ./guardrail.ts\n',
-        '.agent_sessions/guardrails/twice/guardrail.ts': `type State = { calls?: number }
+        '.asm/guardrails/twice/guardrail.ts': `type State = { calls?: number }
 export default (_event: unknown, { state }: { state: State }) => {
   state.calls = (state.calls ?? 0) + 1
   return state.calls > 2 ? { verdict: 'allow' } : { verdict: 'block', reason: \`problem \${state.calls}\` }
@@ -100,7 +100,7 @@ export default (_event: unknown, { state }: { state: State }) => {
       settings: 'guardrails: [node-only]\n',
       files: {
         [guardrail('node-only')]: 'use: ./guardrail.ts\n',
-        '.agent_sessions/guardrails/node-only/guardrail.ts': `if ('Bun' in globalThis) throw new Error('OpenCode cannot load this file')
+        '.asm/guardrails/node-only/guardrail.ts': `if ('Bun' in globalThis) throw new Error('OpenCode cannot load this file')
 export default () => ({ verdict: 'allow' })`,
       },
     })

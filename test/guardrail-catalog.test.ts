@@ -8,7 +8,7 @@ import { startFakeModel, type FakeModel } from './fake-model.ts'
 import { createSessionProject } from './session-project.ts'
 import { createFolder, sessionFile } from './support.ts'
 
-const guardrailFile = (name: string) => `.agent_sessions/guardrails/${name}/guardrail.yml`
+const guardrailFile = (name: string) => `.asm/guardrails/${name}/guardrail.yml`
 const TESTS = 'description: The tests pass\nuse: command\nmax_blocks: 1\noptions: { run: npm test, timeout: 60 }\n'
 
 /** The guardrails of the session type "dev" with this list, as the tool loads them. */
@@ -43,7 +43,7 @@ describe('guardrail options in a session type', () => {
   })
 
   test('a TypeScript guardrail gets the options of its entry', () => {
-    const files = { [guardrailFile('size')]: 'use: ./guardrail.ts\noptions: { lines: 100, folder: src }\n', '.agent_sessions/guardrails/size/guardrail.ts': '' }
+    const files = { [guardrailFile('size')]: 'use: ./guardrail.ts\noptions: { lines: 100, folder: src }\n', '.asm/guardrails/size/guardrail.ts': '' }
     assert.deepEqual(load('[{ use: size, options: { lines: 200 } }]', files)[0]?.options, { lines: 200, folder: 'src' })
   })
 

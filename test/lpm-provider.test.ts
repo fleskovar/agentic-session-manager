@@ -299,7 +299,7 @@ describe('lpm provider', { concurrency: 5 }, () => {
       settings: 'guardrails: [check]\n',
       files: {
         '.gitignore': '.lpm\n',
-        '.agent_sessions/guardrails/check/guardrail.yml': 'use: command\nmax_blocks: 0\noptions: { run: "test ! -e bad.txt" }\n',
+        '.asm/guardrails/check/guardrail.yml': 'use: command\nmax_blocks: 0\noptions: { run: "test ! -e bad.txt" }\n',
         ...worker('junior', 'RS-1', '{ to: RS-2, kind: agent }'),
         ...worker('senior', 'RS-2', '{ to: RS-3, kind: person }'),
       },
@@ -332,9 +332,9 @@ describe('lpm provider', { concurrency: 5 }, () => {
 
 function worker(name: string, identity: string, escalate: string): Record<string, string> {
   return {
-    [`.agent_sessions/workers/${name}.yml`]: `session_type: dev
+    [`.asm/workers/${name}.yml`]: `session_type: dev
 identity: ${identity}
-provider: { command: [agent, provider, lpm] }
+provider: { command: [asm, provider, lpm] }
 poll_interval: 1s
 idle_timeout: 1s
 escalate: ${escalate}

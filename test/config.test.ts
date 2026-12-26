@@ -53,14 +53,14 @@ test('an unknown session name lists the available names', async () => {
 
 // S7: a session name is a part of a file name. It must not reach files outside session_types.
 test('a session name cannot leave the session_types folder', async () => {
-  const project = createFolder({ [sessionFile('reviewer')]: MODEL, '.agent_sessions/outside.session.yml': MODEL })
+  const project = createFolder({ [sessionFile('reviewer')]: MODEL, '.asm/outside.session.yml': MODEL })
   const result = await runAgent(project, ['session', 'new', '../outside', '--prompt', 'hi'])
   assert.equal(result.code, 1)
   assert.match(result.stderr, /reviewer/)
 })
 
 test('a session type in the old layout stops the command, and the message gives the command that moves it', async () => {
-  const old = '.agent_sessions/session_types/old type/session.yml'
+  const old = '.asm/session_types/old type/session.yml'
   const project = createFolder({ [sessionFile('reviewer')]: MODEL, [old]: MODEL })
   const result = await runAgent(project, ['session', 'list'])
   assert.equal(result.code, 1)
@@ -203,8 +203,8 @@ flavors:
   test('session list shows the flavors, and session guardrails accepts them', async () => {
     const folder = createFolder({
       [sessionFile('developer')]: FLAVORS,
-      '.agent_sessions/guardrails/tests/guardrail.yml': 'use: command\noptions: { run: a }\n',
-      '.agent_sessions/guardrails/lint/guardrail.yml': 'use: command\noptions: { run: b }\n',
+      '.asm/guardrails/tests/guardrail.yml': 'use: command\noptions: { run: a }\n',
+      '.asm/guardrails/lint/guardrail.yml': 'use: command\noptions: { run: b }\n',
     })
     assert.equal((await runAgent(folder, ['session', 'list'])).stdout, 'developer  Writes code  +python +game-dev\n')
     assert.match((await runAgent(folder, ['session', 'guardrails', 'developer+python'])).stdout, /^tests .*\nlint /)

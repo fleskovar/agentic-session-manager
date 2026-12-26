@@ -12,7 +12,7 @@ You need Node 24 or later, `git`, and:
 
 | Tool | Command | Necessary for |
 | --- | --- | --- |
-| `agent` | In the folder of this repository: `npm install`, then `npm link` | All |
+| `asm` | In the folder of this repository: `npm install`, then `npm link` | All |
 | `apm` | See <https://github.com/microsoft/apm> | All |
 | `claude` | See <https://claude.com/claude-code> | The session types that use Claude Opus |
 | `lpm` | `npm install --global light-plan` | Workers and squads |
@@ -29,10 +29,10 @@ A session type is a small set of files. Copy it into your project, change it if 
 Go to your project, and select a session type from the list:
 
 ```sh
-agent session add
+asm session add
 ```
 
-You can also give one or more names, for example `agent session add developer`. `agent session templates` prints all names:
+You can also give one or more names, for example `asm session add developer`. `asm session templates` prints all names:
 
 | Session type | Work | Model |
 | --- | --- | --- |
@@ -45,7 +45,7 @@ You can also give one or more names, for example `agent session add developer`. 
 
 The command copies two kinds of files:
 
-| File in `.agent_sessions` | Content |
+| File in `.asm` | Content |
 | --- | --- |
 | `session_types/<name>.session.yml` | The model, the instructions, the packages, the permissions and the names of the guardrails |
 | `guardrails/<name>/guardrail.yml` | A guardrail: a hook that checks the work. The agent cannot finish while a check fails |
@@ -55,7 +55,7 @@ The developers have the guardrail `tests`. The tool looks for the test command o
 ### Start it
 
 ```sh
-agent session new developer
+asm session new developer
 ```
 
 If an account is missing, the command names it, and the login starts immediately:
@@ -68,7 +68,7 @@ If an account is missing, the command names it, and the login starts immediately
 
 OpenCode and Claude Code keep the logins, so the next start asks nothing. A session with Claude Opus does not use `ANTHROPIC_API_KEY`, so Opus does not cost API money.
 
-To replace an account, for example after a wrong key, use `agent login anthropic`.
+To replace an account, for example after a wrong key, use `asm login anthropic`.
 
 ### Look at the files and change them
 
@@ -109,11 +109,11 @@ To try a change without a change to the file, write only the changed keys in a d
 A flavor adapts a session type to a language or a domain. Add its name after the session type with `+`. You can add more than one:
 
 ```sh
-agent session new developer+python
-agent session new developer+csharp+game-dev
+asm session new developer+python
+asm session new developer+csharp+game-dev
 ```
 
-`developer`, `senior-developer`, `bug-fixer` and `software-architect` have the flavors `python`, `typescript`, `csharp`, `game-dev` and `unity`. `agent session list` shows the flavors of your files.
+`developer`, `senior-developer`, `bug-fixer` and `software-architect` have the flavors `python`, `typescript`, `csharp`, `game-dev` and `unity`. `asm session list` shows the flavors of your files.
 
 The keys at the top of the file are the base, and each session uses them. A flavor adds its settings to the base. For example, this flavor in `developer.session.yml` adds a guardrail, a command and a text for work on a database:
 
@@ -149,7 +149,7 @@ apm_commands:
 
 ### Add a plugin
 
-Use a guardrail to block a tool call or to check the work. Use an OpenCode plugin for other changes, for example a new tool. This file, `.agent_sessions/session_types/developer/plugins/clock.ts`, gives the agent a tool that returns the time:
+Use a guardrail to block a tool call or to check the work. Use an OpenCode plugin for other changes, for example a new tool. This file, `.asm/session_types/developer/plugins/clock.ts`, gives the agent a tool that returns the time:
 
 ```ts
 export default {
@@ -177,8 +177,8 @@ grep "failed to load plugin" ~/.local/share/opencode/log/opencode.log
 ### Start the session
 
 ```sh
-agent session list                   # the session types of your project and their flavors
-agent session new developer+python   # starts the type with the files of your project
+asm session list                   # the session types of your project and their flavors
+asm session new developer+python   # starts the type with the files of your project
 ```
 
 ### Refine an idea before you build it
@@ -186,7 +186,7 @@ agent session new developer+python   # starts the type with the files of your pr
 Start the type `technical-product-manager` without `--prompt`, because it asks you questions:
 
 ```sh
-agent session new technical-product-manager
+asm session new technical-product-manager
 ```
 
 Describe your idea, or name a document with requirements to review. The agent asks numbered questions in rounds and recommends an answer for each one. To select the interview yourself, write one of these at the start of your message:
@@ -201,15 +201,15 @@ The agent can edit only `docs` and the glossary with its edit tools. When you ag
 ### Find the cause of a failure
 
 ```sh
-agent session new bug-fixer                              # finds the cause and corrects it
-agent session new bug-fixer --guardrails-disable tests   # to find only the cause
+asm session new bug-fixer                              # finds the cause and corrects it
+asm session new bug-fixer --guardrails-disable tests   # to find only the cause
 ```
 
 For the second command, also write in your message that you want only the cause. Without `--guardrails-disable`, the guardrail `tests` keeps the agent at work while a test fails.
 
 ### Which files a session uses
 
-`agent session new` always uses the files of your project when they exist. If your project does not have the type, the command copies the files first and starts immediately. Without a name, it shows a list.
+`asm session new` always uses the files of your project when they exist. If your project does not have the type, the command copies the files first and starts immediately. Without a name, it shows a list.
 
 ## 3. Create a squad
 
@@ -226,10 +226,10 @@ Your project needs a branch `main`, a remote `origin`, and tests that pass. Crea
 
 ```sh
 lpm init --template scrum --local --prefix APP
-agent squad new shop developer+python
+asm squad new shop developer+python
 ```
 
-The command writes the squad file `.agent_sessions/squads/shop.squad.yml`. It also creates the session types, the guardrails, the settings for worktrees, and the members on the board. It never replaces a file.
+The command writes the squad file `.asm/squads/shop.squad.yml`. It also creates the session types, the guardrails, the settings for worktrees, and the members on the board. It never replaces a file.
 
 ### Look at the squad file
 
@@ -267,7 +267,7 @@ agents:
 - **`escalate`** names the helper. Another agent gets a help ticket, and the first ticket waits for it. A person gets the ticket with the flag `help`.
 - **An agent and a role need different names.** The board ignores the case, so `supervisor` and `Supervisor` are one name. The new file thus gives no role to the agent `supervisor`.
 
-`agent squad new` calls the agents `python-developer`, `senior-developer` and `supervisor`. The senior developer gets the flavors of all developers, because it helps them.
+`asm squad new` calls the agents `python-developer`, `senior-developer` and `supervisor`. The senior developer gets the flavors of all developers, because it helps them.
 
 **Before you use other names,** delete the old members from the board. `lpm team` shows their ids, and `lpm rm <id>` deletes one. If the old person `supervisor` stays, the board refuses the role `Supervisor` of the example.
 
@@ -283,7 +283,7 @@ board: ~/boards/shop            # the folder that contains .lpm
 agents:
 ```
 
-- `agent squad new shop developer+python --board ~/boards/shop` writes this key for you.
+- `asm squad new shop developer+python --board ~/boards/shop` writes this key for you.
 - A worker file and a session type can also have the key `board`. The worker file has priority over the session type.
 - A relative path starts from the project folder of the main checkout, so it is the same folder in each worktree.
 - If the path is different on each computer, do not write the key. Set the variable `LPM_BOARD_PATH`.
@@ -293,7 +293,7 @@ agents:
 
 Before you commit, look at these two files:
 
-| File in `.agent_sessions` | Look at |
+| File in `.asm` | Look at |
 | --- | --- |
 | `guardrails/tests/guardrail.yml` | Is this the test command of the project? |
 | `config.yml` | Add files that git ignores and that the tests need, for example `copy: [.env]` |
@@ -301,7 +301,7 @@ Before you commit, look at these two files:
 The workers use the files of `origin/main`, so commit them and push them:
 
 ```sh
-git add .gitignore .agent_sessions
+git add .gitignore .asm
 git commit -m "Add a squad of agents"
 git push origin main
 ```
@@ -348,7 +348,7 @@ lpm move APP-4 --status ready
 
 Do the same for `APP-5`. It starts after `APP-4`, because it depends on it.
 
-The supervisor can also write the tickets with you: `agent session new supervisor --worktree planning`. It selects the assignees with the skill `assign-tickets` of the package [`agent-orchestrator`](https://github.com/fleskovar/agent_assets/tree/main/packages/agent-orchestrator).
+The supervisor can also write the tickets with you: `asm session new supervisor --worktree planning`. It selects the assignees with the skill `assign-tickets` of the package [`agent-orchestrator`](https://github.com/fleskovar/agent_assets/tree/main/packages/agent-orchestrator).
 
 Your own agent can use the same skills, and can set up or change the squad for you:
 
@@ -362,15 +362,15 @@ apm install agent-orchestrator@agent-assets --target claude
 Run this command in the main folder of the project:
 
 ```sh
-agent squad up shop                          # all agents
-agent squad up shop python-developer         # only the agents that you name
+asm squad up shop                          # all agents
+asm squad up shop python-developer         # only the agents that you name
 ```
 
 It first asks for the accounts that are missing, one time for all agents. Then it adds new agents and roles of the file to the board, and starts each agent as an independent process in its own worktree. Each line of the output starts with the name of the agent.
 
 - The first start creates the worktrees in `../<project>-worktrees/`. Do not edit files there.
 - Ctrl+C stops all agents. Each one saves its unfinished changes in a local branch and returns its ticket to the queue.
-- If one agent stops with an error, the others continue. Start it again in a second terminal: `agent squad up shop <agent>`.
+- If one agent stops with an error, the others continue. Start it again in a second terminal: `asm squad up shop <agent>`.
 
 ## 6. Follow the work and decide
 
@@ -379,7 +379,7 @@ LPM_USER=RS-1 lpm task next   # the epics that wait for your review
 lpm flag list                 # the tickets that wait for your answer
 lpm comment APP-3 --list      # the history of a ticket
 gh pr list                    # the open pull requests
-agent stats                   # cost, tokens and failures for each session type
+asm stats                   # cost, tokens and failures for each session type
 git pull origin main          # your main folder does not follow the merges by itself
 ```
 
@@ -405,11 +405,11 @@ instructions: |
 
 **A different model, test command or hook.** See [step 2](#look-at-the-files-and-change-them). The workers use the same files. [Tutorial 3](tutorials.md#3-use-a-cheap-model-for-the-easy-tasks) explains the models of the sub-agents.
 
-**One more agent.** Add it to the squad file, and add its flavors to the senior developer, for example `session_type: senior-developer+python+csharp`. The next `agent squad up` adds the agent to the board. A project can have several squad files. Give each agent a different name in all of them.
+**One more agent.** Add it to the squad file, and add its flavors to the senior developer, for example `session_type: senior-developer+python+csharp`. The next `asm squad up` adds the agent to the board. A project can have several squad files. Give each agent a different name in all of them.
 
-**A worker without a squad.** `agent worker new <name>` creates a worker file with comments to fill in. `agent worker new <name> --interactive` asks you the questions.
+**A worker without a squad.** `asm worker new <name>` creates a worker file with comments to fill in. `asm worker new <name> --interactive` asks you the questions.
 
-**A session type of your own.** Copy a file in `.agent_sessions/session_types`, for example to `reviewer.session.yml`, and change it. The text before `.session.yml` is the name of the type. Keep the order of the keys and the form of `instructions`, so that you can compare the files.
+**A session type of your own.** Copy a file in `.asm/session_types`, for example to `reviewer.session.yml`, and change it. The text before `.session.yml` is the name of the type. Keep the order of the keys and the form of `instructions`, so that you can compare the files.
 
 **You want to merge yourself.** Add this rule at the end of `permissions` in the session type of the supervisor: `- { action: shell, resource: "gh pr merge*", effect: deny }`. Add this text to its `instructions`: "Do not merge. After you open the pull request, call `ask_for_help` with the text: approved, please merge." After the merge, run `lpm flag clear <id>`, then `lpm task done <id>`.
 
@@ -429,11 +429,11 @@ instructions: |
 
 | Symptom | Cause and solution |
 | --- | --- |
-| `needs the account ... Connect it in a terminal` | The command ran without a terminal, or with `--yes`. Run the command `agent login <provider>` that the message contains. |
-| `does not offer the model` | The account is connected, but its list does not contain the model. Add credit, correct the name, or connect a different account with `agent login <provider>`. |
-| The session starts, and the model refuses the key | OpenCode accepts a wrong key at the login. Replace it with `agent login <provider>`. |
+| `needs the account ... Connect it in a terminal` | The command ran without a terminal, or with `--yes`. Run the command `asm login <provider>` that the message contains. |
+| `does not offer the model` | The account is connected, but its list does not contain the model. Add credit, correct the name, or connect a different account with `asm login <provider>`. |
+| The session starts, and the model refuses the key | OpenCode accepts a wrong key at the login. Replace it with `asm login <provider>`. |
 | `There is no light-plan board` | Run `lpm init --template scrum --local` in the project. |
-| `The worktree command failed`, with `lpm worktree link` | An earlier version wrote this command. Delete it from `run` in `.agent_sessions/config.yml`. |
+| `The worktree command failed`, with `lpm worktree link` | An earlier version wrote this command. Delete it from `run` in `.asm/config.yml`. |
 | `The key "board" names ...` | The folder has no board. Write the folder that contains `.lpm`. |
 | `The project folder has uncommitted changes` | The worktree is not clean. Run `git -C ../<project>-worktrees/<worker> status`. |
 | A developer gets no ticket | The ticket needs the status `ready`, the correct assignee, no flag, and finished dependencies. |

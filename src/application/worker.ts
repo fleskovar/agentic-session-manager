@@ -21,7 +21,7 @@ const PROTECTED_RULES: GuardrailSettings = {
   use: 'protected-files',
   hooks: ['start', 'after-tool', 'stop'],
   maxBlocks: 3,
-  options: { files: ['.agent_sessions/**'], new_files: 'delete' },
+  options: { files: ['.asm/**'], new_files: 'delete' },
 }
 
 /** The text of a ticket can tell a person to update the board and commit. In a worker, this program does that. */

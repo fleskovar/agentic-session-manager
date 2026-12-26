@@ -95,7 +95,7 @@ describe('python-tests', () => {
   })
 
   test('the session does not start without testmon', async () => {
-    await assert.rejects(python('exit 1'), /agent guardrails install/)
+    await assert.rejects(python('exit 1'), /asm guardrails install/)
   })
 })
 
@@ -202,10 +202,10 @@ describe('cdec', { skip: spawnSync('cdec', ['--version']).error ? 'cdec is not i
   })
 })
 
-// These tests use real tools. Example: AGENT_TEST_PYTHON=.venv/bin/python AGENT_TEST_DOTNET=dotnet npm test
-const { AGENT_TEST_PYTHON: python, AGENT_TEST_DOTNET: dotnet } = process.env
+// These tests use real tools. Example: ASM_TEST_PYTHON=.venv/bin/python ASM_TEST_DOTNET=dotnet npm test
+const { ASM_TEST_PYTHON: python, ASM_TEST_DOTNET: dotnet } = process.env
 
-test('real pytest-testmon runs only the affected tests', { skip: !python && 'AGENT_TEST_PYTHON is not set' }, async () => {
+test('real pytest-testmon runs only the affected tests', { skip: !python && 'ASM_TEST_PYTHON is not set' }, async () => {
   const testFile = (name: string) => `import pathlib\nfrom ${name} import value\n\n\ndef test_${name}():\n    pathlib.Path("ran_${name}").touch()\n    assert value() == 1\n`
   const files = { 'a.py': 'def value():\n    return 1\n', 'b.py': 'def value():\n    return 1\n', 'test_a.py': testFile('a'), 'test_b.py': testFile('b') }
   const { stop, write, project } = await start('python-tests', { files, options: {}, tools: { python: python! } })
@@ -224,7 +224,7 @@ test('real pytest-testmon runs only the affected tests', { skip: !python && 'AGE
   assert.equal(existsSync(join(project, '.testmondata')), false)
 })
 
-test('real dotnet runs only the affected test projects', { skip: !dotnet && 'AGENT_TEST_DOTNET is not set' }, async () => {
+test('real dotnet runs only the affected test projects', { skip: !dotnet && 'ASM_TEST_DOTNET is not set' }, async () => {
   const properties = '<PropertyGroup><TargetFramework>net9.0</TargetFramework></PropertyGroup>'
   const real = (content: string) => `<Project Sdk="Microsoft.NET.Sdk">${properties}<ItemGroup>${content}</ItemGroup></Project>`
   const xunit = `${TEST_SDK}<PackageReference Include="xunit" Version="2.9.2" /><PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />`

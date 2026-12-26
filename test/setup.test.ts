@@ -19,7 +19,7 @@ import { startFakeModel, type FakeModel } from './fake-model.ts'
 import { createSessionProject } from './session-project.ts'
 import { createFolder, runAgent, sessionFile } from './support.ts'
 
-const TESTS_GUARDRAIL = '.agent_sessions/guardrails/tests/guardrail.yml'
+const TESTS_GUARDRAIL = '.asm/guardrails/tests/guardrail.yml'
 const READY_MADE = [
   'bug-fixer', 'developer', 'product-manager', 'senior-developer', 'software-architect', 'supervisor', 'technical-product-manager',
 ]
@@ -85,7 +85,7 @@ describe('ready-made session types', { concurrency: 4 }, () => {
     const { code, stderr } = await runAgent(project, ['session', 'add', 'developer'])
     assert.equal(code, 1)
     assert.match(stderr, /--test-command/)
-    assert.ok(!existsSync(join(project, '.agent_sessions')))
+    assert.ok(!existsSync(join(project, '.asm')))
   })
 
   test('session add prints the kept file of a type that the project has, and the command that starts it', async () => {
@@ -93,14 +93,14 @@ describe('ready-made session types', { concurrency: 4 }, () => {
     const { code, stderr } = await runAgent(project, ['session', 'add', 'developer'])
     assert.equal(code, 0, stderr)
     assert.ok(stderr.includes(`Kept   ${sessionFile('developer')}`), stderr)
-    assert.match(stderr, /agent session new developer/)
+    assert.match(stderr, /asm session new developer/)
   })
 
   test('session add with a flavor prints the kept file too', async () => {
     const project = createFolder({ [sessionFile('developer')]: 'model: a/mine\nflavors: { python: {} }\n' })
     const { stderr } = await runAgent(project, ['session', 'add', 'developer+python'])
     assert.ok(stderr.includes(`Kept   ${sessionFile('developer')}`), stderr)
-    assert.match(stderr, /agent session new developer\+python/)
+    assert.match(stderr, /asm session new developer\+python/)
   })
 
   test('session add without a name and a terminal lists the ready-made types', async () => {
@@ -108,7 +108,7 @@ describe('ready-made session types', { concurrency: 4 }, () => {
     const { code, stderr } = await runAgent(project, ['session', 'add'])
     assert.equal(code, 1)
     assert.ok(stderr.includes(READY_MADE.join(', ')), stderr)
-    assert.ok(!existsSync(join(project, '.agent_sessions')))
+    assert.ok(!existsSync(join(project, '.asm')))
   })
 
   test('session new uses the changed copy of a ready-made type', async () => {
@@ -172,7 +172,7 @@ describe('ready-made session types', { concurrency: 4 }, () => {
     const { stdout, stderr } = await runAgent(project, ['session', 'list'])
     assert.deepEqual(stdout.trim().split('\n').map((line) => line.trim()), ['developer'])
     assert.ok(stderr.includes(READY_MADE.filter((name) => name !== 'developer').join(', ')), stderr)
-    assert.match(stderr, /agent session add/)
+    assert.match(stderr, /asm session add/)
   })
 
   test('the ready-made types have the same keys in the same order, and the same form of instructions', () => {
@@ -250,7 +250,7 @@ describe('worker files', { concurrency: 4 }, () => {
     const project = createFolder({})
     const { code, stderr } = await runAgent(project, ['worker', 'new', 'nightly'])
     assert.equal(code, 0, stderr)
-    const text = readFileSync(join(project, '.agent_sessions/workers/nightly.yml'), 'utf8')
+    const text = readFileSync(join(project, '.asm/workers/nightly.yml'), 'utf8')
     for (const key of ['session_type: SESSION_TYPE', 'identity: ID_OF_AGENT', 'commit', 'poll_interval', 'idle_timeout', 'ticket_timeout', 'max_cost', 'max_turns']) {
       assert.match(text, new RegExp(`^${key}.*#`, 'm'))
     }
@@ -258,13 +258,13 @@ describe('worker files', { concurrency: 4 }, () => {
   })
 
   test('worker new stops when the file exists, and does not change it', async () => {
-    const project = createFolder({ '.agent_sessions/workers/nightly.yml': 'mine' })
+    const project = createFolder({ '.asm/workers/nightly.yml': 'mine' })
     for (const options of [[], ['-i']]) {
       const { code, stderr } = await runAgent(project, ['worker', 'new', 'nightly', ...options])
       assert.equal(code, 1)
       assert.match(stderr, /nightly\.yml exists/)
     }
-    assert.equal(readFileSync(join(project, '.agent_sessions/workers/nightly.yml'), 'utf8'), 'mine')
+    assert.equal(readFileSync(join(project, '.asm/workers/nightly.yml'), 'utf8'), 'mine')
   })
 
   test('a worker name cannot leave the workers folder', async () => {
@@ -319,7 +319,7 @@ describe('worker files', { concurrency: 4 }, () => {
     assert.deepEqual([senior.session_type, senior.identity, senior.escalate, senior.max_cost, senior.max_turns], ['developer', 'RS-2', { to: 'RS-3', kind: 'agent', support_ticket: true }, 25, 3])
     const simple = loadWorker(project, 'simple')
     assert.deepEqual([simple.escalate, simple.max_cost], [undefined, undefined])
-    assert.match(readFileSync(join(project, '.agent_sessions/workers/senior.yml'), 'utf8'), /^identity: RS-2 +# the id/m)
+    assert.match(readFileSync(join(project, '.asm/workers/senior.yml'), 'utf8'), /^identity: RS-2 +# the id/m)
   })
 
   test('the roster has the ids and the names of the board, and adds only a person that it does not have', () => {
@@ -332,7 +332,7 @@ describe('worker files', { concurrency: 4 }, () => {
 })
 
 describe('squad new', { concurrency: 4 }, () => {
-  const settingsFiles = (project: string) => Object.fromEntries(globSync('.agent_sessions/**/*.yml', { cwd: project }).sort().map((file) => [file, readFileSync(join(project, file), 'utf8')]))
+  const settingsFiles = (project: string) => Object.fromEntries(globSync('.asm/**/*.yml', { cwd: project }).sort().map((file) => [file, readFileSync(join(project, file), 'utf8')]))
   const env = { LPM_HOME }
 
   const agentsOf = (project: string, squad = 'shop') => {
@@ -355,17 +355,17 @@ describe('squad new', { concurrency: 4 }, () => {
     for (const role of ['Python Developer', 'C# Developer', 'Senior Developer']) assert.equal(new Roster(project).kindOf(role), 'role')
     for (const type of ['developer', 'senior-developer', 'supervisor']) new GuardrailCatalog(project).load(loadSessionType(project, type).guardrails)
     assert.deepEqual(loadProjectConfig(project).worktree.run, [])
-    assert.ok(!existsSync(join(project, '.agent_sessions/workers')))
-    assert.match(stdout, /agent squad up shop/)
+    assert.ok(!existsSync(join(project, '.asm/workers')))
+    assert.match(stdout, /asm squad up shop/)
   })
 
   test('the squad file explains each key that it uses', async () => {
     const project = createBoard()
     await runAgent(project, ['squad', 'new', 'shop', 'developer+python'], env)
-    const text = readFileSync(join(project, '.agent_sessions/squads/shop.squad.yml'), 'utf8')
+    const text = readFileSync(join(project, '.asm/squads/shop.squad.yml'), 'utf8')
     const { agents } = parse(text) as { agents: Record<string, object> }
     for (const key of new Set(Object.values(agents).flatMap((agent) => Object.keys(agent)))) assert.match(text, new RegExp(`^# ${key}: `, 'm'))
-    assert.match(text, /"agent squad up shop"/)
+    assert.match(text, /"asm squad up shop"/)
   })
 
   test('squad new stops when the squad exists, and changes nothing', async () => {
@@ -405,7 +405,7 @@ describe('squad new', { concurrency: 4 }, () => {
     const [project, other] = [createBoard('Ana'), createBoard()]
     const { code, stderr } = await runAgent(project, ['squad', 'new', 'shop', 'developer', '--board', other], env)
     assert.equal(code, 0, stderr)
-    assert.equal((parse(readFileSync(join(project, '.agent_sessions/squads/shop.squad.yml'), 'utf8')) as { board?: string }).board, other)
+    assert.equal((parse(readFileSync(join(project, '.asm/squads/shop.squad.yml'), 'utf8')) as { board?: string }).board, other)
     assert.deepEqual(new Roster(project).members().map(({ name }) => name), ['Ana'])
     assert.ok(new Roster(other).members().some(({ name }) => name === 'developer'))
     const wrong = await runAgent(project, ['run', 'shop/developer', '--board', other], env)
@@ -426,7 +426,7 @@ describe('squad new', { concurrency: 4 }, () => {
     const { code, stderr } = await runAgent(project, ['squad', 'new', 'shop', 'developer'], env)
     assert.equal(code, 1)
     assert.match(stderr, /lpm init/)
-    assert.ok(!existsSync(join(project, '.agent_sessions')))
+    assert.ok(!existsSync(join(project, '.asm')))
   })
 
   test('a wrong developer or person stops the command before it changes the project or the board', async () => {
@@ -436,7 +436,7 @@ describe('squad new', { concurrency: 4 }, () => {
       assert.equal(code, 1)
       assert.match(stderr, message)
     }
-    assert.ok(!existsSync(join(project, '.agent_sessions')))
+    assert.ok(!existsSync(join(project, '.asm')))
     assert.equal(new Roster(project).members().length, 1)
   })
 
@@ -445,9 +445,9 @@ describe('squad new', { concurrency: 4 }, () => {
     for (const args of [[], ['developer+python'], ['../shop', 'developer']]) {
       const { code, stderr } = await runAgent(project, ['squad', 'new', ...args], env)
       assert.equal(code, 1)
-      assert.match(stderr, /agent squad new <name>/)
+      assert.match(stderr, /asm squad new <name>/)
     }
-    assert.ok(!existsSync(join(project, '.agent_sessions')))
+    assert.ok(!existsSync(join(project, '.asm')))
   })
 
   test('a new worktree gets a link to the dependencies that git ignores', async () => {

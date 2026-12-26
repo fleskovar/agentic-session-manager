@@ -3,7 +3,7 @@ import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync,
 import { basename, dirname, join, resolve } from 'node:path'
 import type { WorktreeSettings } from '../domain/project.ts'
 import { UserError } from '../domain/user-error.ts'
-import { findProject } from '../infrastructure/settings.ts'
+import { findProject, lookForProject } from '../infrastructure/settings.ts'
 
 export interface WorktreeOptions {
   /** The project folder in the main worktree. */
@@ -50,13 +50,12 @@ export function mainProjectFolder(folder: string): string {
 
 /** The project of this folder, or the main worktree when git does not track the settings. */
 export function findSettings(folder: string): string {
-  try {
-    return findProject(folder)
-  } catch (error) {
-    const main = mainProjectFolder(folder)
-    if (main === folder) throw error
-    return findProject(main)
-  }
+  return lookForSettings(folder) ?? findProject(folder)
+}
+
+/** As findSettings, but a folder without settings gives nothing. */
+export function lookForSettings(folder: string): string | undefined {
+  return lookForProject(folder) ?? lookForProject(mainProjectFolder(folder))
 }
 
 /** The folder of `project` in the worktree that contains `current`. The settings can come from a different worktree. */

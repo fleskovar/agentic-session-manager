@@ -10,7 +10,7 @@ import { BoardLocation } from './board-location.ts'
 import { Roster } from './roster.ts'
 import { duration, workerSettings } from './worker-file.ts'
 
-export const SQUADS = '.agent_sessions/squads'
+export const SQUADS = '.asm/squads'
 export const SQUAD_FILE_END = '.squad.yml'
 const CLI = join(import.meta.dirname, '../../entry/cli.ts')
 
@@ -47,7 +47,7 @@ export class SquadFile {
   constructor(project: string, name: string, mainProject: string) {
     const folder = join(project, SQUADS)
     const names = existsSync(folder) ? readdirSync(folder).filter((file) => file.endsWith(SQUAD_FILE_END)).map((file) => file.slice(0, -SQUAD_FILE_END.length)) : []
-    if (!names.includes(name)) throw new UserError(`The squad "${name}" does not exist. Available: ${names.sort().join(', ') || 'none. To create one: agent squad new <name>'}.`)
+    if (!names.includes(name)) throw new UserError(`The squad "${name}" does not exist. Available: ${names.sort().join(', ') || 'none. To create one: asm squad new <name>'}.`)
     this.project = project
     this.#file = join(folder, `${name}${SQUAD_FILE_END}`)
     this.squad = { name, ...readYaml(this.#file, squadSettings) }

@@ -16,7 +16,7 @@ const PACKAGE = {
   '.apm/instructions/rule.instructions.md': '---\ndescription: Rule\napplyTo: "**"\n---\nSESSION-INSTRUCTION\n',
 }
 
-describe('agent session new', { concurrency: 4 }, () => {
+describe('asm session new', { concurrency: 4 }, () => {
   let model: FakeModel
   before(async () => { model = await startFakeModel() })
   after(() => model.close())
@@ -30,11 +30,11 @@ describe('agent session new', { concurrency: 4 }, () => {
       'AGENTS.md': 'PROJECT-INSTRUCTION\n',
       '.opencode/skills/project-skill/SKILL.md': SKILL('project-skill'),
       '.claude/skills/claude-skill/SKILL.md': SKILL('claude-skill'),
-      ...Object.fromEntries(Object.entries(PACKAGE).map(([path, text]) => [`.agent_sessions/session_types/dev/package/${path}`, text])),
+      ...Object.fromEntries(Object.entries(PACKAGE).map(([path, text]) => [`.asm/session_types/dev/package/${path}`, text])),
     },
   })
 
-  const sessionFolders = (temporary: string) => readdirSync(temporary).filter((name) => name.startsWith('agent-session-'))
+  const sessionFolders = (temporary: string) => readdirSync(temporary).filter((name) => name.startsWith('asm-session-'))
 
   // S2, S4 (instructions is the default)
   test('the agent sees the session assets and the project instructions, and no other asset', async () => {
@@ -81,8 +81,8 @@ flavors:
   third: { instructions: THIRD-TEXT }
 `,
       files: {
-        ...Object.fromEntries(Object.entries(PACKAGE).map(([path, text]) => [`.agent_sessions/session_types/dev/package/${path}`, text])),
-        '.agent_sessions/guardrails/check/guardrail.yml': 'use: command\noptions: { run: touch checked }\n',
+        ...Object.fromEntries(Object.entries(PACKAGE).map(([path, text]) => [`.asm/session_types/dev/package/${path}`, text])),
+        '.asm/guardrails/check/guardrail.yml': 'use: command\noptions: { run: touch checked }\n',
       },
     })
     const { code, stderr } = await agent('session', 'new', 'dev+first+second', '--prompt', 'prompt-flavors')
@@ -110,12 +110,12 @@ flavors:
       settings: 'guardrails: [check]\n',
       files: {
         // The name of the plugin of the tool. This file must not replace it.
-        '.agent_sessions/session_types/dev/plugins/agent-sessions.ts': `import { NAME } from './lib/name.ts'\n${plugin('NAME')}`,
-        '.agent_sessions/session_types/dev/plugins/lib/name.ts': `export const NAME: string = 'typescript_tool'\n`,
-        '.agent_sessions/session_types/dev/plugins/second.js': plugin(`'javascript_tool'`),
-        '.agent_sessions/session_types/dev/plugins/README.md': 'Not a plugin\n',
-        '.agent_sessions/session_types/other/plugins/other.ts': plugin(`'other_tool'`),
-        '.agent_sessions/guardrails/check/guardrail.yml': 'use: command\noptions: { run: touch checked }\n',
+        '.asm/session_types/dev/plugins/agentic-session-manager.ts': `import { NAME } from './lib/name.ts'\n${plugin('NAME')}`,
+        '.asm/session_types/dev/plugins/lib/name.ts': `export const NAME: string = 'typescript_tool'\n`,
+        '.asm/session_types/dev/plugins/second.js': plugin(`'javascript_tool'`),
+        '.asm/session_types/dev/plugins/README.md': 'Not a plugin\n',
+        '.asm/session_types/other/plugins/other.ts': plugin(`'other_tool'`),
+        '.asm/guardrails/check/guardrail.yml': 'use: command\noptions: { run: touch checked }\n',
       },
     })
     const result = await run('prompt-plugins')

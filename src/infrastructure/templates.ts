@@ -43,7 +43,7 @@ export class Templates {
   }
 
   #copy(path: string, project: string): void {
-    const file = join('.agent_sessions', path)
+    const file = join('.asm', path)
     this.#write(file, project, readFileSync(join(TEMPLATES, file), 'utf8'))
   }
 

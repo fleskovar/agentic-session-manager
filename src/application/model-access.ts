@@ -48,7 +48,7 @@ export class ModelAccess {
   async #connect(model: string, account: ModelAccount): Promise<void> {
     if (await account.isConnected()) return
     const need = `The model ${model} needs the account "${account.provider}".`
-    if (!this.#person.isPresent) throw new UserError(`${need} Connect it in a terminal: agent login ${account.provider}`)
+    if (!this.#person.isPresent) throw new UserError(`${need} Connect it in a terminal: asm login ${account.provider}`)
     console.error(`${need} The login starts now.`)
     await account.connect()
   }
@@ -58,7 +58,7 @@ export class ModelAccess {
     for (const model of this.#models.filter((name) => !offered.includes(name))) {
       const problem = `The account "${ModelAccess.#providerOf(model)}" does not offer the model ${model}. It possibly has no credit, or the name is wrong.`
       if (!this.#person.isPresent) console.error(`Warning: ${problem}`)
-      else if (!await this.#person.confirm(`${problem}\nStart anyway?`)) throw new UserError(`To use a different account: agent login ${ModelAccess.#providerOf(model)}`)
+      else if (!await this.#person.confirm(`${problem}\nStart anyway?`)) throw new UserError(`To use a different account: asm login ${ModelAccess.#providerOf(model)}`)
     }
   }
 

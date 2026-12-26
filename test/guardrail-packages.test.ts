@@ -20,8 +20,8 @@ import { createFolder, runAgent, sessionFile } from './support.ts'
 
 process.env.XDG_STATE_HOME = createFolder({})
 
-const CONFIG = { '.agent_sessions/config.yml': 'tools: { python: ./bin/python }\n' }
-const guardrailFile = (name: string) => `.agent_sessions/guardrails/${name}/guardrail.yml`
+const CONFIG = { '.asm/config.yml': 'tools: { python: ./bin/python }\n' }
+const guardrailFile = (name: string) => `.asm/guardrails/${name}/guardrail.yml`
 const TESTS = 'use: python-tests\n'
 
 /** A person who gives the same answer to each question. */
@@ -191,7 +191,7 @@ for name, version in (("pytest", "7.0"), ("pytest", "8.1"), ("pytest_testmon", "
 `], { cwd: wheels })
     const project = createFolder({
       [sessionFile('dev')]: 'model: a/b\n',
-      '.agent_sessions/config.yml': 'tools: { python: .venv/bin/python }\n',
+      '.asm/config.yml': 'tools: { python: .venv/bin/python }\n',
       [guardrailFile('tests')]: `${TESTS}dependencies: { python: ["pytest>=8"] }\n`,
     })
     const env = { ...process.env, PIP_NO_INDEX: '1', PIP_FIND_LINKS: wheels, PIP_DISABLE_PIP_VERSION_CHECK: '1' }
@@ -210,7 +210,7 @@ for name, version in (("pytest", "7.0"), ("pytest", "8.1"), ("pytest_testmon", "
     pip('install', '--group', 'guardrails')
     assert.deepEqual(installed(), ['pytest==8.1', 'pytest-testmon==2.1'])
 
-    rmSync(join(project, '.agent_sessions/guardrails/tests'), { recursive: true })
+    rmSync(join(project, '.asm/guardrails/tests'), { recursive: true })
     await agent('guardrails', 'prune', '--yes')
     assert.deepEqual(installed(), [])
     assert.equal(readFileSync(join(project, 'pyproject.toml'), 'utf8'), '[dependency-groups]\nguardrails = []\n')
@@ -262,7 +262,7 @@ describe('the start of a session', { skip: NO_PYTHON }, () => {
   test('without a person, prepare asks nothing and names the command', async () => {
     const { all, python } = createProject({ tests: TESTS }, ['pytest'])
     const nobody = createPerson(true, false)
-    await assert.rejects(all(nobody).prepare(), /pytest-testmon[^]*agent guardrails install/)
+    await assert.rejects(all(nobody).prepare(), /pytest-testmon[^]*asm guardrails install/)
     assert.deepEqual([python.packages(), nobody.questions], [['pytest'], []])
   })
 
@@ -273,7 +273,7 @@ describe('the start of a session', { skip: NO_PYTHON }, () => {
   })
 
   test('a missing "tools.python" stops before the question, but only when a package is missing', async () => {
-    const { project, all } = createProject({ lint: lint('ruff') }, [], { '.agent_sessions/config.yml': '{}\n' })
+    const { project, all } = createProject({ lint: lint('ruff') }, [], { '.asm/config.yml': '{}\n' })
     const path = process.env.PATH
     const person = createPerson(true)
     process.env.PATH = `${join(project, 'bin')}${delimiter}${path}`
@@ -302,7 +302,7 @@ describe('the start of a session', { skip: NO_PYTHON }, () => {
     const squad = 'agents: { ada: { session_type: dev }, bob: { session_type: dev }, eve: { session_type: dev, guardrails: { enable: [other] } } }\n'
     const { project, python } = createProject({ lint: lint('ruff'), other: lint('mypy'), unused: lint('black') }, [], {
       [sessionFile('dev')]: 'model: local/x\nopencode: { providers: { local: { name: Local } } }\nguardrails: [lint]\n',
-      '.agent_sessions/squads/shop.squad.yml': squad,
+      '.asm/squads/shop.squad.yml': squad,
     })
     execFileSync(LPM, ['init', '--template', 'scrum', '--prefix', 'T', '--local', '--no-git'], { cwd: project, env: { ...process.env, LPM_HOME: createFolder({}) }, stdio: 'pipe' })
     const person = createPerson(false)
@@ -328,7 +328,7 @@ describe('the start of a session', { skip: NO_PYTHON }, () => {
       const { agent, python, project } = create('guardrails: [lint]\nsetup: ["touch setup.txt"]\n')
       const stopped = await agent('session', 'new', 'dev', '--prompt', 'prompt-one')
       assert.equal(stopped.code, 1)
-      assert.match(stopped.stderr, /ruff[^]*agent guardrails install/)
+      assert.match(stopped.stderr, /ruff[^]*asm guardrails install/)
       assert.ok(!existsSync(join(project, 'setup.txt')))
       const calls = python.calls().length
       const started = await agent('session', 'new', 'dev', '--prompt', 'prompt-two', '--guardrails-disable', 'lint')
@@ -338,10 +338,10 @@ describe('the start of a session', { skip: NO_PYTHON }, () => {
 
     test('a worker stops before it takes a ticket', async () => {
       const provider = 'touch ticket-taken.txt'
-      const { agent, project } = create('guardrails: [lint]\n', { '.agent_sessions/workers/night.yml': `session_type: dev\nidentity: RS-1\nprovider: { command: [sh, -c, "${provider}"] }\nidle_timeout: 1s\npoll_interval: 1s\n` })
+      const { agent, project } = create('guardrails: [lint]\n', { '.asm/workers/night.yml': `session_type: dev\nidentity: RS-1\nprovider: { command: [sh, -c, "${provider}"] }\nidle_timeout: 1s\npoll_interval: 1s\n` })
       const { code, stderr } = await agent('run', 'night')
       assert.equal(code, 1)
-      assert.match(stderr, /ruff[^]*agent guardrails install/)
+      assert.match(stderr, /ruff[^]*asm guardrails install/)
       assert.ok(!existsSync(join(project, 'ticket-taken.txt')))
     })
   })

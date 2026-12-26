@@ -9,7 +9,7 @@ type PluginDefinition = Parameters<typeof Plugin.define>[0]
 /** Connects the guardrails to the hooks of OpenCode. The session folder contains a file that calls this function. */
 export function createPlugin(engineFolder: string): PluginDefinition {
   return {
-    id: 'agent-sessions',
+    id: 'agentic-session-manager',
     async setup({ session, tool, event }) {
       const engine = await GuardrailEngine.load(engineFolder)
       const activity = new ActivityLog(dirname(engineFolder))

@@ -55,7 +55,7 @@ guardrails:
   - { use: command, name: lint-web, options: { run: npm run lint --prefix web } }
 \`\`\`
 
-To share the settings between session types, write them in \`.agent_sessions/guardrails/<name>/guardrail.yml\`, and add \`<name>\` to \`guardrails\`. [Options in a session type](features/guardrails/session-options.md) explains the two forms. [Built-in checks](features/guardrails/built-in-checks.md) has examples and limits.
+To share the settings between session types, write them in \`.asm/guardrails/<name>/guardrail.yml\`, and add \`<name>\` to \`guardrails\`. [Options in a session type](features/guardrails/session-options.md) explains the two forms. [Built-in checks](features/guardrails/built-in-checks.md) has examples and limits.
 
 ${checks.join('\n\n')}
 
@@ -93,7 +93,7 @@ ${this.#table(['Name', 'Description', 'Check', 'Session types'], readyMade)}
   #readyMade({ name, description, use }: GuardrailDefinition): string[] {
     if (!description) throw new Error(`The ready-made guardrail ${name} has no description. Write the key "description" in its guardrail.yml.`)
     const users = new Templates().sessionTypes().filter(({ guardrails, flavors }) => [guardrails, ...Object.values(flavors).map((flavor) => flavor.guardrails)].flat().some((reference) => GuardrailCatalog.toUse(reference).use === name))
-    const source = relative(join(GuardrailIndex.file, '..'), join(TEMPLATES, '.agent_sessions/guardrails', name, 'guardrail.yml'))
+    const source = relative(join(GuardrailIndex.file, '..'), join(TEMPLATES, '.asm/guardrails', name, 'guardrail.yml'))
     return [`[\`${name}\`](${source})`, description, `\`${use}\``, users.map((type) => `\`${type.name}\``).sort().join(', ')]
   }
 

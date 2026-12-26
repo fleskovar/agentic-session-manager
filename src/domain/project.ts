@@ -1,4 +1,4 @@
-/** The content of .agent_sessions/config.yml. */
+/** The content of .asm/config.yml. */
 export interface ProjectConfig {
   tools: Record<string, string>
   worktree: WorktreeSettings

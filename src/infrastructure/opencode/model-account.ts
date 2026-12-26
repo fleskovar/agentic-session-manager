@@ -24,7 +24,7 @@ export class ModelAccount {
   /** Starts the login. For a connected account, the new login replaces the old one. */
   async connect(): Promise<void> {
     if (this.openCode.login(this.provider) && await this.isConnected()) return
-    throw new UserError(`The login for "${this.provider}" did not succeed. To try again: agent login ${this.provider}\nIf this is your own provider, write it in "opencode.providers" of the session type.`)
+    throw new UserError(`The login for "${this.provider}" did not succeed. To try again: asm login ${this.provider}\nIf this is your own provider, write it in "opencode.providers" of the session type.`)
   }
 }
 

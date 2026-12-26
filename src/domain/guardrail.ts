@@ -134,7 +134,7 @@ export interface GuardrailDependencies {
 
 /** One use of a guardrail in a session. */
 export interface GuardrailUse {
-  /** A folder in .agent_sessions/guardrails, or a built-in check. */
+  /** A folder in .asm/guardrails, or a built-in check. */
   use: string
   /** The name in the results and in "--guardrails-disable". The default is the value of "use". */
   name: string

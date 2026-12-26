@@ -25,8 +25,8 @@ function createProject({ config = SETTINGS, settings = '', ignored = '' } = {}) 
     settings,
     files: {
       '.gitignore': `node_modules/\n.env\ncommands.txt\nworktrees/\n${ignored}`,
-      '.agent_sessions/config.yml': config,
-      '.agent_sessions/guardrails/ok/guardrail.yml': 'use: command\noptions: { run: "true" }\n',
+      '.asm/config.yml': config,
+      '.asm/guardrails/ok/guardrail.yml': 'use: command\noptions: { run: "true" }\n',
       'a.txt': 'a',
       '.env': 'KEY=1',
       'node_modules/library/index.js': 'library',
@@ -80,7 +80,7 @@ describe('worktrees', { concurrency: 4 }, () => {
     await agent('worktree', 'new', 'one')
     assert.match((await agent('worktree', 'new', 'one')).stderr, /exists already/)
     assert.match((await agent('worktree', 'new', 'a..b')).stderr, /not a valid name/)
-    writeFileSync(path('.agent_sessions/config.yml'), 'worktree: { link: [../other] }\n')
+    writeFileSync(path('.asm/config.yml'), 'worktree: { link: [../other] }\n')
     assert.match((await agent('worktree', 'new', 'two')).stderr, /inside the project/)
   })
 
@@ -94,9 +94,9 @@ describe('worktrees', { concurrency: 4 }, () => {
   })
 
   test('a session that starts in a worktree without settings uses the settings of the main worktree and works there', async () => {
-    const { agent, env, path, tree } = createProject({ ignored: '.agent_sessions/\n' })
+    const { agent, env, path, tree } = createProject({ ignored: '.asm/\n' })
     await agent('worktree', 'new', 'one')
-    assert.equal(existsSync(tree('.agent_sessions')), false)
+    assert.equal(existsSync(tree('.asm')), false)
     const { runAgent } = await import('./support.ts')
     const { code, stderr } = await runAgent(tree(), ['session', 'new', 'dev', '--prompt', 'RUN echo x > here.txt'], env)
     assert.equal(code, 0, stderr)
@@ -129,7 +129,7 @@ describe('records', { concurrency: 4 }, () => {
     const { code, stderr } = await run('RUN echo hi')
     assert.equal(code, 0, stderr)
 
-    const folder = join(env.HOME, '.local/state/agent-sessions')
+    const folder = join(env.HOME, '.local/state/agentic-session-manager')
     const lines = readFileSync(join(folder, 'sessions.jsonl'), 'utf8').trim().split('\n')
     assert.equal(lines.length, 1)
     const record = JSON.parse(lines[0] ?? '') as SessionRecord
@@ -139,7 +139,7 @@ describe('records', { concurrency: 4 }, () => {
     // The fake model reports 10 input and 5 output tokens for each request: two for the task and one for the title.
     assert.deepEqual([record.tokens.input, record.tokens.output], [30, 15])
     assert.equal(git('status', '--porcelain'), '')
-    assert.deepEqual(readdirSync(temporary).filter((name) => name.startsWith('agent-session')), [])
+    assert.deepEqual(readdirSync(temporary).filter((name) => name.startsWith('asm-session')), [])
   })
 
   test('R2: stats prints the totals for each session type and model', async () => {
