@@ -28,8 +28,8 @@ test('docs/guardrails.md agrees with the code', () => {
 
 test('the index has each built-in check with its options, and each ready-made guardrail with its session types', () => {
   const text = new GuardrailIndex().text()
-  for (const name of ['command', 'protected-files', 'coverage-floor', 'progressive-tests', 'cdec']) assert.match(text, new RegExp(`^### \`${name}\`$`, 'm'))
-  assert.match(text, /^\| `language` \(required\) \| `python` or `csharp` \| .+ \|$/m)
+  for (const name of ['command', 'protected-files', 'coverage-floor', 'python-tests', 'csharp-tests', 'cdec']) assert.match(text, new RegExp(`^### \`${name}\`$`, 'm'))
+  assert.match(text, /^\| `new_files` \| `allow` or `delete` \| .+ \|$/m)
   assert.match(text, /^\| `duplicates\.threshold` \(required\) \| number \| .+ \|$/m)
   assert.match(text, /^\| `timeout` \| number \| .+ \|$/m)
   assert.match(text, /^\| \[`tests`\]\(.+\) \| The tests and the checks of the project pass \| `command` \| `bug-fixer`, `developer`, `senior-developer` \|$/m)

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import { GuardrailEngine } from '../src/application/guardrail-engine.ts'
 import { isBlocked } from '../src/domain/guardrail.ts'
-import { affectedTestProjects } from '../src/infrastructure/guardrails/progressive-tests.ts'
+import { CSharpTests } from '../src/infrastructure/guardrails/csharp-tests.ts'
 import { createFolder } from './support.ts'
 
 process.env.XDG_STATE_HOME = createFolder({})
@@ -64,8 +64,8 @@ describe('coverage-floor', () => {
   })
 })
 
-describe('progressive-tests for Python', () => {
-  const python = (script: string) => start('progressive-tests', { files: {}, options: { language: 'python', args: '-q' }, tools: { python: fakeTool(script) } })
+describe('python-tests', () => {
+  const python = (script: string) => start('python-tests', { files: {}, options: { args: '-q' }, tools: { python: fakeTool(script) } })
 
   test('it runs pytest with testmon, and keeps the data outside the project', async () => {
     const { stop, project } = await python('echo "$TESTMON_DATAFILE" > data.txt')
@@ -77,6 +77,21 @@ describe('progressive-tests for Python', () => {
   test('exit code 5, no test selected, allows, and exit code 1 blocks', async () => {
     assert.equal(await (await python('[ "$1" = -c ] || exit 5')).stop(), 'allow')
     assert.match(await (await python('[ "$1" = -c ] || { echo FAILED test_a; exit 1; }')).stop(), /FAILED test_a/)
+  })
+
+  test('each value of args has its own data, because testmon does not run a passed test again', async () => {
+    const project = createFolder({})
+    const dataFile = async (args?: string) => {
+      const folder = createFolder({})
+      const tools = { python: fakeTool('echo "$TESTMON_DATAFILE" > data.txt') }
+      await GuardrailEngine.start(folder, { project, canAskForHelp: false, tools, guardrails: [{ name: 'tests', use: 'python-tests', hooks: ['start', 'stop'], maxBlocks: 3, options: { args } }] })
+      await (await GuardrailEngine.load(folder)).stop('s')
+      return readFileSync(join(project, 'data.txt'), 'utf8').trim()
+    }
+    const [all, unit, api, unitAgain] = [await dataFile(), await dataFile('tests/unit'), await dataFile('tests/api'), await dataFile('tests/unit')]
+    assert.equal(new Set([all, unit, api]).size, 3)
+    assert.equal(unit, unitAgain)
+    assert.match(all ?? '', /\/testmon\.sqlite$/)
   })
 
   test('the session does not start without testmon', async () => {
@@ -102,9 +117,9 @@ const SOLUTION = {
   'test/B.Tests/B.Tests.csproj': csproj(TEST_SDK + reference('..\\..\\src\\B\\B.csproj')),
 }
 
-describe('progressive-tests for C#', () => {
+describe('csharp-tests', () => {
   const testedProjects = async (changed: string, content = 'changed') => {
-    const { stop, write, project } = await start('progressive-tests', { files: SOLUTION, options: { language: 'csharp' }, tools: { dotnet: fakeTool() } })
+    const { stop, write, project } = await start('csharp-tests', { files: SOLUTION, options: {}, tools: { dotnet: fakeTool() } })
     write(changed, content)
     assert.equal(await stop(), 'allow')
     const calls = join(project, 'calls.txt')
@@ -118,7 +133,7 @@ describe('progressive-tests for C#', () => {
   }
 
   test('a failed project runs again until it passes, and a passed project does not', async () => {
-    const { stop, write, project } = await start('progressive-tests', { files: SOLUTION, options: { language: 'csharp' }, tools: { dotnet: fakeTool('grep -q good src/B/B.cs') } })
+    const { stop, write, project } = await start('csharp-tests', { files: SOLUTION, options: {}, tools: { dotnet: fakeTool('grep -q good src/B/B.cs') } })
     write('src/B/B.cs', 'bad')
     assert.match(await stop(), /failed with exit code 1: .*B\.Tests\.csproj/)
     assert.match(await stop(), /failed with exit code 1: .*B\.Tests\.csproj/)
@@ -130,21 +145,21 @@ describe('progressive-tests for C#', () => {
   })
 
   test('the index of the user does not change', async () => {
-    const { stop, write, project } = await start('progressive-tests', { files: SOLUTION, options: { language: 'csharp' }, tools: { dotnet: fakeTool() } })
+    const { stop, write, project } = await start('csharp-tests', { files: SOLUTION, options: {}, tools: { dotnet: fakeTool() } })
     write('src/A/A.cs', 'changed')
     await stop()
     assert.equal(execFileSync('git', ['diff', '--cached', '--name-only'], { cwd: project, encoding: 'utf8' }), '')
   })
 
   test('the session does not start without a test project', async () => {
-    await assert.rejects(start('progressive-tests', { files: { 'A.csproj': csproj('') }, options: { language: 'csharp' } }), /No C# test project/)
+    await assert.rejects(start('csharp-tests', { files: { 'A.csproj': csproj('') }, options: {} }), /No C# test project/)
   })
 
   test('a file belongs to the project in the deepest folder', () => {
     const project = (file: string, isTest: boolean) => ({ file, isTest, references: [], linkedFiles: [] })
     const projects = [project('Root.csproj', true), project('sub/Sub.csproj', true)]
-    assert.deepEqual(affectedTestProjects(projects, ['sub/a/x.cs']), ['sub/Sub.csproj'])
-    assert.deepEqual(affectedTestProjects(projects, ['other/x.cs']), ['Root.csproj'])
+    assert.deepEqual(CSharpTests.affectedTestProjects(projects, ['sub/a/x.cs']), ['sub/Sub.csproj'])
+    assert.deepEqual(CSharpTests.affectedTestProjects(projects, ['other/x.cs']), ['Root.csproj'])
   })
 })
 
@@ -193,7 +208,7 @@ const { AGENT_TEST_PYTHON: python, AGENT_TEST_DOTNET: dotnet } = process.env
 test('real pytest-testmon runs only the affected tests', { skip: !python && 'AGENT_TEST_PYTHON is not set' }, async () => {
   const testFile = (name: string) => `import pathlib\nfrom ${name} import value\n\n\ndef test_${name}():\n    pathlib.Path("ran_${name}").touch()\n    assert value() == 1\n`
   const files = { 'a.py': 'def value():\n    return 1\n', 'b.py': 'def value():\n    return 1\n', 'test_a.py': testFile('a'), 'test_b.py': testFile('b') }
-  const { stop, write, project } = await start('progressive-tests', { files, options: { language: 'python' }, tools: { python: python! } })
+  const { stop, write, project } = await start('python-tests', { files, options: {}, tools: { python: python! } })
   const ran = () => ['a', 'b'].filter((name) => existsSync(join(project, `ran_${name}`))).join('')
   assert.equal(await stop(), 'allow')
   assert.equal(ran(), 'ab')
@@ -215,7 +230,7 @@ test('real dotnet runs only the affected test projects', { skip: !dotnet && 'AGE
   const xunit = `${TEST_SDK}<PackageReference Include="xunit" Version="2.9.2" /><PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />`
   const library = (name: string, value: number) => `public static class ${name} { public static int Value() => ${value}; }`
   const testClass = (name: string) => `public class ${name}Tests { [Xunit.Fact] public void ${name}_is_one() => Xunit.Assert.Equal(1, ${name}.Value()); }`
-  const { stop, write, project } = await start('progressive-tests', {
+  const { stop, write, project } = await start('csharp-tests', {
     files: {
       '.gitignore': 'bin/\nobj/\n',
       'src/A/A.csproj': real(''), 'src/A/A.cs': library('A', 1),
@@ -223,7 +238,7 @@ test('real dotnet runs only the affected test projects', { skip: !dotnet && 'AGE
       'test/A.Tests/A.Tests.csproj': real(xunit + reference('..\\..\\src\\A\\A.csproj')), 'test/A.Tests/T.cs': testClass('A'),
       'test/B.Tests/B.Tests.csproj': real(xunit + reference('..\\..\\src\\B\\B.csproj')), 'test/B.Tests/T.cs': testClass('B'),
     },
-    options: { language: 'csharp' },
+    options: {},
     tools: { dotnet: dotnet! },
   })
   write('src/A/A.cs', library('A', 2))

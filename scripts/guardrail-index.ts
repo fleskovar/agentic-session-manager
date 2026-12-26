@@ -3,7 +3,7 @@ import { join, relative } from 'node:path'
 import { z } from 'zod'
 import type { GuardrailDefinition, Hook } from '../src/domain/guardrail.ts'
 import type { BuiltInGuardrail } from '../src/infrastructure/guardrails/built-in-guardrail.ts'
-import { guardrailNames, loadGuardrails } from '../src/infrastructure/guardrails/config.ts'
+import { GuardrailCatalog } from '../src/infrastructure/guardrails/guardrail-catalog.ts'
 import { BUILT_IN } from '../src/infrastructure/guardrails/registry.ts'
 import { Templates } from '../src/infrastructure/templates.ts'
 
@@ -35,7 +35,8 @@ export class GuardrailIndex {
   text(): string {
     const checks = Object.entries(this.#builtIn).map(([name, guardrail]) => this.#check(name, guardrail))
     const overview = Object.entries(this.#builtIn).map(([name, { options }]) => [`[\`${name}\`](#${name})`, this.#description(name, z.toJSONSchema(options, { io: 'input' }))])
-    const readyMade = loadGuardrails(TEMPLATES, guardrailNames(TEMPLATES)).map((guardrail) => this.#readyMade(guardrail))
+    const catalog = new GuardrailCatalog(TEMPLATES)
+    const readyMade = catalog.load(catalog.names()).map((guardrail) => this.#readyMade(guardrail))
     return `<!-- "npm run docs" writes this file from the code. Do not edit it. -->
 
 # Guardrail index
@@ -46,7 +47,15 @@ All guardrails that come with the tool. [Guardrails](features/guardrails.md) exp
 
 ${this.#table(['Name', 'Description'], overview)}
 
-To use a check, write its name in the key \`use\` of \`.agent_sessions/guardrails/<name>/guardrail.yml\`. Then add \`<name>\` to the key \`guardrails\` of a session type or a flavor. [Built-in checks](features/guardrails/built-in-checks.md) has examples and limits.
+To use a check, add it to the key \`guardrails\` of a session type. You can use one check more than one time, with a different \`name\` and different \`options\`:
+
+\`\`\`yaml
+guardrails:
+  - { use: command, name: tests-web, options: { run: npm test --prefix web } }
+  - { use: command, name: lint-web, options: { run: npm run lint --prefix web } }
+\`\`\`
+
+To share the settings between session types, write them in \`.agent_sessions/guardrails/<name>/guardrail.yml\`, and add \`<name>\` to \`guardrails\`. [Options in a session type](features/guardrails/session-options.md) explains the two forms. [Built-in checks](features/guardrails/built-in-checks.md) has examples and limits.
 
 ${checks.join('\n\n')}
 
@@ -83,7 +92,7 @@ ${this.#table(['Name', 'Description', 'Check', 'Session types'], readyMade)}
 
   #readyMade({ name, description, use }: GuardrailDefinition): string[] {
     if (!description) throw new Error(`The ready-made guardrail ${name} has no description. Write the key "description" in its guardrail.yml.`)
-    const users = new Templates().sessionTypes().filter(({ guardrails, flavors }) => [guardrails, ...Object.values(flavors).map((flavor) => flavor.guardrails)].flat().includes(name))
+    const users = new Templates().sessionTypes().filter(({ guardrails, flavors }) => [guardrails, ...Object.values(flavors).map((flavor) => flavor.guardrails)].flat().some((reference) => GuardrailCatalog.toUse(reference).use === name))
     const source = relative(join(GuardrailIndex.file, '..'), join(TEMPLATES, '.agent_sessions/guardrails', name, 'guardrail.yml'))
     return [`[\`${name}\`](${source})`, description, `\`${use}\``, users.map((type) => `\`${type.name}\``).sort().join(', ')]
   }

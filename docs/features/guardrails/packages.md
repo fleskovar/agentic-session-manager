@@ -6,13 +6,13 @@ A guardrail can need packages in the project, for example `pytest-testmon`. The 
 
 | Guardrail | Packages |
 | --- | --- |
-| `progressive-tests` with `language: python` | `pytest` and `pytest-testmon`. You do not list them |
+| `python-tests` | `pytest` and `pytest-testmon`. You do not list them |
 | Other built-in guardrails | None |
 | Your own guardrail, or a tool that a command needs | The key `dependencies` in `guardrail.yml` |
 
 ```yaml
-use: progressive-tests
-options: { language: python, args: "--cov=src" }
+use: python-tests
+options: { args: "--cov=src" }
 dependencies:
   python: ["pytest>=8", pytest-cov]   # a version for a built-in package, and one more package
   npm: ["eslint@^9"]
@@ -27,7 +27,7 @@ An entry in `dependencies` replaces the built-in entry for the same package. A p
 | `agent session new` | Those of the session | The tool asks. After a yes, it installs the package, and the session starts |
 | `agent run` | Those of the worker and of all its routes | The same. The worker takes no ticket before |
 | `agent squad up` | Those of all agents that start | One question, before the first worktree |
-| `agent guardrails install` | All in the project | One question for each language |
+| `agent guardrails install` | All folders, and the entries of all session types and flavors | One question for each language |
 
 Without a terminal, or with `--yes`, the start of an agent stops with exit code 1. The message names the command `agent guardrails install`. A program can run this command with `--yes`.
 

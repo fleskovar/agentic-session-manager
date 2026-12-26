@@ -11,10 +11,19 @@ All guardrails that come with the tool. [Guardrails](features/guardrails.md) exp
 | [`command`](#command) | Runs a command, for example tests, a linter or a type checker. An exit code that is not 0 blocks, and the output is the reason. |
 | [`protected-files`](#protected-files) | Restores the files that the agent must not change, and tells the agent. |
 | [`coverage-floor`](#coverage-floor) | Blocks when the test coverage is lower than at the start of the session. |
-| [`progressive-tests`](#progressive-tests) | Runs only the tests that the changes of the agent affect. |
+| [`python-tests`](#python-tests) | Runs only the Python tests that the changes of the agent affect, with `pytest`. |
+| [`csharp-tests`](#csharp-tests) | Runs only the C# test projects that the changes of the agent affect, with `dotnet test`. |
 | [`cdec`](#cdec) | Checks the architecture rules of the project with `cdec`. |
 
-To use a check, write its name in the key `use` of `.agent_sessions/guardrails/<name>/guardrail.yml`. Then add `<name>` to the key `guardrails` of a session type or a flavor. [Built-in checks](features/guardrails/built-in-checks.md) has examples and limits.
+To use a check, add it to the key `guardrails` of a session type. You can use one check more than one time, with a different `name` and different `options`:
+
+```yaml
+guardrails:
+  - { use: command, name: tests-web, options: { run: npm test --prefix web } }
+  - { use: command, name: lint-web, options: { run: npm run lint --prefix web } }
+```
+
+To share the settings between session types, write them in `.agent_sessions/guardrails/<name>/guardrail.yml`, and add `<name>` to `guardrails`. [Options in a session type](features/guardrails/session-options.md) explains the two forms. [Built-in checks](features/guardrails/built-in-checks.md) has examples and limits.
 
 ### `command`
 
@@ -52,18 +61,28 @@ Runs before the agent starts and when the agent wants to finish.
 | `max_decrease` | number | The permitted decrease in points. The default is 0. |
 | `timeout` | number | The time limit of each command in seconds. The default is 300. |
 
-### `progressive-tests`
+### `python-tests`
 
-Runs only the tests that the changes of the agent affect.
+Runs only the Python tests that the changes of the agent affect, with `pytest`.
 
 Runs before the agent starts and when the agent wants to finish.
 
 | Option | Value | Description |
 | --- | --- | --- |
-| `language` (required) | `python` or `csharp` | The language of the tests. For a second language, add a second guardrail. |
-| `args` | text | More arguments for `pytest` or `dotnet test`. |
+| `args` | text | More arguments for `pytest`, for example the folder of the tests. |
 | `timeout` | number | The time limit of each command in seconds. The default is 300. |
-| `test_projects` | list | Only for C#: the test projects that the check cannot find, as paths or patterns of `.csproj` files. |
+
+### `csharp-tests`
+
+Runs only the C# test projects that the changes of the agent affect, with `dotnet test`.
+
+Runs before the agent starts and when the agent wants to finish.
+
+| Option | Value | Description |
+| --- | --- | --- |
+| `args` | text | More arguments for `dotnet test`. |
+| `timeout` | number | The time limit of each command in seconds. The default is 300. |
+| `test_projects` | list | The test projects that the check cannot find, as paths or patterns of `.csproj` files. |
 
 ### `cdec`
 

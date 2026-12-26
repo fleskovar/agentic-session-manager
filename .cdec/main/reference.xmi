@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='UTF-8'?>
 <xmi:XMI xmlns:xmi="http://www.omg.org/spec/XMI/20110701" xmlns:uml="http://www.omg.org/spec/UML/20110701" xmlns:cdec="http://code-constraints/ext/1" xmi:version="2.1">
   <uml:Model xmi:id="model-root" name="RootModel" cdec:status="unchanged" cdec:sourceLanguage="typescript" cdec:rootPath="src">
-    <cdec:info kind="snapshot" id="7f98075f0fb6" created="2026-12-26T19:47:00+00:00" author="francisco" commit="a2ede8ef66f305b04e6d07bdda3ae840ff26305d" branch="mvp" source="src" dirty="true"/>
+    <cdec:info kind="snapshot" id="22cdb742de0f" created="2026-12-26T21:42:42+00:00" author="francisco" commit="dbda4df36518e36ffb4bf44ae75a9d8c675e232d" branch="mvp" source="src" dirty="true"/>
     <packagedElement xmi:type="uml:Package" xmi:id="package-7199c7e0b96f9e61" name="application" cdec:qualifiedName="application" cdec:status="unchanged">
       <packagedElement xmi:type="uml:Class" xmi:id="class-a2c1156e73e06f5e" name="AgentPackage" cdec:qualifiedName="application.AgentPackage" cdec:kind="class" cdec:status="unchanged" cdec:file="application/agent-package.ts" cdec:startLine="9" cdec:endLine="53">
         <ownedComment xmi:type="uml:Comment" xmi:id="comment-9ec5444f757866d7">
@@ -117,7 +117,7 @@
           <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="void"/>
         </ownedOperation>
       </packagedElement>
-      <packagedElement xmi:type="uml:Class" xmi:id="class-616bc8347d7e33e0" name="GuardrailPackages" cdec:qualifiedName="application.GuardrailPackages" cdec:kind="class" cdec:status="unchanged" cdec:file="application/guardrail-packages.ts" cdec:startLine="13" cdec:endLine="86">
+      <packagedElement xmi:type="uml:Class" xmi:id="class-616bc8347d7e33e0" name="GuardrailPackages" cdec:qualifiedName="application.GuardrailPackages" cdec:kind="class" cdec:status="unchanged" cdec:file="application/guardrail-packages.ts" cdec:startLine="14" cdec:endLine="90">
         <ownedComment xmi:type="uml:Comment" xmi:id="comment-24f0e1188c6332ab">
           <body>The packages that a set of guardrails needs.</body>
         </ownedComment>
@@ -590,15 +590,29 @@
         <ownedAttribute xmi:type="uml:Property" name="python" visibility="public" cdec:type="string[]" cdec:status="unchanged"/>
         <ownedAttribute xmi:type="uml:Property" name="npm" visibility="public" cdec:type="string[]" cdec:status="unchanged"/>
       </packagedElement>
-      <packagedElement xmi:type="uml:Interface" xmi:id="class-b620746fa91d112a" name="GuardrailChanges" cdec:qualifiedName="domain.GuardrailChanges" cdec:kind="interface" cdec:status="unchanged" cdec:file="domain/guardrail.ts" cdec:startLine="135" cdec:endLine="138">
+      <packagedElement xmi:type="uml:Interface" xmi:id="class-48dd87a8ba172313" name="GuardrailUse" cdec:qualifiedName="domain.GuardrailUse" cdec:kind="interface" cdec:status="unchanged" cdec:file="domain/guardrail.ts" cdec:startLine="136" cdec:endLine="143">
+        <ownedComment xmi:type="uml:Comment" xmi:id="comment-7ee14875781daf2f">
+          <body>One use of a guardrail in a session.</body>
+        </ownedComment>
+        <ownedAttribute xmi:type="uml:Property" name="use" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="name" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="options" visibility="public" cdec:type="Record&lt;string, unknown&gt;" cdec:status="unchanged"/>
+      </packagedElement>
+      <packagedElement xmi:type="uml:Interface" xmi:id="class-3d6ccdd10fa4b4c0" name="GuardrailReference" cdec:qualifiedName="domain.GuardrailReference" cdec:kind="interface" cdec:status="unchanged" cdec:file="domain/guardrail.ts" cdec:startLine="146" cdec:endLine="146">
+        <ownedComment xmi:type="uml:Comment" xmi:id="comment-a69788bd6177f89e">
+          <body>An entry of the key "guardrails": the name of a guardrail, or the object form.</body>
+        </ownedComment>
+        <ownedAttribute xmi:type="uml:Property" name="_alias" visibility="public" cdec:type="string | GuardrailUse" cdec:status="unchanged"/>
+      </packagedElement>
+      <packagedElement xmi:type="uml:Interface" xmi:id="class-b620746fa91d112a" name="GuardrailChanges" cdec:qualifiedName="domain.GuardrailChanges" cdec:kind="interface" cdec:status="unchanged" cdec:file="domain/guardrail.ts" cdec:startLine="148" cdec:endLine="151">
         <ownedAttribute xmi:type="uml:Property" name="enable" visibility="public" cdec:type="readonly string[]" cdec:status="unchanged"/>
         <ownedAttribute xmi:type="uml:Property" name="disable" visibility="public" cdec:type="readonly string[]" cdec:status="unchanged"/>
       </packagedElement>
-      <packagedElement xmi:type="uml:Interface" xmi:id="class-84276298cb2e4658" name="GuardrailFailure" cdec:qualifiedName="domain.GuardrailFailure" cdec:kind="interface" cdec:status="unchanged" cdec:file="domain/guardrail.ts" cdec:startLine="140" cdec:endLine="143">
+      <packagedElement xmi:type="uml:Interface" xmi:id="class-84276298cb2e4658" name="GuardrailFailure" cdec:qualifiedName="domain.GuardrailFailure" cdec:kind="interface" cdec:status="unchanged" cdec:file="domain/guardrail.ts" cdec:startLine="153" cdec:endLine="156">
         <ownedAttribute xmi:type="uml:Property" name="name" visibility="public" cdec:type="string" cdec:status="unchanged"/>
         <ownedAttribute xmi:type="uml:Property" name="reason" visibility="public" cdec:type="string" cdec:status="unchanged"/>
       </packagedElement>
-      <packagedElement xmi:type="uml:Interface" xmi:id="class-b4b592441563f7f0" name="EngineOutcome" cdec:qualifiedName="domain.EngineOutcome" cdec:kind="interface" cdec:status="unchanged" cdec:file="domain/guardrail.ts" cdec:startLine="146" cdec:endLine="153">
+      <packagedElement xmi:type="uml:Interface" xmi:id="class-b4b592441563f7f0" name="EngineOutcome" cdec:qualifiedName="domain.EngineOutcome" cdec:kind="interface" cdec:status="unchanged" cdec:file="domain/guardrail.ts" cdec:startLine="159" cdec:endLine="166">
         <ownedComment xmi:type="uml:Comment" xmi:id="comment-33008b87f9b10d22">
           <body>The result that the tool reads after OpenCode ends.</body>
         </ownedComment>
@@ -607,7 +621,7 @@
         <ownedAttribute xmi:type="uml:Property" name="counts" visibility="public" cdec:type="Record&lt;string, VerdictCounts&gt;" cdec:status="unchanged"/>
         <ownedAttribute xmi:type="uml:Property" name="helpRequest" visibility="public" cdec:type="string" cdec:status="unchanged"/>
       </packagedElement>
-      <packagedElement xmi:type="uml:Interface" xmi:id="class-ec28a6fc21bab1e4" name="VerdictCounts" cdec:qualifiedName="domain.VerdictCounts" cdec:kind="interface" cdec:status="unchanged" cdec:file="domain/guardrail.ts" cdec:startLine="156" cdec:endLine="159">
+      <packagedElement xmi:type="uml:Interface" xmi:id="class-ec28a6fc21bab1e4" name="VerdictCounts" cdec:qualifiedName="domain.VerdictCounts" cdec:kind="interface" cdec:status="unchanged" cdec:file="domain/guardrail.ts" cdec:startLine="169" cdec:endLine="172">
         <ownedComment xmi:type="uml:Comment" xmi:id="comment-a39c6db8f98f3011">
           <body>How often a guardrail gave each verdict.</body>
         </ownedComment>
@@ -739,7 +753,7 @@
         <ownedAttribute xmi:type="uml:Property" name="mcp" visibility="public" cdec:type="PackageReference[]" cdec:status="unchanged"/>
         <ownedAttribute xmi:type="uml:Property" name="permissions" visibility="public" cdec:type="PermissionRule[]" cdec:status="unchanged"/>
         <ownedAttribute xmi:type="uml:Property" name="setup" visibility="public" cdec:type="string[]" cdec:status="unchanged"/>
-        <ownedAttribute xmi:type="uml:Property" name="guardrails" visibility="public" cdec:type="string[]" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="guardrails" visibility="public" cdec:type="GuardrailReference[]" cdec:status="unchanged"/>
       </packagedElement>
       <packagedElement xmi:type="uml:Interface" xmi:id="class-6b4d2c4fbd266cf0" name="SessionSettings" cdec:qualifiedName="domain.SessionSettings" cdec:kind="interface" cdec:status="unchanged" cdec:file="domain/session.ts" cdec:startLine="19" cdec:endLine="26">
         <ownedComment xmi:type="uml:Comment" xmi:id="comment-cf036e412afd5f30">
@@ -939,10 +953,10 @@
       </packagedElement>
     </packagedElement>
     <packagedElement xmi:type="uml:Package" xmi:id="package-7d953a31d4a9ecb5" name="entry" cdec:qualifiedName="entry" cdec:status="unchanged">
-      <packagedElement xmi:type="uml:Interface" xmi:id="class-40eed9806a9193ab" name="Values" cdec:qualifiedName="entry.Values" cdec:kind="interface" cdec:status="unchanged" cdec:file="entry/cli.ts" cdec:startLine="209" cdec:endLine="209">
+      <packagedElement xmi:type="uml:Interface" xmi:id="class-40eed9806a9193ab" name="Values" cdec:qualifiedName="entry.Values" cdec:kind="interface" cdec:status="unchanged" cdec:file="entry/cli.ts" cdec:startLine="210" cdec:endLine="210">
         <ownedAttribute xmi:type="uml:Property" name="_alias" visibility="public" cdec:type="ReturnType&lt;typeof parseArguments&gt;['values']" cdec:status="unchanged"/>
       </packagedElement>
-      <packagedElement xmi:type="uml:Interface" xmi:id="class-2defadae68032b17" name="Folders" cdec:qualifiedName="entry.Folders" cdec:kind="interface" cdec:status="unchanged" cdec:file="entry/cli.ts" cdec:startLine="250" cdec:endLine="255">
+      <packagedElement xmi:type="uml:Interface" xmi:id="class-2defadae68032b17" name="Folders" cdec:qualifiedName="entry.Folders" cdec:kind="interface" cdec:status="unchanged" cdec:file="entry/cli.ts" cdec:startLine="251" cdec:endLine="256">
         <ownedAttribute xmi:type="uml:Property" name="project" visibility="public" cdec:type="string" cdec:status="unchanged"/>
         <ownedAttribute xmi:type="uml:Property" name="workspace" visibility="public" cdec:type="string" cdec:status="unchanged"/>
       </packagedElement>
@@ -1136,7 +1150,7 @@
           <ownedParameter xmi:type="uml:Parameter" name="" direction="in" cdec:type="string[]"/>
         </ownedOperation>
       </packagedElement>
-      <packagedElement xmi:type="uml:Class" xmi:id="class-4deae7d994bc9caf" name="Templates" cdec:qualifiedName="infrastructure.Templates" cdec:kind="class" cdec:status="unchanged" cdec:file="infrastructure/templates.ts" cdec:startLine="12" cdec:endLine="57">
+      <packagedElement xmi:type="uml:Class" xmi:id="class-4deae7d994bc9caf" name="Templates" cdec:qualifiedName="infrastructure.Templates" cdec:kind="class" cdec:status="unchanged" cdec:file="infrastructure/templates.ts" cdec:startLine="13" cdec:endLine="60">
         <ownedComment xmi:type="uml:Comment" xmi:id="comment-40e10c8738468663">
           <body>The ready-made files of the tool. A copy never replaces a file of the project.</body>
         </ownedComment>
@@ -1278,12 +1292,12 @@
           <ownedAttribute xmi:type="uml:Property" name="a" visibility="public" cdec:type="CodeUnit" cdec:status="unchanged"/>
           <ownedAttribute xmi:type="uml:Property" name="b" visibility="public" cdec:type="CodeUnit" cdec:status="unchanged"/>
         </packagedElement>
-        <packagedElement xmi:type="uml:Class" xmi:id="class-8ef86369ccf93efe" name="CdecGuardrail" cdec:qualifiedName="infrastructure.guardrails.CdecGuardrail" cdec:kind="class" cdec:status="unchanged" cdec:file="infrastructure/guardrails/cdec.ts" cdec:startLine="47" cdec:endLine="68">
+        <packagedElement xmi:type="uml:Class" xmi:id="class-8ef86369ccf93efe" name="CdecGuardrail" cdec:qualifiedName="infrastructure.guardrails.CdecGuardrail" cdec:kind="class" cdec:status="unchanged" cdec:file="infrastructure/guardrails/cdec.ts" cdec:startLine="47" cdec:endLine="72">
           <ownedComment xmi:type="uml:Comment" xmi:id="comment-8ad8e13a31ffa28e">
             <body>Checks the architecture rules, and prevents new duplicate code.</body>
           </ownedComment>
           <generalization xmi:type="uml:Generalization" cdec:general="BuiltInGuardrail"/>
-          <ownedAttribute xmi:type="uml:Property" name="options" visibility="public" cdec:type="" isReadOnly="true" cdec:default="z.strictObject({&#10;    rules: z.array(z.string()).optional(),&#10;    duplicates: z.strictObject({ threshold: z.number().min(0).max(1), min_tokens: z.number().int().min(0), source: z.string().optional() }).optional(),&#10;    timeout: seconds.optional(),&#10;  })" cdec:status="unchanged"/>
+          <ownedAttribute xmi:type="uml:Property" name="options" visibility="public" cdec:type="" isReadOnly="true" cdec:default="z.strictObject({&#10;    rules: z.array(z.string()).optional().describe('The rule files in `.cdec/rules/`. The default is all rules.'),&#10;    duplicates: z.strictObject({&#10;      threshold: z.number().min(0).max(1).describe('How similar two parts of the code must be, from 0 to 1.'),&#10;      min_tokens: z.number().int().min(0).describe('The smallest size of the code that the check compares, in tokens.'),&#10;      source: z.string().optional().describe('The folder that the check compares. The default is the folder in the configuration of `cdec`.'),&#10;    }).optional().describe('Also blocks new duplicate code.'),&#10;    timeout: seconds.optional(),&#10;  }).describe('Checks the architecture rules of the project with `cdec`.')" cdec:status="unchanged"/>
           <ownedAttribute xmi:type="uml:Property" name="hooks" visibility="public" cdec:type="Hook[]" isReadOnly="true" cdec:default="['start', 'stop']" cdec:status="unchanged"/>
           <ownedOperation xmi:type="uml:Operation" name="check" visibility="public" cdec:status="unchanged">
             <ownedParameter xmi:type="uml:Parameter" name="event" direction="in" cdec:type="GuardrailEvent"/>
@@ -1291,7 +1305,7 @@
             <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;GuardrailResult&gt;"/>
           </ownedOperation>
         </packagedElement>
-        <packagedElement xmi:type="uml:Interface" xmi:id="class-4827235195be7d2b" name="CdecRun" cdec:qualifiedName="infrastructure.guardrails.CdecRun" cdec:kind="interface" cdec:status="unchanged" cdec:file="infrastructure/guardrails/cdec.ts" cdec:startLine="88" cdec:endLine="91">
+        <packagedElement xmi:type="uml:Interface" xmi:id="class-4827235195be7d2b" name="CdecRun" cdec:qualifiedName="infrastructure.guardrails.CdecRun" cdec:kind="interface" cdec:status="unchanged" cdec:file="infrastructure/guardrails/cdec.ts" cdec:startLine="92" cdec:endLine="95">
           <ownedAttribute xmi:type="uml:Property" name="report" visibility="public" cdec:type="unknown" cdec:status="unchanged"/>
           <ownedAttribute xmi:type="uml:Property" name="result" visibility="public" cdec:type="CommandResult" cdec:status="unchanged"/>
         </packagedElement>
@@ -1300,12 +1314,12 @@
           <ownedAttribute xmi:type="uml:Property" name="fix" visibility="public" cdec:type="string" cdec:status="unchanged"/>
           <ownedAttribute xmi:type="uml:Property" name="timeout" visibility="public" cdec:type="number" cdec:status="unchanged"/>
         </packagedElement>
-        <packagedElement xmi:type="uml:Class" xmi:id="class-ec675b14873cc701" name="CommandGuardrail" cdec:qualifiedName="infrastructure.guardrails.CommandGuardrail" cdec:kind="class" cdec:status="unchanged" cdec:file="infrastructure/guardrails/command.ts" cdec:startLine="12" cdec:endLine="25">
+        <packagedElement xmi:type="uml:Class" xmi:id="class-ec675b14873cc701" name="CommandGuardrail" cdec:qualifiedName="infrastructure.guardrails.CommandGuardrail" cdec:kind="class" cdec:status="unchanged" cdec:file="infrastructure/guardrails/command.ts" cdec:startLine="12" cdec:endLine="29">
           <ownedComment xmi:type="uml:Comment" xmi:id="comment-579e113d146632f8">
             <body>Runs a command. An exit code that is not 0 blocks, and the output is the reason.</body>
           </ownedComment>
           <generalization xmi:type="uml:Generalization" cdec:general="BuiltInGuardrail"/>
-          <ownedAttribute xmi:type="uml:Property" name="options" visibility="public" cdec:type="" isReadOnly="true" cdec:default="z.strictObject({ run: z.string(), fix: z.string().optional(), timeout: seconds.optional() })" cdec:status="unchanged"/>
+          <ownedAttribute xmi:type="uml:Property" name="options" visibility="public" cdec:type="" isReadOnly="true" cdec:default="z.strictObject({&#10;    run: z.string().describe('The command. `{python}` becomes the command of `tools.python` in `config.yml`, and the same applies to each other tool.'),&#10;    fix: z.string().optional().describe('A command that runs before `run`, for example a formatter.'),&#10;    timeout: seconds.optional(),&#10;  }).describe('Runs a command, for example tests, a linter or a type checker. An exit code that is not 0 blocks, and the output is the reason.')" cdec:status="unchanged"/>
           <ownedOperation xmi:type="uml:Operation" name="check" visibility="public" cdec:status="unchanged">
             <ownedParameter xmi:type="uml:Parameter" name="event" direction="in" cdec:type="GuardrailEvent"/>
             <ownedParameter xmi:type="uml:Parameter" name="context" direction="in" cdec:type="GuardrailContext"/>
@@ -1318,12 +1332,12 @@
           <ownedAttribute xmi:type="uml:Property" name="max_decrease" visibility="public" cdec:type="number" cdec:status="unchanged"/>
           <ownedAttribute xmi:type="uml:Property" name="timeout" visibility="public" cdec:type="number" cdec:status="unchanged"/>
         </packagedElement>
-        <packagedElement xmi:type="uml:Class" xmi:id="class-0710eeb9fc3d37e0" name="CoverageFloor" cdec:qualifiedName="infrastructure.guardrails.CoverageFloor" cdec:kind="class" cdec:status="unchanged" cdec:file="infrastructure/guardrails/coverage-floor.ts" cdec:startLine="18" cdec:endLine="41">
+        <packagedElement xmi:type="uml:Class" xmi:id="class-0710eeb9fc3d37e0" name="CoverageFloor" cdec:qualifiedName="infrastructure.guardrails.CoverageFloor" cdec:kind="class" cdec:status="unchanged" cdec:file="infrastructure/guardrails/coverage-floor.ts" cdec:startLine="18" cdec:endLine="46">
           <ownedComment xmi:type="uml:Comment" xmi:id="comment-5e96cb7c6b5a7d41">
             <body>Compares the test coverage with the coverage at the start of the session.</body>
           </ownedComment>
           <generalization xmi:type="uml:Generalization" cdec:general="BuiltInGuardrail"/>
-          <ownedAttribute xmi:type="uml:Property" name="options" visibility="public" cdec:type="" isReadOnly="true" cdec:default="z.strictObject({ run: z.string(), pattern: numberPattern.optional(), max_decrease: z.number().min(0).max(100).optional(), timeout: seconds.optional() })" cdec:status="unchanged"/>
+          <ownedAttribute xmi:type="uml:Property" name="options" visibility="public" cdec:type="" isReadOnly="true" cdec:default="z.strictObject({&#10;    run: z.string().describe('The command that prints the coverage.'),&#10;    pattern: numberPattern.optional().describe('A regular expression with one group that contains the coverage. The default is the last percentage of the output.'),&#10;    max_decrease: z.number().min(0).max(100).optional().describe('The permitted decrease in points. The default is 0.'),&#10;    timeout: seconds.optional(),&#10;  }).describe('Blocks when the test coverage is lower than at the start of the session.')" cdec:status="unchanged"/>
           <ownedAttribute xmi:type="uml:Property" name="hooks" visibility="public" cdec:type="Hook[]" isReadOnly="true" cdec:default="['start', 'stop']" cdec:status="unchanged"/>
           <ownedOperation xmi:type="uml:Operation" name="check" visibility="public" cdec:status="unchanged">
             <ownedParameter xmi:type="uml:Parameter" name="event" direction="in" cdec:type="GuardrailEvent"/>
@@ -1331,49 +1345,205 @@
             <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;GuardrailResult&gt;"/>
           </ownedOperation>
         </packagedElement>
-        <packagedElement xmi:type="uml:Interface" xmi:id="class-ad4f78abeacc3b08" name="ProgressiveTestsOptions" cdec:qualifiedName="infrastructure.guardrails.ProgressiveTestsOptions" cdec:kind="interface" cdec:status="unchanged" cdec:file="infrastructure/guardrails/progressive-tests.ts" cdec:startLine="9" cdec:endLine="14">
-          <ownedAttribute xmi:type="uml:Property" name="language" visibility="public" cdec:type="'python' | 'csharp'" cdec:status="unchanged"/>
+        <packagedElement xmi:type="uml:Interface" xmi:id="class-6ec31f070e3029c3" name="CSharpTestsOptions" cdec:qualifiedName="infrastructure.guardrails.CSharpTestsOptions" cdec:kind="interface" cdec:status="unchanged" cdec:file="infrastructure/guardrails/csharp-tests.ts" cdec:startLine="9" cdec:endLine="13">
           <ownedAttribute xmi:type="uml:Property" name="args" visibility="public" cdec:type="string" cdec:status="unchanged"/>
           <ownedAttribute xmi:type="uml:Property" name="timeout" visibility="public" cdec:type="number" cdec:status="unchanged"/>
           <ownedAttribute xmi:type="uml:Property" name="test_projects" visibility="public" cdec:type="string[]" cdec:status="unchanged"/>
         </packagedElement>
-        <packagedElement xmi:type="uml:Class" xmi:id="class-5fd3e8d7ddfae09c" name="ProgressiveTests" cdec:qualifiedName="infrastructure.guardrails.ProgressiveTests" cdec:kind="class" cdec:status="unchanged" cdec:file="infrastructure/guardrails/progressive-tests.ts" cdec:startLine="17" cdec:endLine="31">
-          <ownedComment xmi:type="uml:Comment" xmi:id="comment-a85550e63cd389c2">
-            <body>Runs only the tests that the changes of the agent affect.</body>
+        <packagedElement xmi:type="uml:Interface" xmi:id="class-f8216c324fbd9655" name="CSharpProject" cdec:qualifiedName="infrastructure.guardrails.CSharpProject" cdec:kind="interface" cdec:status="unchanged" cdec:file="infrastructure/guardrails/csharp-tests.ts" cdec:startLine="15" cdec:endLine="23">
+          <ownedAttribute xmi:type="uml:Property" name="file" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+          <ownedAttribute xmi:type="uml:Property" name="isTest" visibility="public" cdec:type="boolean" cdec:status="unchanged"/>
+          <ownedAttribute xmi:type="uml:Property" name="references" visibility="public" cdec:type="string[]" cdec:status="unchanged"/>
+          <ownedAttribute xmi:type="uml:Property" name="linkedFiles" visibility="public" cdec:type="string[]" cdec:status="unchanged"/>
+        </packagedElement>
+        <packagedElement xmi:type="uml:Class" xmi:id="class-5515c41efe27a495" name="CSharpTests" cdec:qualifiedName="infrastructure.guardrails.CSharpTests" cdec:kind="class" cdec:status="unchanged" cdec:file="infrastructure/guardrails/csharp-tests.ts" cdec:startLine="26" cdec:endLine="118">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-efcd60c923dcc297">
+            <body>Runs the test projects that a changed file affects, with "dotnet test".</body>
+          </ownedComment>
+          <generalization xmi:type="uml:Generalization" cdec:general="TestGuardrail"/>
+          <ownedAttribute xmi:type="uml:Property" name="options" visibility="public" cdec:type="" isReadOnly="true" cdec:default="z.strictObject({&#10;    args: z.string().optional().describe('More arguments for `dotnet test`.'),&#10;    timeout: seconds.optional(),&#10;    test_projects: z.array(z.string()).optional().describe('The test projects that the check cannot find, as paths or patterns of `.csproj` files.'),&#10;  }).describe('Runs only the C# test projects that the changes of the agent affect, with `dotnet test`.')" cdec:status="unchanged"/>
+          <ownedOperation xmi:type="uml:Operation" name="check" visibility="public" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="event" direction="in" cdec:type="GuardrailEvent"/>
+            <ownedParameter xmi:type="uml:Parameter" name="context" direction="in" cdec:type="GuardrailContext"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="GuardrailAnswer"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="#start" visibility="private" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="context" direction="in" cdec:type="GuardrailContext"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="GuardrailResult"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="#runTests" visibility="private" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="context" direction="in" cdec:type="GuardrailContext"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;GuardrailResult&gt;"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="affectedTestProjects" visibility="public" isStatic="true" cdec:status="unchanged">
+            <ownedComment xmi:type="uml:Comment" xmi:id="comment-5e1f0aeee3352ee7">
+              <body>The test projects that use a changed file, directly or through other projects.</body>
+            </ownedComment>
+            <ownedParameter xmi:type="uml:Parameter" name="projects" direction="in" cdec:type="readonly CSharpProject[]"/>
+            <ownedParameter xmi:type="uml:Parameter" name="changedFiles" direction="in" cdec:type="readonly string[]"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="string[]"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="#owns" visibility="private" isStatic="true" cdec:status="unchanged">
+            <ownedComment xmi:type="uml:Comment" xmi:id="comment-2cbf952efca1971d">
+              <body>A project contains each file below its folder, except the files of a project in a deeper folder.</body>
+            </ownedComment>
+            <ownedParameter xmi:type="uml:Parameter" name="project" direction="in" cdec:type="CSharpProject"/>
+            <ownedParameter xmi:type="uml:Parameter" name="file" direction="in" cdec:type="string"/>
+            <ownedParameter xmi:type="uml:Parameter" name="projects" direction="in" cdec:type="readonly CSharpProject[]"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="boolean"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="#readProjects" visibility="private" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="context" direction="in" cdec:type="GuardrailContext"/>
+            <ownedParameter xmi:type="uml:Parameter" name="tree" direction="in" cdec:type="string"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="CSharpProject[]"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="#snapshot" visibility="private" cdec:status="unchanged">
+            <ownedComment xmi:type="uml:Comment" xmi:id="comment-1d0b9714ee50aeee">
+              <body>Writes all files that git does not ignore to a git tree. A separate index keeps the index of the user.</body>
+            </ownedComment>
+            <ownedParameter xmi:type="uml:Parameter" name="{ project, folder }" direction="in" cdec:type="GuardrailContext"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="string"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="#git" visibility="private" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="project" direction="in" cdec:type="string"/>
+            <ownedParameter xmi:type="uml:Parameter" name="args" direction="in" cdec:type="string[]"/>
+            <ownedParameter xmi:type="uml:Parameter" name="env" direction="in" cdec:type="" cdec:default="process.env"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="string"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="#lines" visibility="private" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="text" direction="in" cdec:type="string"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="string[]"/>
+          </ownedOperation>
+        </packagedElement>
+        <packagedElement xmi:type="uml:Class" xmi:id="class-5b9b3b347f5c729d" name="GuardrailCatalog" cdec:qualifiedName="infrastructure.guardrails.GuardrailCatalog" cdec:kind="class" cdec:status="unchanged" cdec:file="infrastructure/guardrails/guardrail-catalog.ts" cdec:startLine="34" cdec:endLine="129">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-25590fc4ef08ae0f">
+            <body>The guardrails that a project can use: the folders of the project and the built-in checks.</body>
+          </ownedComment>
+          <ownedAttribute xmi:type="uml:Property" name="#project" visibility="private" cdec:type="string" isReadOnly="true" cdec:status="unchanged"/>
+          <ownedOperation xmi:type="uml:Operation" name="constructor" visibility="public" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="project" direction="in" cdec:type="string"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="names" visibility="public" cdec:status="unchanged">
+            <ownedComment xmi:type="uml:Comment" xmi:id="comment-64ed7b15b00e649e">
+              <body>The guardrails with a folder in the project.</body>
+            </ownedComment>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="string[]"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="load" visibility="public" cdec:status="unchanged">
+            <ownedComment xmi:type="uml:Comment" xmi:id="comment-82956e5334172a79">
+              <body>Reads the guardrails of one list. A base and a flavor can contain the same entry, and it counts one time.</body>
+            </ownedComment>
+            <ownedParameter xmi:type="uml:Parameter" name="references" direction="in" cdec:type="readonly GuardrailReference[]"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="GuardrailDefinition[]"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="loadAll" visibility="public" cdec:status="unchanged">
+            <ownedComment xmi:type="uml:Comment" xmi:id="comment-82be67b230da6389">
+              <body>The guardrails of all folders, session types and flavors.</body>
+            </ownedComment>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="GuardrailDefinition[]"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="select" visibility="public" isStatic="true" cdec:status="unchanged">
+            <ownedComment xmi:type="uml:Comment" xmi:id="comment-d5169104fb9f3401">
+              <body>The guardrails of one session. A name that has no effect is probably a typing error, so it stops the start.</body>
+            </ownedComment>
+            <ownedParameter xmi:type="uml:Parameter" name="references" direction="in" cdec:type="readonly GuardrailReference[]"/>
+            <ownedParameter xmi:type="uml:Parameter" name="{ enable, disable }" direction="in" cdec:type="GuardrailChanges"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="GuardrailReference[]"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="toUse" visibility="public" isStatic="true" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="reference" direction="in" cdec:type="GuardrailReference"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="GuardrailUse"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="#read" visibility="private" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="{ use, name, options }" direction="in" cdec:type="GuardrailUse"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="GuardrailDefinition"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="#builtIn" visibility="private" cdec:status="unchanged">
+            <ownedComment xmi:type="uml:Comment" xmi:id="comment-8b14cbffd595e60c">
+              <body>A built-in check without a folder in the project.</body>
+            </ownedComment>
+            <ownedParameter xmi:type="uml:Parameter" name="use" direction="in" cdec:type="string"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="GuardrailDefinition"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="#readFile" visibility="private" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="name" direction="in" cdec:type="string"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="GuardrailDefinition"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="#checkOptions" visibility="private" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="{ use, options }" direction="in" cdec:type="GuardrailDefinition"/>
+            <ownedParameter xmi:type="uml:Parameter" name="source" direction="in" cdec:type="string"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="void"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="#addDependencies" visibility="private" cdec:status="unchanged">
+            <ownedComment xmi:type="uml:Comment" xmi:id="comment-568eae3ff92e19bb">
+              <body>The entry of the file has priority over the built-in entry for the same package, for example "pytest&gt;=8" over "pytest".</body>
+            </ownedComment>
+            <ownedParameter xmi:type="uml:Parameter" name="own" direction="in" cdec:type="GuardrailDependencies"/>
+            <ownedParameter xmi:type="uml:Parameter" name="builtIn" direction="in" cdec:type="GuardrailDependencies"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="GuardrailDependencies"/>
+          </ownedOperation>
+        </packagedElement>
+        <packagedElement xmi:type="uml:Interface" xmi:id="class-ea64a8de48790c7d" name="ProtectedFilesOptions" cdec:qualifiedName="infrastructure.guardrails.ProtectedFilesOptions" cdec:kind="interface" cdec:status="unchanged" cdec:file="infrastructure/guardrails/protected-files.ts" cdec:startLine="7" cdec:endLine="10">
+          <ownedAttribute xmi:type="uml:Property" name="files" visibility="public" cdec:type="string[]" cdec:status="unchanged"/>
+          <ownedAttribute xmi:type="uml:Property" name="new_files" visibility="public" cdec:type="'allow' | 'delete'" cdec:status="unchanged"/>
+        </packagedElement>
+        <packagedElement xmi:type="uml:Class" xmi:id="class-71d4b5049fd5efdf" name="ProtectedFiles" cdec:qualifiedName="infrastructure.guardrails.ProtectedFiles" cdec:kind="class" cdec:status="unchanged" cdec:file="infrastructure/guardrails/protected-files.ts" cdec:startLine="15" cdec:endLine="33">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-1512c96e9c8ec593">
+            <body>Keeps the content that the files had at the start of the session, also when git does not have that content.</body>
           </ownedComment>
           <generalization xmi:type="uml:Generalization" cdec:general="BuiltInGuardrail"/>
-          <ownedAttribute xmi:type="uml:Property" name="options" visibility="public" cdec:type="" isReadOnly="true" cdec:default="z.strictObject({ language: z.enum(['python', 'csharp']), args: z.string().optional(), timeout: seconds.optional(), test_projects: z.array(z.string()).optional() })" cdec:status="unchanged"/>
-          <ownedAttribute xmi:type="uml:Property" name="hooks" visibility="public" cdec:type="Hook[]" isReadOnly="true" cdec:default="['start', 'stop']" cdec:status="unchanged"/>
+          <ownedAttribute xmi:type="uml:Property" name="options" visibility="public" cdec:type="" isReadOnly="true" cdec:default="z.strictObject({&#10;    files: z.array(z.string()).min(1).describe('The files, as paths or patterns, for example `docs/**`.'),&#10;    new_files: z.enum(['allow', 'delete']).optional().describe('What to do with a new file that matches `files`. The default is `allow`.'),&#10;  }).describe('Restores the files that the agent must not change, and tells the agent.')" cdec:status="unchanged"/>
+          <ownedAttribute xmi:type="uml:Property" name="hooks" visibility="public" cdec:type="Hook[]" isReadOnly="true" cdec:default="['start', 'after-tool', 'stop']" cdec:status="unchanged"/>
+          <ownedOperation xmi:type="uml:Operation" name="check" visibility="public" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="event" direction="in" cdec:type="GuardrailEvent"/>
+            <ownedParameter xmi:type="uml:Parameter" name="context" direction="in" cdec:type="GuardrailContext"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="GuardrailResult"/>
+          </ownedOperation>
+        </packagedElement>
+        <packagedElement xmi:type="uml:Interface" xmi:id="class-5b00bf1b1a92c5b6" name="PythonTestsOptions" cdec:qualifiedName="infrastructure.guardrails.PythonTestsOptions" cdec:kind="interface" cdec:status="unchanged" cdec:file="infrastructure/guardrails/python-tests.ts" cdec:startLine="9" cdec:endLine="12">
+          <ownedAttribute xmi:type="uml:Property" name="args" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+          <ownedAttribute xmi:type="uml:Property" name="timeout" visibility="public" cdec:type="number" cdec:status="unchanged"/>
+        </packagedElement>
+        <packagedElement xmi:type="uml:Class" xmi:id="class-f8ba111152397dad" name="PythonTests" cdec:qualifiedName="infrastructure.guardrails.PythonTests" cdec:kind="class" cdec:status="unchanged" cdec:file="infrastructure/guardrails/python-tests.ts" cdec:startLine="15" cdec:endLine="50">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-69a0312d13f57374">
+            <body>Runs the affected tests with pytest. The plugin pytest-testmon selects them.</body>
+          </ownedComment>
+          <generalization xmi:type="uml:Generalization" cdec:general="TestGuardrail"/>
+          <ownedAttribute xmi:type="uml:Property" name="options" visibility="public" cdec:type="" isReadOnly="true" cdec:default="z.strictObject({&#10;    args: z.string().optional().describe('More arguments for `pytest`, for example the folder of the tests.'),&#10;    timeout: seconds.optional(),&#10;  }).describe('Runs only the Python tests that the changes of the agent affect, with `pytest`.')" cdec:status="unchanged"/>
           <ownedOperation xmi:type="uml:Operation" name="check" visibility="public" cdec:status="unchanged">
             <ownedParameter xmi:type="uml:Parameter" name="event" direction="in" cdec:type="GuardrailEvent"/>
             <ownedParameter xmi:type="uml:Parameter" name="context" direction="in" cdec:type="GuardrailContext"/>
             <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="GuardrailAnswer"/>
           </ownedOperation>
           <ownedOperation xmi:type="uml:Operation" name="dependencies" visibility="public" cdec:status="unchanged">
-            <ownedParameter xmi:type="uml:Parameter" name="options" direction="in" cdec:type="Record&lt;string, unknown&gt;"/>
             <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="GuardrailDependencies"/>
           </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="#checkTestmon" visibility="private" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="{ tools, run }" direction="in" cdec:type="GuardrailContext"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;GuardrailResult&gt;"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="#runTests" visibility="private" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="{ project, tools, options, run }" direction="in" cdec:type="GuardrailContext"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;GuardrailResult&gt;"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="#dataFile" visibility="private" cdec:status="unchanged">
+            <ownedComment xmi:type="uml:Comment" xmi:id="comment-30ba12eb97601bdb">
+              <body>Later sessions use this file too, so that they do not run all tests again. Testmon does not run a passed test again, also when the arguments are different. Thus each value of `args` has its own file.</body>
+            </ownedComment>
+            <ownedParameter xmi:type="uml:Parameter" name="project" direction="in" cdec:type="string"/>
+            <ownedParameter xmi:type="uml:Parameter" name="args" direction="in" cdec:type="string"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="string"/>
+          </ownedOperation>
         </packagedElement>
-        <packagedElement xmi:type="uml:Interface" xmi:id="class-f8216c324fbd9655" name="CSharpProject" cdec:qualifiedName="infrastructure.guardrails.CSharpProject" cdec:kind="interface" cdec:status="unchanged" cdec:file="infrastructure/guardrails/progressive-tests.ts" cdec:startLine="48" cdec:endLine="56">
-          <ownedAttribute xmi:type="uml:Property" name="file" visibility="public" cdec:type="string" cdec:status="unchanged"/>
-          <ownedAttribute xmi:type="uml:Property" name="isTest" visibility="public" cdec:type="boolean" cdec:status="unchanged"/>
-          <ownedAttribute xmi:type="uml:Property" name="references" visibility="public" cdec:type="string[]" cdec:status="unchanged"/>
-          <ownedAttribute xmi:type="uml:Property" name="linkedFiles" visibility="public" cdec:type="string[]" cdec:status="unchanged"/>
-        </packagedElement>
-        <packagedElement xmi:type="uml:Interface" xmi:id="class-ea64a8de48790c7d" name="ProtectedFilesOptions" cdec:qualifiedName="infrastructure.guardrails.ProtectedFilesOptions" cdec:kind="interface" cdec:status="unchanged" cdec:file="infrastructure/guardrails/protected-files.ts" cdec:startLine="7" cdec:endLine="10">
-          <ownedAttribute xmi:type="uml:Property" name="files" visibility="public" cdec:type="string[]" cdec:status="unchanged"/>
-          <ownedAttribute xmi:type="uml:Property" name="new_files" visibility="public" cdec:type="'allow' | 'delete'" cdec:status="unchanged"/>
-        </packagedElement>
-        <packagedElement xmi:type="uml:Class" xmi:id="class-71d4b5049fd5efdf" name="ProtectedFiles" cdec:qualifiedName="infrastructure.guardrails.ProtectedFiles" cdec:kind="class" cdec:status="unchanged" cdec:file="infrastructure/guardrails/protected-files.ts" cdec:startLine="15" cdec:endLine="30">
-          <ownedComment xmi:type="uml:Comment" xmi:id="comment-1512c96e9c8ec593">
-            <body>Keeps the content that the files had at the start of the session, also when git does not have that content.</body>
+        <packagedElement xmi:type="uml:Class" xmi:id="class-4c525a9b0d8883f9" name="TestGuardrail" cdec:qualifiedName="infrastructure.guardrails.TestGuardrail" cdec:kind="abstract" cdec:status="unchanged" isAbstract="true" cdec:file="infrastructure/guardrails/test-guardrail.ts" cdec:startLine="5" cdec:endLine="12">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-c7bdb81c4e791b7f">
+            <body>A guardrail that runs only the tests that the changes of the agent affect.</body>
           </ownedComment>
           <generalization xmi:type="uml:Generalization" cdec:general="BuiltInGuardrail"/>
-          <ownedAttribute xmi:type="uml:Property" name="options" visibility="public" cdec:type="" isReadOnly="true" cdec:default="z.strictObject({ files: z.array(z.string()).min(1), new_files: z.enum(['allow', 'delete']).optional() })" cdec:status="unchanged"/>
-          <ownedAttribute xmi:type="uml:Property" name="hooks" visibility="public" cdec:type="Hook[]" isReadOnly="true" cdec:default="['start', 'after-tool', 'stop']" cdec:status="unchanged"/>
-          <ownedOperation xmi:type="uml:Operation" name="check" visibility="public" cdec:status="unchanged">
-            <ownedParameter xmi:type="uml:Parameter" name="event" direction="in" cdec:type="GuardrailEvent"/>
-            <ownedParameter xmi:type="uml:Parameter" name="context" direction="in" cdec:type="GuardrailContext"/>
+          <ownedAttribute xmi:type="uml:Property" name="hooks" visibility="public" cdec:type="Hook[]" isReadOnly="true" cdec:default="['start', 'stop']" cdec:status="unchanged"/>
+          <ownedOperation xmi:type="uml:Operation" name="testResult" visibility="protected" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="command" direction="in" cdec:type="string"/>
+            <ownedParameter xmi:type="uml:Parameter" name="{ code, output, timedOut }" direction="in" cdec:type="CommandResult"/>
             <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="GuardrailResult"/>
           </ownedOperation>
         </packagedElement>

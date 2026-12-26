@@ -34,6 +34,13 @@ const opencodeSettings = z.looseObject({
   }
 })
 
+/** The name is also the name of a folder in the session. */
+const guardrailUse = z.strictObject({
+  use: z.string(),
+  name: z.string().regex(/^\w[\w-]*$/).optional(),
+  options: z.record(z.string(), z.unknown()).default({}),
+}).transform(({ name, ...entry }) => ({ ...entry, name: name ?? entry.use }))
+
 export const boardPath = z.string().min(1)
 
 /** The keys that a flavor can have. */
@@ -45,7 +52,7 @@ const sessionLayer = z.strictObject({
   mcp: z.array(z.union([z.string(), z.record(z.string(), z.unknown())])).default([]),
   permissions: z.array(permissionRule).default([]),
   setup: z.array(z.string()).default([]),
-  guardrails: z.array(z.string()).default([]),
+  guardrails: z.array(z.union([z.string(), guardrailUse], 'write the name of a guardrail, or an entry with the key "use". Its "name" has only letters, digits, "-" and "_"')).default([]),
 })
 
 const sessionSettings = sessionLayer.extend({

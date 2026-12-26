@@ -8,7 +8,7 @@ import { parse, stringify } from 'yaml'
 import { ProjectSetup } from '../src/application/project-setup.ts'
 import { Terminal } from '../src/entry/terminal.ts'
 import { WorkerInterview } from '../src/entry/worker-interview.ts'
-import { loadGuardrails } from '../src/infrastructure/guardrails/config.ts'
+import { GuardrailCatalog } from '../src/infrastructure/guardrails/guardrail-catalog.ts'
 import { loadProjectConfig, loadSessionType } from '../src/infrastructure/settings.ts'
 import { Templates } from '../src/infrastructure/templates.ts'
 import { Roster } from '../src/infrastructure/tickets/roster.ts'
@@ -68,7 +68,7 @@ describe('ready-made session types', { concurrency: 4 }, () => {
     const { code, stderr } = await runAgent(project, ['session', 'add', 'developer+python'])
     assert.equal(code, 0, stderr)
     assert.deepEqual(loadSessionType(project, 'developer').guardrails, ['tests'])
-    assert.match(String(loadGuardrails(project, ['tests'])[0]?.options.run), /python3 -m pytest/)
+    assert.match(String(new GuardrailCatalog(project).load(['tests'])[0]?.options.run), /python3 -m pytest/)
   })
 
   test('session add adds several types, and changes no file that exists', async () => {
@@ -129,7 +129,7 @@ describe('ready-made session types', { concurrency: 4 }, () => {
     const command = `make check NAME="a: b" && echo '$& # {x}'`
     const { code, stderr } = await runAgent(project, ['session', 'add', 'developer', '--test-command', command])
     assert.equal(code, 0, stderr)
-    assert.equal(loadGuardrails(project, ['tests'])[0]?.options.run, command)
+    assert.equal(new GuardrailCatalog(project).load(['tests'])[0]?.options.run, command)
   })
 
   test('session new adds a ready-made type that the project does not have, and starts it', async () => {
@@ -190,7 +190,7 @@ describe('ready-made session types', { concurrency: 4 }, () => {
     const setup = new ProjectSetup(project, { ask: async () => 'true' })
     for (const { name, flavors } of new Templates().sessionTypes()) {
       await setup.addSessionType(name)
-      loadGuardrails(project, loadSessionType(project, [name, ...Object.keys(flavors)].join('+')).guardrails)
+      new GuardrailCatalog(project).load(loadSessionType(project, [name, ...Object.keys(flavors)].join('+')).guardrails)
     }
   })
 
@@ -353,7 +353,7 @@ describe('squad new', { concurrency: 4 }, () => {
     })
     assert.deepEqual(new Roster(project).members().map(({ name }) => name).sort(), ['Human Supervisor', 'csharp-developer', 'python-developer', 'senior-developer', 'supervisor'])
     for (const role of ['Python Developer', 'C# Developer', 'Senior Developer']) assert.equal(new Roster(project).kindOf(role), 'role')
-    for (const type of ['developer', 'senior-developer', 'supervisor']) loadGuardrails(project, loadSessionType(project, type).guardrails)
+    for (const type of ['developer', 'senior-developer', 'supervisor']) new GuardrailCatalog(project).load(loadSessionType(project, type).guardrails)
     assert.deepEqual(loadProjectConfig(project).worktree.run, [])
     assert.ok(!existsSync(join(project, '.agent_sessions/workers')))
     assert.match(stdout, /agent squad up shop/)

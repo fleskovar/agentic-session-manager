@@ -1,4 +1,4 @@
-import type { GuardrailFailure } from './guardrail.ts'
+import type { GuardrailFailure, GuardrailReference } from './guardrail.ts'
 import type { SessionReference } from './session-reference.ts'
 
 /** The settings that the base of a session type and each of its flavors can have. */
@@ -12,7 +12,7 @@ export interface SessionLayer {
   mcp: PackageReference[]
   permissions: PermissionRule[]
   setup: string[]
-  guardrails: string[]
+  guardrails: GuardrailReference[]
 }
 
 /** The base settings of a session type. A session always uses them. Two flavors could contradict each other in these keys. */

@@ -7,7 +7,7 @@ import { GuardrailPackages } from '../src/application/guardrail-packages.ts'
 import { SquadRunner } from '../src/application/squad-runner.ts'
 import type { Person } from '../src/domain/interviewer.ts'
 import type { Route } from '../src/domain/worker.ts'
-import { guardrailNames, loadGuardrails } from '../src/infrastructure/guardrails/config.ts'
+import { GuardrailCatalog } from '../src/infrastructure/guardrails/guardrail-catalog.ts'
 import { NpmPackages } from '../src/infrastructure/packages/npm-packages.ts'
 import { PyprojectFile } from '../src/infrastructure/packages/pyproject-file.ts'
 import { PythonPackages } from '../src/infrastructure/packages/python-packages.ts'
@@ -22,7 +22,7 @@ process.env.XDG_STATE_HOME = createFolder({})
 
 const CONFIG = { '.agent_sessions/config.yml': 'tools: { python: ./bin/python }\n' }
 const guardrailFile = (name: string) => `.agent_sessions/guardrails/${name}/guardrail.yml`
-const TESTS = 'use: progressive-tests\noptions: { language: python }\n'
+const TESTS = 'use: python-tests\n'
 
 /** A person who gives the same answer to each question. */
 function createPerson(answer: boolean, isPresent = true): Person & { questions: string[] } {
@@ -33,7 +33,7 @@ function createPerson(answer: boolean, isPresent = true): Person & { questions: 
 function createProject(guardrails: Record<string, string>, packages: string[], files: Record<string, string> = {}) {
   const rules = Object.fromEntries(Object.entries(guardrails).map(([name, text]) => [guardrailFile(name), text]))
   const project = createFolder({ [sessionFile('dev')]: 'model: a/b\n', ...CONFIG, ...fakePythonFiles(packages), ...rules, ...files })
-  const all = (person: Person) => new GuardrailPackages(loadGuardrails(project, guardrailNames(project)), loadProjectConfig(project), project, person)
+  const all = (person: Person) => new GuardrailPackages(new GuardrailCatalog(project).loadAll(), loadProjectConfig(project), project, person)
   const read = (path = 'pyproject.toml') => readFileSync(join(project, path), 'utf8')
   return { project, python: new FakePython(project), all, read }
 }
@@ -41,12 +41,12 @@ function createProject(guardrails: Record<string, string>, packages: string[], f
 describe('the packages that a guardrail needs', () => {
   const dependencies = (text: string) => {
     const project = createFolder({ [guardrailFile('tests')]: text })
-    return loadGuardrails(project, ['tests'])[0]?.dependencies
+    return new GuardrailCatalog(project).load(['tests'])[0]?.dependencies
   }
 
-  test('progressive-tests needs pytest and pytest-testmon for Python, and no package for C#', () => {
+  test('python-tests needs pytest and pytest-testmon, and csharp-tests needs no package', () => {
     assert.deepEqual(dependencies(TESTS), { python: ['pytest', 'pytest-testmon'], npm: [] })
-    assert.deepEqual(dependencies('use: progressive-tests\noptions: { language: csharp }\n'), { python: [], npm: [] })
+    assert.deepEqual(dependencies('use: csharp-tests\n'), { python: [], npm: [] })
   })
 
   test('an entry in guardrail.yml replaces the built-in entry for the same package', () => {
@@ -344,5 +344,27 @@ describe('the start of a session', { skip: NO_PYTHON }, () => {
       assert.match(stderr, /ruff[^]*agent guardrails install/)
       assert.ok(!existsSync(join(project, 'ticket-taken.txt')))
     })
+  })
+})
+
+describe('the packages of the entries in a session type', { skip: NO_PYTHON }, () => {
+  test('prune keeps a package that only a flavor of a session type needs', async () => {
+    const entry = (name: string) => `{ guardrails: [{ use: python-tests, name: ${name} }] }`
+    const { project, all, python } = createProject({}, [], { [sessionFile('dev')]: `model: a/b\nflavors: { web: ${entry('web')} }\n` })
+    await all(createPerson(true)).install()
+    assert.deepEqual(python.packages(), ['pytest', 'pytest-testmon'])
+    await all(createPerson(true)).prune()
+    assert.deepEqual(python.packages(), ['pytest', 'pytest-testmon'])
+    writeFileSync(join(project, sessionFile('dev')), 'model: a/b\n')
+    await all(createPerson(true)).prune()
+    assert.deepEqual(python.packages(), [])
+  })
+
+  test('two routes can use one name with different options', () => {
+    const { project } = createProject({}, [])
+    const guardrails = { enable: [], disable: [] }
+    const settings = { session_type: 'dev', provider: { command: [], options: {} }, poll_interval: 1, idle_timeout: 1, ticket_timeout: 1, commit: true, guardrails }
+    const route = ['a', 'b'].map((run) => ({ when: { type: run }, set: { guardrails: [{ use: 'command', name: 'check', options: { run } }] } }))
+    assert.deepEqual(GuardrailPackages.guardrailsOf(project, loadSessionType(project, 'dev'), { ...settings, route }).map(({ options }) => options), [{ run: 'a' }, { run: 'b' }])
   })
 })

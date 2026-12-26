@@ -4,7 +4,7 @@ import type { PermissionRule, SessionOverrides, SessionResult, SessionType } fro
 import type { FailureAction, Ticket, TicketProvider } from '../domain/ticket.ts'
 import { UserError } from '../domain/user-error.ts'
 import type { WorkerConfig } from '../domain/worker.ts'
-import { loadGuardrails, selectGuardrails } from '../infrastructure/guardrails/config.ts'
+import { GuardrailCatalog } from '../infrastructure/guardrails/guardrail-catalog.ts'
 import { Repository, type StartState } from '../infrastructure/repository.ts'
 import { Provider } from '../infrastructure/tickets/provider.ts'
 import { runSession, runSetupCommands } from './session.ts'
@@ -215,7 +215,7 @@ function prepareSessions({ settingsFolder, worker, sessionType }: WorkerOptions)
     const merged: SessionType = Object.assign({}, sessionType, ...overrides)
     return {
       sessionType: { ...merged, permissions: [...merged.permissions, ...DENIED_COMMANDS, ...merged.permissions.filter(isPushRule)] },
-      guardrails: [...loadGuardrails(settingsFolder, selectGuardrails(merged.guardrails, worker.guardrails)), PROTECTED_RULES],
+      guardrails: [...new GuardrailCatalog(settingsFolder).load(GuardrailCatalog.select(merged.guardrails, worker.guardrails)), PROTECTED_RULES],
     }
   }
   build([])

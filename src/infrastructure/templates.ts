@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { SessionType } from '../domain/session.ts'
+import { GuardrailCatalog } from './guardrails/guardrail-catalog.ts'
 import { listSessionTypes, loadSessionType } from './settings.ts'
 import { SQUAD_FILE_END, SQUADS } from './tickets/squad-file.ts'
 import { WORKERS } from './tickets/worker-file.ts'
@@ -16,7 +17,9 @@ export class Templates {
 
   /** Copies the session type and its guardrails. */
   copySessionType(name: string, project: string): void {
-    for (const guardrail of loadSessionType(TEMPLATES, name).guardrails) this.#copy(`guardrails/${guardrail}/guardrail.yml`, project)
+    const used = loadSessionType(TEMPLATES, name).guardrails.map((reference) => GuardrailCatalog.toUse(reference).use)
+    // A built-in check has no folder.
+    for (const guardrail of new GuardrailCatalog(TEMPLATES).names().filter((folder) => used.includes(folder))) this.#copy(`guardrails/${guardrail}/guardrail.yml`, project)
     this.#copy(`session_types/${name}.session.yml`, project)
   }
 

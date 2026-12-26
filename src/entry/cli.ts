@@ -9,13 +9,14 @@ import { runSession } from '../application/session.ts'
 import { SquadRunner } from '../application/squad-runner.ts'
 import { runWorker } from '../application/worker.ts'
 import { createWorktree, findSettings, findWorktree, mainProjectFolder, workspaceFolder } from '../application/worktree.ts'
+import type { GuardrailReference } from '../domain/guardrail.ts'
 import type { Interviewer, Person } from '../domain/interviewer.ts'
 import type { SessionResult, SessionType } from '../domain/session.ts'
 import { SessionReference } from '../domain/session-reference.ts'
 import type { TeamMember } from '../domain/team.ts'
 import { UserError } from '../domain/user-error.ts'
 import type { WorkerConfig } from '../domain/worker.ts'
-import { guardrailNames, loadGuardrails, selectGuardrails } from '../infrastructure/guardrails/config.ts'
+import { GuardrailCatalog } from '../infrastructure/guardrails/guardrail-catalog.ts'
 import { prepareDatabase } from '../infrastructure/opencode/database.ts'
 import { ModelAccount } from '../infrastructure/opencode/model-account.ts'
 import { OpenCode } from '../infrastructure/opencode/open-code.ts'
@@ -156,7 +157,7 @@ async function main(argv: string[]): Promise<number> {
   if (group === 'guardrails' && (command === 'install' || command === 'prune')) {
     const project = findProject(process.cwd())
     const person: Person = values.yes ? { isPresent: true, confirm: async () => true } : terminal
-    const packages = new GuardrailPackages(loadGuardrails(project, guardrailNames(project)), loadProjectConfig(project), project, person)
+    const packages = new GuardrailPackages(new GuardrailCatalog(project).loadAll(), loadProjectConfig(project), project, person)
     await (command === 'install' ? packages.install() : packages.prune())
     return 0
   }
@@ -185,12 +186,12 @@ async function main(argv: string[]): Promise<number> {
     await setup.addSessionType(sessionType)
     const { project, workspace } = findFolders(values)
     const changedType = loadChangedType(project, sessionType, values)
-    const names = selectGuardrails(changedType.guardrails, { enable: values['guardrails-enable'], disable: values['guardrails-disable'] })
+    const references = GuardrailCatalog.select(changedType.guardrails, { enable: values['guardrails-enable'], disable: values['guardrails-disable'] })
     new BoardLocation(mainProjectFolder(project), changedType.board).share()
     const access = new ModelAccess([changedType], terminal)
     await access.prepare()
     access.share()
-    const guardrails = loadGuardrails(project, names)
+    const guardrails = new GuardrailCatalog(project).load(references)
     const config = loadProjectConfig(project)
     await new GuardrailPackages(guardrails, config, workspace, terminal).prepare()
     const result = await runSession({
@@ -333,8 +334,8 @@ function flavorsText({ flavors }: SessionType): string {
   return Object.keys(flavors).map((name) => `+${name}`).join(' ')
 }
 
-function printGuardrails(project: string, names: string[]): void {
-  printTable(loadGuardrails(project, names).map(({ name, hooks, description }) => [name, hooks.join(','), description]))
+function printGuardrails(project: string, references: GuardrailReference[]): void {
+  printTable(new GuardrailCatalog(project).load(references).map(({ name, hooks, description }) => [name, hooks.join(','), description]))
 }
 
 function printTable(rows: string[][]): void {

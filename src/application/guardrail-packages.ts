@@ -1,10 +1,11 @@
+import { isDeepStrictEqual } from 'node:util'
 import type { GuardrailDefinition } from '../domain/guardrail.ts'
 import type { Person } from '../domain/interviewer.ts'
 import type { ProjectConfig } from '../domain/project.ts'
 import type { SessionType } from '../domain/session.ts'
 import { UserError } from '../domain/user-error.ts'
 import type { WorkerSettings } from '../domain/worker.ts'
-import { loadGuardrails, selectGuardrails } from '../infrastructure/guardrails/config.ts'
+import { GuardrailCatalog } from '../infrastructure/guardrails/guardrail-catalog.ts'
 import { NpmPackages } from '../infrastructure/packages/npm-packages.ts'
 import type { MissingPackage, PackageManager } from '../infrastructure/packages/package-manager.ts'
 import { PythonPackages } from '../infrastructure/packages/python-packages.ts'
@@ -25,7 +26,10 @@ export class GuardrailPackages {
   /** The guardrails of a worker, and also those that only one of its routes selects. */
   static guardrailsOf(project: string, sessionType: SessionType, worker: WorkerSettings): GuardrailDefinition[] {
     const lists = [sessionType.guardrails, ...worker.route.map(({ set }) => set.guardrails ?? sessionType.guardrails)]
-    return loadGuardrails(project, lists.flatMap((names) => selectGuardrails(names, worker.guardrails)))
+    const catalog = new GuardrailCatalog(project)
+    // One list at a time: two routes can use one name with different options.
+    const guardrails = lists.flatMap((references) => catalog.load(GuardrailCatalog.select(references, worker.guardrails)))
+    return guardrails.filter((guardrail, index) => guardrails.findIndex((other) => isDeepStrictEqual(other, guardrail)) === index)
   }
 
   /** Before a session: offers to install what is missing. Without a person, it stops with the command. */

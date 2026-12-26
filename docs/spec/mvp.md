@@ -162,13 +162,15 @@ An agent can also have each key of a worker file, except `identity`. The default
 - **G8.** A built-in guardrail names its own packages. An entry in `dependencies` replaces the built-in entry for the same package. A package with a wrong version is missing.
 - **G9.** The start of a session, a worker or a squad checks the packages of the guardrails that it uses. With a terminal, the tool asks and installs them. Without a terminal, the start stops, and the message names the command.
 - **G10.** The tool lists the Python packages that it installed in the dependency group `guardrails` of `pyproject.toml`. It changes no other value of the file.
+- **G11.** An entry in `guardrails` is a name, or `use` with an optional `name` and `options`. These options replace those of `guardrail.yml`. A session can use one guardrail more than one time with different names.
 
 | Built-in guardrail | Behaviour |
 | --- | --- |
 | `command` | Runs a command. An exit code that is not 0 blocks, and the end of the output is the reason. An optional `fix` command runs first. |
 | `protected-files` | Restores changed files that match a list, and tells the agent that the change is forbidden. It keeps the content that each file had at the start of the session, also when that content was not committed. |
 | `coverage-floor` | Blocks when the coverage is more than X points below the value at the start of the session. |
-| `progressive-tests` | Runs only the tests that the changes affect. Python uses `pytest-testmon`. C# uses the project references in `.csproj` files. |
+| `python-tests` | Runs only the Python tests that the changes affect. It uses `pytest-testmon`. |
+| `csharp-tests` | Runs only the C# test projects that the changes affect. It uses the project references in `.csproj` files. |
 | `cdec` | Runs `cdec check`, with parameters for the rule files and for duplicate code. |
 
 Tests, linters and type checkers are examples of the `command` guardrail.

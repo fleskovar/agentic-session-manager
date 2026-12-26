@@ -81,7 +81,7 @@ The files belong to your project. The tool never replaces them, and a new versio
 | The instructions | Change `instructions` in `<name>.session.yml` |
 | The assets of your project that the agent sees | Add `project_assets` to `<name>.session.yml`. See the next table |
 | The test command | Change `run` in `guardrails/tests/guardrail.yml`. All session types with this guardrail use the new command |
-| The hooks | Add or delete a name in `guardrails` in `<name>.session.yml`. To write a hook of your own, see [tutorial 7](tutorials.md#7-write-a-guardrail-in-typescript) |
+| The hooks | Add or delete an entry in `guardrails` in `<name>.session.yml`. An entry can have [its own options](../features/guardrails/session-options.md). To write a hook of your own, see [tutorial 7](tutorials.md#7-write-a-guardrail-in-typescript) |
 | The settings of one language or domain | Change `flavors` in `<name>.session.yml`. See [Select flavors](#select-flavors) |
 | The plugins | Put a `.ts` or `.js` file in `session_types/<name>/plugins`. See [Add a plugin](#add-a-plugin) |
 

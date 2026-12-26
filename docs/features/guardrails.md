@@ -4,11 +4,12 @@ A person selects checks that control the agent during a session. A failed check 
 
 ## Behavior
 
-- A session type lists its guardrails. Each guardrail has a folder in `.agent_sessions/guardrails/`.
+- A session type lists its guardrails. An entry is a folder in `.agent_sessions/guardrails/` or a built-in check.
+- An entry can have [options](guardrails/session-options.md). One session can use a guardrail more than one time, with different options.
 - `agent session guardrails <name>` prints them. `--guardrails-disable` and `--guardrails-enable` change them for one session.
 - `use: command` runs a command on the hook in `on`. An exit code that is not 0 blocks. `fix` runs first.
 - `use: protected-files` restores changed files after each tool call and when the agent stops.
-- `use: coverage-floor`, `progressive-tests` and `cdec` are described in [Built-in checks](guardrails/built-in-checks.md).
+- `use: coverage-floor`, `python-tests`, `csharp-tests` and `cdec` are described in [Built-in checks](guardrails/built-in-checks.md).
 - The tool checks the [packages](guardrails/packages.md) of the guardrails when a session, a worker or a squad starts, and offers to install what is missing.
 - `agent guardrails install` and `agent guardrails prune` install and delete the packages for all guardrails of the project. `--yes` skips the question.
 - `use: ./guardrail.ts` runs a function that returns `allow`, or `block` with a reason.
@@ -18,17 +19,19 @@ A person selects checks that control the agent during a session. A failed check 
 ## Code
 
 - `src/application/guardrail-engine.ts`, `GuardrailEngine`: runs the guardrails and decides when the agent can finish.
-- `src/infrastructure/guardrails/built-in-guardrail.ts`, `BuiltInGuardrail`: the parent of the five built-in guardrails. `registry.ts` has the list.
+- `src/infrastructure/guardrails/built-in-guardrail.ts`, `BuiltInGuardrail`: the parent of the six built-in guardrails. `registry.ts` has the list.
+- `src/infrastructure/guardrails/test-guardrail.ts`, `TestGuardrail`: the parent of `PythonTests` and `CSharpTests`.
 - `scripts/guardrail-index.ts`, `GuardrailIndex`: writes the guardrail index.
 - `src/domain/guardrail.ts`, `Guardrail`: the interface for a TypeScript guardrail.
-- `src/infrastructure/guardrails/config.ts`: reads `guardrail.yml` and checks it.
+- `src/infrastructure/guardrails/guardrail-catalog.ts`, `GuardrailCatalog`: finds the guardrails of a session, and checks `guardrail.yml` and the options.
 - `src/application/guardrail-packages.ts`, `GuardrailPackages`: the check at the start, `install` and `prune`.
 - `src/infrastructure/packages/`, `PackageManager`: `PythonPackages` with `PyprojectFile`, and `NpmPackages`.
 - `src/entry/plugin.ts`, `createPlugin`: connects the engine to OpenCode.
-- Tests: `test/engine.test.ts`, `test/protected-files.test.ts`, `test/guardrails.test.ts`, `test/built-in-guardrails.test.ts`, `test/dependencies.test.ts`, `test/guardrail-packages.test.ts`, `test/guardrail-index.test.ts`
+- Tests: `test/engine.test.ts`, `test/protected-files.test.ts`, `test/guardrails.test.ts`, `test/guardrail-catalog.test.ts`, `test/built-in-guardrails.test.ts`, `test/dependencies.test.ts`, `test/guardrail-packages.test.ts`, `test/guardrail-index.test.ts`
 
 ## Rules
 
+- Give a guardrail one independent logic. For a different language with a different logic, write a second check.
 - `src/infrastructure/guardrails/` contains no OpenCode type. A different harness must be able to use it.
 - Give each built-in guardrail and each option a text with `.describe()`. Without it, `npm run docs` and `npm test` fail.
 - An error in a guardrail blocks. It never allows.
@@ -45,5 +48,6 @@ A person selects checks that control the agent during a session. A failed check 
 
 ## Details
 
-- [Built-in checks](guardrails/built-in-checks.md): options and limits of `coverage-floor`, `progressive-tests` and `cdec`.
+- [Options in a session type](guardrails/session-options.md): the forms of an entry, the names and the limits.
+- [Built-in checks](guardrails/built-in-checks.md): options and limits of `coverage-floor`, `python-tests`, `csharp-tests` and `cdec`.
 - [Packages](guardrails/packages.md): where a guardrail lists its packages, what the tool writes in `pyproject.toml`, and the limits.

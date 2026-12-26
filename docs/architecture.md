@@ -61,7 +61,7 @@ The code is TypeScript that Node runs directly, without a build step.
 
 | Step | Function | Result |
 | --- | --- | --- |
-| 1 | `loadSessionType`, `loadGuardrails` | Checked settings. An invalid file stops here, before any change |
+| 1 | `loadSessionType`, `GuardrailCatalog.load` | Checked settings. An invalid file stops here, before any change |
 | 2 | `ModelAccess.prepare` | Each account that the models need is connected. A missing account starts a login, or stops here |
 | 3 | `GuardrailPackages.prepare` | Each package that the guardrails need is installed. A missing package starts a question, or stops here |
 | 4 | `createConfigFolder` | The temporary folder `agent-session-<name>-XXXX` |
@@ -149,7 +149,7 @@ Each event is a class with the parent `GuardrailEvent`. Its method `starts` tell
 | `after-tool` | After a tool call | The agent sees the reason in the result |
 | `stop` | The agent wants to finish | The agent gets the reason and continues |
 
-**From YAML to function.** `loadGuardrails` in `src/infrastructure/guardrails/config.ts` reads `guardrail.yml` and checks the options. `use` is the name of a built-in guardrail or the path of a TypeScript file. The engine finds a built-in guardrail in the map `BUILT_IN` in `registry.ts`, or imports the file.
+**From YAML to function.** `GuardrailCatalog` in `src/infrastructure/guardrails/guardrail-catalog.ts` reads `guardrail.yml`, adds the options of the session type and checks them. The engine knows each entry by its name, so one check can run more than one time. `use` is the name of a built-in guardrail or the path of a TypeScript file. The engine finds a built-in guardrail in the map `BUILT_IN` in `registry.ts`, or imports the file.
 
 **Built-in guardrails.** Each one is a class with the parent `BuiltInGuardrail`. The class has the options, the hooks, the packages and the check, so one file shows all of them.
 
@@ -199,10 +199,11 @@ Three rules make this safe:
 | `command` | Runs `fix` (optional), then `run`. An exit code that is not 0 blocks |
 | `protected-files` | Copies the files at the start and restores each difference |
 | `coverage-floor` | Compares the last percentage in the output with the value at the start |
-| `progressive-tests` | Python: `pytest-testmon`. C#: changed files, then their projects, then the test projects that use them |
+| `python-tests` | `pytest-testmon` selects the tests |
+| `csharp-tests` | Finds the changed files, then their projects, then the test projects that use them |
 | `cdec` | Runs `cdec check`, and compares the duplicate pairs with those at the start |
 
-For C#, `snapshot` writes all files to a git tree with a separate index. The difference between two trees gives the changed files, also when nobody made a commit. The index of the user does not change.
+For C#, `CSharpTests` writes all files to a git tree with a separate index. The difference between two trees gives the changed files, also when nobody made a commit. The index of the user does not change.
 
 ## 5. The worker
 

@@ -7,7 +7,7 @@ import { SessionReference } from '../domain/session-reference.ts'
 import type { SessionType } from '../domain/session.ts'
 import { UserError } from '../domain/user-error.ts'
 import type { WorkerBasics } from '../domain/worker.ts'
-import { guardrailNames } from '../infrastructure/guardrails/config.ts'
+import { GuardrailCatalog } from '../infrastructure/guardrails/guardrail-catalog.ts'
 import { listSessionTypes } from '../infrastructure/settings.ts'
 import { Templates } from '../infrastructure/templates.ts'
 import { TestCommandFinder } from '../infrastructure/test-command-finder.ts'
@@ -58,7 +58,7 @@ export class ProjectSetup {
   async addSessionType(text: string): Promise<void> {
     const { name, guardrails } = this.#findSessionType(text)
     if (listSessionTypes(this.project).some((type) => type.name === name)) return
-    const needsCommand = guardrails.includes(TESTS) && !guardrailNames(this.project).includes(TESTS)
+    const needsCommand = guardrails.some((reference) => GuardrailCatalog.toUse(reference).use === TESTS) && !new GuardrailCatalog(this.project).names().includes(TESTS)
     // The question comes first. Without an answer, the project gets no file.
     const command = needsCommand ? await this.#interviewer.ask('Command that runs the tests', this.#testCommands.find(this.project)) : undefined
     this.#templates.copySessionType(name, this.project)

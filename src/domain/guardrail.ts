@@ -132,6 +132,19 @@ export interface GuardrailDependencies {
   npm: string[]
 }
 
+/** One use of a guardrail in a session. */
+export interface GuardrailUse {
+  /** A folder in .agent_sessions/guardrails, or a built-in check. */
+  use: string
+  /** The name in the results and in "--guardrails-disable". The default is the value of "use". */
+  name: string
+  /** Each option replaces the same option of guardrail.yml. */
+  options: Record<string, unknown>
+}
+
+/** An entry of the key "guardrails": the name of a guardrail, or the object form. */
+export type GuardrailReference = string | GuardrailUse
+
 export interface GuardrailChanges {
   enable: readonly string[]
   disable: readonly string[]

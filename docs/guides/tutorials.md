@@ -264,6 +264,21 @@ exit code 1
 
 `--guardrails-disable <name>` stops the use of a guardrail for one session.
 
+**Use one check two times.** An entry in `guardrails` can also contain the check and its options. It then needs no folder. Replace the last line of `writer.session.yml`:
+
+```yaml
+guardrails:
+  - changelog
+  - { use: command, name: syntax, options: { run: node --check add.mjs } }
+  - { use: command, name: license, options: { run: 'test -s LICENSE || { echo "Create LICENSE."; exit 1; }' } }
+```
+
+```sh
+agent session guardrails writer
+```
+
+**Check:** the list shows `changelog`, `syntax` and `license`. [Options in a session type](../features/guardrails/session-options.md) explains the keys.
+
 ## 6. Protect files
 
 1. Create `.agent_sessions/guardrails/protect-tests/guardrail.yml`:
@@ -342,8 +357,7 @@ tools:
 
 ```yaml
 description: The affected Python tests pass
-use: progressive-tests
-options: { language: python }
+use: python-tests
 dependencies: { python: [pytest-cov] }
 ```
 
@@ -377,7 +391,7 @@ agent guardrails prune --yes
 
 Now it prints `nothing to delete`, because `python-tests` still needs them. The document [Packages](../features/guardrails/packages.md) has all rules.
 
-**C#:** use `options: { language: csharp }`. See [Built-in checks](../features/guardrails/built-in-checks.md).
+**C#:** use `use: csharp-tests`. See [Built-in checks](../features/guardrails/built-in-checks.md).
 
 ## 9. Prevent a lower coverage
 
