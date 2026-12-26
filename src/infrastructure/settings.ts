@@ -107,7 +107,9 @@ export function applyOverrides(sessionType: SessionType, file: string): SessionT
 }
 
 function sessionTypeNames(project: string): string[] {
-  return readdirSync(join(project, SESSION_TYPES))
+  const folder = join(project, SESSION_TYPES)
+  if (!existsSync(folder)) return []
+  return readdirSync(folder)
     .filter((name) => existsSync(join(project, SESSION_TYPES, name, 'session.yml')))
     .sort()
 }

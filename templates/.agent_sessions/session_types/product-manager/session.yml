@@ -1,0 +1,21 @@
+description: Finds what users need, and writes requirements and stories in docs
+model: claude-agent/opus                     # Claude Opus 5.6, through the login of Claude Code
+effort: high
+opencode:
+  agents:
+    explore: { model: opencode/muse-ember-1.1#max }
+instructions: |
+  You write requirements. You do not write code. Write the documents in docs/product.
+  Ask the user before you invent a need, a number or a date. Give each story acceptance criteria that are true or false.
+apm:
+  - fleskovar/agent_assets/packages/product-management
+  - fleskovar/agent_assets/packages/product-management-artifacts       # PRDs, user stories and roadmaps
+  - fleskovar/agent_assets/packages/dev-flow-plan                      # specifications and tickets
+permissions:
+  - { action: edit, resource: "*", effect: deny }
+  - { action: edit, resource: "docs/*", effect: allow }       # also the folders in docs
+  - { action: shell, resource: "git push *", effect: deny }
+setup:
+  # Claude Code uses this key before the subscription, so Opus would cost API money.
+  - test -z "$ANTHROPIC_API_KEY" || { echo "Remove ANTHROPIC_API_KEY from this terminal."; exit 1; }
+

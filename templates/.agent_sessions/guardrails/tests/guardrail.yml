@@ -1,0 +1,4 @@
+description: The tests and the checks of the project pass
+use: command
+options:
+  run: TEST_COMMAND

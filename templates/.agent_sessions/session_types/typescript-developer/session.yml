@@ -1,0 +1,18 @@
+description: Writes TypeScript code, with tests
+model: opencode/deepseek-v4.1-flash          # DeepSeek V4.1 Flash 1214
+effort: max
+opencode:
+  agents:
+    explore: { model: opencode/muse-ember-1.1#max }
+instructions: |
+  Load the skills clean-code-typescript and testing-typescript before you write code.
+apm:
+  - fleskovar/agent_assets/packages/software-developer
+  - fleskovar/agent_assets/packages/software-developer-typescript
+permissions:
+  - { action: shell, resource: "git push *", effect: deny }
+  - { action: shell, resource: "gh *", effect: deny }
+setup:
+  # In a worktree, get the merged work of the other developers.
+  - if [ -f .git ]; then git fetch --quiet origin && git merge --quiet --ff-only origin/main || true; fi
+guardrails: [tests]

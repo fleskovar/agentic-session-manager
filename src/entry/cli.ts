@@ -1,22 +1,28 @@
 #!/usr/bin/env node
-import { createInterface } from 'node:readline/promises'
 import { parseArgs } from 'node:util'
 import { installDependencies, pruneDependencies } from '../application/guardrail-dependencies.ts'
+import { ProjectSetup } from '../application/project-setup.ts'
 import { runSession } from '../application/session.ts'
 import { runWorker } from '../application/worker.ts'
-import { createWorktree, findWorktree, mainProjectFolder, workspaceFolder } from '../application/worktree.ts'
+import { createWorktree, findSettings, findWorktree, mainProjectFolder, workspaceFolder } from '../application/worktree.ts'
+import type { Interviewer } from '../domain/interviewer.ts'
 import type { SessionResult, SessionType } from '../domain/session.ts'
 import { UserError } from '../domain/user-error.ts'
 import { loadGuardrails, selectGuardrails } from '../infrastructure/guardrails/config.ts'
 import { readRecords, recordsFile, statisticsTable } from '../infrastructure/records.ts'
 import { applyOverrides, findProject, listSessionTypes, loadProjectConfig, loadSessionType } from '../infrastructure/settings.ts'
+import { Templates } from '../infrastructure/templates.ts'
 import { runLpmProvider } from '../infrastructure/tickets/lpm.ts'
 import { loadWorker } from '../infrastructure/tickets/worker-file.ts'
+import { Terminal } from './terminal.ts'
 
 const USAGE = `Usage
   agent session list                    Print the session types of the project
   agent session guardrails <name>       Print the guardrails of a session type
-  agent session new <name> [options]    Start OpenCode with a session type
+  agent session templates               Print the ready-made session types
+  agent session add <name>...           Copy ready-made session types and their guardrails into the project
+  agent session new [name] [options]    Start OpenCode with a session type. Without a name, select it from a list.
+                                        The tool first adds a ready-made type that the project does not have
   agent worktree new <name>             Create a git worktree that is ready for an agent, and print its path
   agent stats                           Print the sessions, the cost and the tokens for each session type and model
   agent guardrails install              Install the dependencies of the guardrails that the project does not have
@@ -33,7 +39,8 @@ Options
   --guardrails-disable <names>   Do not run these guardrails in this session
   --guardrails-enable <names>    Also run these guardrails in this session
   --keep                         Keep the session folder and print its path
-  -y, --yes                      Install or delete dependencies without a question
+  --test-command <command>       The command for the guardrail "tests" of a ready-made session type
+  -y, --yes                      Do not ask questions: agree, and use the test command that the tool finds
   -h, --help                     Print this text`
 
 async function main(argv: string[]): Promise<number> {
@@ -43,6 +50,9 @@ async function main(argv: string[]): Promise<number> {
     console.log(USAGE)
     return 0
   }
+  const terminal = new Terminal(process.stdin, process.stderr, process.stdin.isTTY && !values.yes)
+  const testCommand = values['test-command']
+  const interviewer: Interviewer = testCommand ? { ask: async () => testCommand } : terminal
   if (group === 'session' && command === 'list') {
     printSessionTypes(findProject(process.cwd()))
     return 0
@@ -52,13 +62,22 @@ async function main(argv: string[]): Promise<number> {
     printGuardrails(project, loadSessionType(project, name).guardrails)
     return 0
   }
+  if (group === 'session' && command === 'templates') {
+    printTable(new Templates().sessionTypes().map(({ name, model, description }) => [name, model, description]))
+    return 0
+  }
+  if (group === 'session' && command === 'add' && name) {
+    const setup = new ProjectSetup(process.cwd(), interviewer)
+    for (const sessionType of positionals.slice(2)) await setup.addSessionType(sessionType)
+    return 0
+  }
   if (group === 'provider' && command === 'lpm' && name) {
     await runLpmProvider(name, process.cwd())
     return 0
   }
   if (group === 'guardrails' && (command === 'install' || command === 'prune')) {
     const project = findProject(process.cwd())
-    const options = { project, tools: loadProjectConfig(project).tools, confirm: values.yes ? async () => true : confirm }
+    const options = { project, tools: loadProjectConfig(project).tools, confirm: values.yes ? async () => true : (question: string) => terminal.confirm(question) }
     await (command === 'install' ? installDependencies(options) : pruneDependencies(options))
     return 0
   }
@@ -74,10 +93,14 @@ async function main(argv: string[]): Promise<number> {
     return 0
   }
   if (group === 'run' && command) return startWorker(command, values)
-  if (group === 'session' && command === 'new' && name) {
+  if (group === 'session' && command === 'new') {
     if (values.worker) return startWorker(values.worker, values, name)
+    const setup = new ProjectSetup(process.cwd(), interviewer)
+    const types = [...listSessionTypes(setup.project), ...new Templates().sessionTypes()]
+    const sessionType = name ?? await terminal.choose('Session type', [...new Set(types.map((type) => type.name))])
+    await setup.addSessionType(sessionType)
     const { project, workspace } = findFolders(values)
-    const changedType = loadChangedType(project, name, values)
+    const changedType = loadChangedType(project, sessionType, values)
     const names = selectGuardrails(changedType.guardrails, { enable: values['guardrails-enable'], disable: values['guardrails-disable'] })
     const result = await runSession({
       project: workspace,
@@ -129,17 +152,6 @@ function findFolders(values: Values): Folders {
   return { project, workspace: findWorktree(options) ?? createWorktree({ ...options, link: !values['no-link'] }) }
 }
 
-/** The project of this folder, or the main worktree when git does not track the settings. */
-function findSettings(folder: string): string {
-  try {
-    return findProject(folder)
-  } catch (error) {
-    const main = mainProjectFolder(folder)
-    if (main === folder) throw error
-    return findProject(main)
-  }
-}
-
 function loadChangedType(project: string, name: string, values: Values): SessionType {
   const sessionType = loadSessionType(project, name)
   const overridesFile = values['overrides-file']
@@ -160,6 +172,7 @@ function parseArguments(argv: string[]) {
         keep: { type: 'boolean', default: false },
         worktree: { type: 'string' },
         'no-link': { type: 'boolean', default: false },
+        'test-command': { type: 'string' },
         yes: { type: 'boolean', short: 'y', default: false },
         help: { type: 'boolean', short: 'h' },
       },
@@ -183,16 +196,6 @@ function normalizeArguments(argv: string[]): string[] {
     if (listOption) return [`${listOption}=${argument}`]
     return [argument === '-of' ? '--overrides-file' : argument]
   })
-}
-
-async function confirm(question: string): Promise<boolean> {
-  if (!process.stdin.isTTY) throw new UserError(`${question}\nNo terminal is available for the answer. Use --yes to agree.`)
-  const terminal = createInterface({ input: process.stdin, output: process.stderr })
-  try {
-    return /^y(es)?$/i.test((await terminal.question(`${question} [y/N] `)).trim())
-  } finally {
-    terminal.close()
-  }
 }
 
 function reportResult({ exitCode, failures }: SessionResult): number {

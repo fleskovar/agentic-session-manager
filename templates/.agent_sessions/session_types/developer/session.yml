@@ -1,0 +1,17 @@
+description: Writes general code, in a language that has no session type here
+model: opencode/deepseek-v4.1-flash          # DeepSeek V4.1 Flash 1214
+effort: max
+opencode:
+  agents:
+    explore: { model: opencode/muse-ember-1.1#max }
+instructions: |
+  Follow the conventions of the code that exists. Write a test for each behaviour.
+apm:
+  - fleskovar/agent_assets/packages/software-developer
+permissions:
+  - { action: shell, resource: "git push *", effect: deny }
+  - { action: shell, resource: "gh *", effect: deny }
+setup:
+  # In a worktree, get the merged work of the other developers.
+  - if [ -f .git ]; then git fetch --quiet origin && git merge --quiet --ff-only origin/main || true; fi
+guardrails: [tests]

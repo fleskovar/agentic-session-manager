@@ -1,0 +1,22 @@
+description: Designs the structure of a system, and writes the decisions in docs
+model: claude-agent/opus                     # Claude Opus 5.6, through the login of Claude Code
+effort: high
+opencode:
+  agents:
+    explore: { model: opencode/muse-ember-1.1#max }
+instructions: |
+  You design. You do not write the code. Write each decision in docs/adr, with its reason and the options that you refused.
+  Read the code before you propose a change. Prefer the smallest change that solves the problem.
+apm:
+  - fleskovar/agent_assets/packages/dev-flow-plan                      # specifications, tickets and research
+  - fleskovar/agent_assets/packages/dev-flow-deliver                   # architecture reviews and safe migrations
+  - fleskovar/agent_assets/packages/software-developer-python          # delete the languages that you do not use
+  - fleskovar/agent_assets/packages/software-developer-csharp
+permissions:
+  - { action: edit, resource: "*", effect: deny }
+  - { action: edit, resource: "docs/*", effect: allow }       # also the folders in docs
+  - { action: shell, resource: "git push *", effect: deny }
+setup:
+  # Claude Code uses this key before the subscription, so Opus would cost API money.
+  - test -z "$ANTHROPIC_API_KEY" || { echo "Remove ANTHROPIC_API_KEY from this terminal."; exit 1; }
+

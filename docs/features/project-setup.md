@@ -1,0 +1,31 @@
+# Project setup
+
+A person adds ready-made session types to a project with one command. The files are copies, so the person can change them.
+
+## Behavior
+
+- `agent session templates` prints the ready-made session types with their models.
+- `agent session add <name>...` copies session types and their guardrails into `.agent_sessions`.
+- `agent session new <name>` first adds a ready-made type that the project does not have. Without a name, it shows a numbered list.
+- The project is the closest folder with session types. Without one, the present folder becomes the project.
+- No command replaces a file. If the project has a session type with the same name, the tool uses it and copies nothing.
+- The tool asks for the command of the guardrail `tests` one time for each project. It suggests the commands that it finds for Node, Python, .NET and Unity.
+- `--test-command` gives the command. `--yes`, or a start without a terminal, uses the suggestion. If there is no suggestion, the command stops and writes no file.
+
+## Code
+
+- `src/application/project-setup.ts`, `ProjectSetup`: adds the files to a project.
+- `src/infrastructure/templates.ts`, `Templates`: copies the files from the folder `templates` of the tool.
+- `src/infrastructure/test-command-finder.ts`, `TestCommandFinder`: finds the test command.
+- `src/entry/terminal.ts`, `Terminal`: asks the questions.
+- Tests: `test/setup.test.ts`
+
+## Rules
+
+- The folder `templates` has the layout of a project, so the functions for the settings of a project also check the templates.
+- Ask each question before the first copy. A command that stops must leave no file.
+
+## Related
+
+- [Agent sessions](agent-sessions.md): the session that starts from the files.
+- [Guardrails](guardrails.md): the checks that the tool copies.
