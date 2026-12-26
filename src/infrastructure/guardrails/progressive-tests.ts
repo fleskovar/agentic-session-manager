@@ -15,7 +15,12 @@ interface ProgressiveTestsOptions {
 
 /** Runs only the tests that the changes of the agent affect. */
 export class ProgressiveTests extends BuiltInGuardrail {
-  readonly options = z.strictObject({ language: z.enum(['python', 'csharp']), args: z.string().optional(), timeout: seconds.optional(), test_projects: z.array(z.string()).optional() })
+  readonly options = z.strictObject({
+    language: z.enum(['python', 'csharp']).describe('The language of the tests. For a second language, add a second guardrail.'),
+    args: z.string().optional().describe('More arguments for `pytest` or `dotnet test`.'),
+    timeout: seconds.optional(),
+    test_projects: z.array(z.string()).optional().describe('Only for C#: the test projects that the check cannot find, as paths or patterns of `.csproj` files.'),
+  }).describe('Runs only the tests that the changes of the agent affect.')
   override readonly hooks: Hook[] = ['start', 'stop']
 
   check(event: GuardrailEvent, context: GuardrailContext): GuardrailAnswer {

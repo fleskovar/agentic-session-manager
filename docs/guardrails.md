@@ -1,0 +1,91 @@
+<!-- "npm run docs" writes this file from the code. Do not edit it. -->
+
+# Guardrail index
+
+All guardrails that come with the tool. [Guardrails](features/guardrails.md) explains how they control an agent. You can also write your own check in TypeScript.
+
+## Built-in checks
+
+| Name | Description |
+| --- | --- |
+| [`command`](#command) | Runs a command, for example tests, a linter or a type checker. An exit code that is not 0 blocks, and the output is the reason. |
+| [`protected-files`](#protected-files) | Restores the files that the agent must not change, and tells the agent. |
+| [`coverage-floor`](#coverage-floor) | Blocks when the test coverage is lower than at the start of the session. |
+| [`progressive-tests`](#progressive-tests) | Runs only the tests that the changes of the agent affect. |
+| [`cdec`](#cdec) | Checks the architecture rules of the project with `cdec`. |
+
+To use a check, write its name in the key `use` of `.agent_sessions/guardrails/<name>/guardrail.yml`. Then add `<name>` to the key `guardrails` of a session type or a flavor. [Built-in checks](features/guardrails/built-in-checks.md) has examples and limits.
+
+### `command`
+
+Runs a command, for example tests, a linter or a type checker. An exit code that is not 0 blocks, and the output is the reason.
+
+Runs at the moment that you select with the key `on`. The default is `stop`: when the agent wants to finish.
+
+| Option | Value | Description |
+| --- | --- | --- |
+| `run` (required) | text | The command. `{python}` becomes the command of `tools.python` in `config.yml`, and the same applies to each other tool. |
+| `fix` | text | A command that runs before `run`, for example a formatter. |
+| `timeout` | number | The time limit of each command in seconds. The default is 300. |
+
+### `protected-files`
+
+Restores the files that the agent must not change, and tells the agent.
+
+Runs before the agent starts, after a tool call, and when the agent wants to finish.
+
+| Option | Value | Description |
+| --- | --- | --- |
+| `files` (required) | list | The files, as paths or patterns, for example `docs/**`. |
+| `new_files` | `allow` or `delete` | What to do with a new file that matches `files`. The default is `allow`. |
+
+### `coverage-floor`
+
+Blocks when the test coverage is lower than at the start of the session.
+
+Runs before the agent starts and when the agent wants to finish.
+
+| Option | Value | Description |
+| --- | --- | --- |
+| `run` (required) | text | The command that prints the coverage. |
+| `pattern` | text | A regular expression with one group that contains the coverage. The default is the last percentage of the output. |
+| `max_decrease` | number | The permitted decrease in points. The default is 0. |
+| `timeout` | number | The time limit of each command in seconds. The default is 300. |
+
+### `progressive-tests`
+
+Runs only the tests that the changes of the agent affect.
+
+Runs before the agent starts and when the agent wants to finish.
+
+| Option | Value | Description |
+| --- | --- | --- |
+| `language` (required) | `python` or `csharp` | The language of the tests. For a second language, add a second guardrail. |
+| `args` | text | More arguments for `pytest` or `dotnet test`. |
+| `timeout` | number | The time limit of each command in seconds. The default is 300. |
+| `test_projects` | list | Only for C#: the test projects that the check cannot find, as paths or patterns of `.csproj` files. |
+
+### `cdec`
+
+Checks the architecture rules of the project with `cdec`.
+
+Runs before the agent starts and when the agent wants to finish.
+
+| Option | Value | Description |
+| --- | --- | --- |
+| `rules` | list | The rule files in `.cdec/rules/`. The default is all rules. |
+| `duplicates` | group | Also blocks new duplicate code. |
+| `duplicates.threshold` (required) | number | How similar two parts of the code must be, from 0 to 1. |
+| `duplicates.min_tokens` (required) | whole number | The smallest size of the code that the check compares, in tokens. |
+| `duplicates.source` | text | The folder that the check compares. The default is the folder in the configuration of `cdec`. |
+| `timeout` | number | The time limit of each command in seconds. The default is 300. |
+
+## Ready-made guardrails
+
+The tool copies these guardrails into your project with the session types that use them. You can then change your copy.
+
+| Name | Description | Check | Session types |
+| --- | --- | --- | --- |
+| [`published`](../templates/.agent_sessions/guardrails/published/guardrail.yml) | Each commit that the supervisor reviewed is in main | `command` | `supervisor` |
+| [`read-only`](../templates/.agent_sessions/guardrails/read-only/guardrail.yml) | The supervisor changed no file | `command` | `supervisor` |
+| [`tests`](../templates/.agent_sessions/guardrails/tests/guardrail.yml) | The tests and the checks of the project pass | `command` | `bug-fixer`, `developer`, `senior-developer` |

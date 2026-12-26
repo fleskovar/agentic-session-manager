@@ -16,7 +16,12 @@ const PERCENTAGE = '(\\d+(?:\\.\\d+)?)\\s*%'
 
 /** Compares the test coverage with the coverage at the start of the session. */
 export class CoverageFloor extends BuiltInGuardrail {
-  readonly options = z.strictObject({ run: z.string(), pattern: numberPattern.optional(), max_decrease: z.number().min(0).max(100).optional(), timeout: seconds.optional() })
+  readonly options = z.strictObject({
+    run: z.string().describe('The command that prints the coverage.'),
+    pattern: numberPattern.optional().describe('A regular expression with one group that contains the coverage. The default is the last percentage of the output.'),
+    max_decrease: z.number().min(0).max(100).optional().describe('The permitted decrease in points. The default is 0.'),
+    timeout: seconds.optional(),
+  }).describe('Blocks when the test coverage is lower than at the start of the session.')
   override readonly hooks: Hook[] = ['start', 'stop']
 
   async check(event: GuardrailEvent, { options, state, tools, run }: GuardrailContext): Promise<GuardrailResult> {

@@ -13,7 +13,10 @@ const IGNORED_FOLDERS = new Set(['node_modules', '.git'])
 
 /** Keeps the content that the files had at the start of the session, also when git does not have that content. */
 export class ProtectedFiles extends BuiltInGuardrail {
-  readonly options = z.strictObject({ files: z.array(z.string()).min(1), new_files: z.enum(['allow', 'delete']).optional() })
+  readonly options = z.strictObject({
+    files: z.array(z.string()).min(1).describe('The files, as paths or patterns, for example `docs/**`.'),
+    new_files: z.enum(['allow', 'delete']).optional().describe('What to do with a new file that matches `files`. The default is `allow`.'),
+  }).describe('Restores the files that the agent must not change, and tells the agent.')
   override readonly hooks: Hook[] = ['start', 'after-tool', 'stop']
 
   check(event: GuardrailEvent, context: GuardrailContext): GuardrailResult {

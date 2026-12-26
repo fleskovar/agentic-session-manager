@@ -10,7 +10,11 @@ interface CommandGuardrailOptions {
 
 /** Runs a command. An exit code that is not 0 blocks, and the output is the reason. */
 export class CommandGuardrail extends BuiltInGuardrail {
-  readonly options = z.strictObject({ run: z.string(), fix: z.string().optional(), timeout: seconds.optional() })
+  readonly options = z.strictObject({
+    run: z.string().describe('The command. `{python}` becomes the command of `tools.python` in `config.yml`, and the same applies to each other tool.'),
+    fix: z.string().optional().describe('A command that runs before `run`, for example a formatter.'),
+    timeout: seconds.optional(),
+  }).describe('Runs a command, for example tests, a linter or a type checker. An exit code that is not 0 blocks, and the output is the reason.')
 
   async check(event: GuardrailEvent, context: GuardrailContext): Promise<GuardrailResult> {
     const { timeout, ...commands } = checkedOptions<CommandGuardrailOptions>(context.options)

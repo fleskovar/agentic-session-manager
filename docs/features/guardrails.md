@@ -19,16 +19,18 @@ A person selects checks that control the agent during a session. A failed check 
 
 - `src/application/guardrail-engine.ts`, `GuardrailEngine`: runs the guardrails and decides when the agent can finish.
 - `src/infrastructure/guardrails/built-in-guardrail.ts`, `BuiltInGuardrail`: the parent of the five built-in guardrails. `registry.ts` has the list.
+- `scripts/guardrail-index.ts`, `GuardrailIndex`: writes the guardrail index.
 - `src/domain/guardrail.ts`, `Guardrail`: the interface for a TypeScript guardrail.
 - `src/infrastructure/guardrails/config.ts`: reads `guardrail.yml` and checks it.
 - `src/application/guardrail-packages.ts`, `GuardrailPackages`: the check at the start, `install` and `prune`.
 - `src/infrastructure/packages/`, `PackageManager`: `PythonPackages` with `PyprojectFile`, and `NpmPackages`.
 - `src/entry/plugin.ts`, `createPlugin`: connects the engine to OpenCode.
-- Tests: `test/engine.test.ts`, `test/protected-files.test.ts`, `test/guardrails.test.ts`, `test/built-in-guardrails.test.ts`, `test/dependencies.test.ts`, `test/guardrail-packages.test.ts`
+- Tests: `test/engine.test.ts`, `test/protected-files.test.ts`, `test/guardrails.test.ts`, `test/built-in-guardrails.test.ts`, `test/dependencies.test.ts`, `test/guardrail-packages.test.ts`, `test/guardrail-index.test.ts`
 
 ## Rules
 
 - `src/infrastructure/guardrails/` contains no OpenCode type. A different harness must be able to use it.
+- Give each built-in guardrail and each option a text with `.describe()`. Without it, `npm run docs` and `npm test` fail.
 - An error in a guardrail blocks. It never allows.
 - The event `start` runs before OpenCode starts. OpenCode can load the plugin again during a session, and that must not record changed files as the first state.
 - An unattended session fails when the guardrails did not run.
@@ -38,6 +40,7 @@ A person selects checks that control the agent during a session. A failed check 
 
 ## Related
 
+- [Guardrail index](../guardrails.md): each guardrail that comes with the tool, with its options. `npm run docs` writes it from the code.
 - [Agent sessions](agent-sessions.md): the session that the guardrails control.
 
 ## Details

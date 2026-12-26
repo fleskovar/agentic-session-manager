@@ -29,7 +29,7 @@ There are ready-made types for a developer, a bug fixer, a product manager and a
 
 A session type is a file `.agent_sessions/session_types/<name>.session.yml`. It can also run the commands with which tools install their own skills, for example `apm_commands: [cdec apm install]`. The [specification](docs/spec/mvp.md) describes all keys.
 
-A guardrail is a check, for example "all tests pass". The agent cannot finish until its guardrails pass.
+A guardrail is a check, for example "all tests pass". The agent cannot finish until its guardrails pass. The [guardrail index](docs/guardrails.md) lists the guardrails that come with the tool.
 
 A worker does the tickets of a [light-plan](https://www.npmjs.com/package/light-plan) board with no person present:
 
@@ -63,6 +63,7 @@ A session type runs commands on your computer. Read a session type from another 
 - [Quick start](docs/guides/squad-quick-start.md): start a session, then a squad of agents that works with tickets and pull requests.
 - [Tutorials](docs/guides/tutorials.md): use and test each function, step by step.
 - [Architecture](docs/architecture.md): the design, and how the code works.
+- [Guardrail index](docs/guardrails.md): each guardrail that comes with the tool, with its options.
 - [Feature map](docs/features/index.md): each feature and its limits.
 - [Open items](docs/open-items.md): what is not tested, and the next steps.
 
@@ -71,4 +72,5 @@ A session type runs commands on your computer. Read a session type from another 
 ```sh
 npm test
 npm run typecheck
+npm run docs         # updates the guardrail index from the code. npm test also does this
 ```

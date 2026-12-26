@@ -11,6 +11,8 @@
     "node": ">=24"
   },
   "scripts": {
+    "docs": "node scripts/guardrail-index.ts",
+    "pretest": "npm run docs",
     "test": "node --test 'test/**/*.test.ts'",
     "typecheck": "tsc --noEmit"
   },

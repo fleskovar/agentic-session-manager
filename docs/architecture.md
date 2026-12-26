@@ -329,7 +329,7 @@ The worker does not know about squads. Each agent is an independent process: one
 | Add a flavor to a ready-made type | `flavors` in its file in `templates/.agent_sessions/session_types/` |
 | Add a key to `<name>.session.yml` | `sessionSettings` in `src/infrastructure/settings.ts`, then `openCodeConfig`. For a key that a flavor can also have: `sessionLayer`, then `SessionReference.addFlavors` |
 | Add a key to the squad file | `workerSettings` in `src/infrastructure/tickets/worker-file.ts` for a key that a worker file can also have. If not, the schema in `squad-file.ts` |
-| Add a built-in guardrail | A class with the parent `BuiltInGuardrail` in `src/infrastructure/guardrails/`, and one line in `registry.ts`. The method `dependencies` names its packages |
+| Add a built-in guardrail | A class with the parent `BuiltInGuardrail` in `src/infrastructure/guardrails/`, and one line in `registry.ts`. The method `dependencies` names its packages. Give the check and its options a text with `.describe()`, and `npm run docs` adds them to the [guardrail index](guardrails.md) |
 | Support the packages of a different language | A class with the parent `PackageManager` in `src/infrastructure/packages/`, and a key in `GuardrailDependencies` |
 | Support a different board | A new provider command. The worker does not change |
 | Support a different harness | A replacement for `src/entry/plugin.ts`, for `src/infrastructure/opencode/`, and for `startOpenCode` and `openCodeConfig` |

@@ -46,10 +46,14 @@ interface DuplicatePair {
 /** Checks the architecture rules, and prevents new duplicate code. */
 export class CdecGuardrail extends BuiltInGuardrail {
   readonly options = z.strictObject({
-    rules: z.array(z.string()).optional(),
-    duplicates: z.strictObject({ threshold: z.number().min(0).max(1), min_tokens: z.number().int().min(0), source: z.string().optional() }).optional(),
+    rules: z.array(z.string()).optional().describe('The rule files in `.cdec/rules/`. The default is all rules.'),
+    duplicates: z.strictObject({
+      threshold: z.number().min(0).max(1).describe('How similar two parts of the code must be, from 0 to 1.'),
+      min_tokens: z.number().int().min(0).describe('The smallest size of the code that the check compares, in tokens.'),
+      source: z.string().optional().describe('The folder that the check compares. The default is the folder in the configuration of `cdec`.'),
+    }).optional().describe('Also blocks new duplicate code.'),
     timeout: seconds.optional(),
-  })
+  }).describe('Checks the architecture rules of the project with `cdec`.')
   override readonly hooks: Hook[] = ['start', 'stop']
 
   async check(event: GuardrailEvent, context: GuardrailContext): Promise<GuardrailResult> {
