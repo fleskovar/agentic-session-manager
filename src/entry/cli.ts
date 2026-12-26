@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { existsSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { basename, join, relative } from 'node:path'
 import { parseArgs } from 'node:util'
 import { installDependencies, pruneDependencies } from '../application/guardrail-dependencies.ts'
 import { HUMAN_SUPERVISOR, ProjectSetup } from '../application/project-setup.ts'
@@ -25,9 +25,10 @@ const USAGE = `Usage
   agent session list                    Print the session types of the project
   agent session guardrails <name>       Print the guardrails of a session type
   agent session templates               Print the ready-made session types
-  agent session add <name>...           Copy ready-made session types and their guardrails into the project
-  agent session new [name] [options]    Start OpenCode with a session type. Without a name, select it from a list.
-                                        The tool first adds a ready-made type that the project does not have
+  agent session add [name...]           Copy ready-made session types and their guardrails into the project, to change them.
+                                        Without a name, select one from a list
+  agent session new [name] [options]    Start OpenCode with a session type of the project. Without a name, select it from
+                                        a list. The tool first adds a ready-made type that the project does not have
   agent worker new <name>               Create a worker file to fill in. With --interactive, answer questions instead
   agent squad new [developer types...]  Create the session types, guardrails, worker files and board roles of a squad:
                                         the developers that you name, a senior developer and a supervisor
@@ -77,9 +78,16 @@ async function main(argv: string[]): Promise<number> {
     printTable(new Templates().sessionTypes().map(({ name, model, description }) => [name, model, description]))
     return 0
   }
-  if (group === 'session' && command === 'add' && name) {
+  if (group === 'session' && command === 'add') {
     const setup = new ProjectSetup(process.cwd(), interviewer)
-    for (const sessionType of positionals.slice(2)) await setup.addSessionType(sessionType)
+    const present = listSessionTypes(setup.project)
+    const selected = name ? positionals.slice(2) : [await terminal.choose('Session type to copy', new Templates().sessionTypes().map((type) => type.name))]
+    for (const sessionType of selected) {
+      await setup.addSessionType(sessionType)
+      const kept = present.find((type) => type.name === sessionType)
+      if (kept) console.error(`Kept   ${relative(setup.project, kept.folder)}/session.yml`)
+    }
+    console.error(`\nChange the files if necessary. Then start a session:\n${selected.map((sessionType) => `  agent session new ${sessionType}`).join('\n')}`)
     return 0
   }
   if (group === 'worker' && command === 'new' && name) {

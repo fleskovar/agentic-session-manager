@@ -32,13 +32,17 @@ npx opencode models                    # shows the models that you can use
 
 ## 2. Start one session
 
+A session type is a small set of files. Copy it into your project, change it if you want, then start it.
+
+### Copy the files
+
 Go to your project, and select a session type from the list:
 
 ```sh
-agent session new
+agent session add
 ```
 
-You can also give the name, for example `agent session new python-developer`. `agent session templates` prints all names:
+You can also give one or more names, for example `agent session add python-developer`. `agent session templates` prints all names:
 
 | Session type | Work | Model |
 | --- | --- | --- |
@@ -50,12 +54,46 @@ You can also give the name, for example `agent session new python-developer`. `a
 | `software-architect` | Designs and decisions in `docs` | Claude Opus 5.6 |
 | `senior-developer`, `supervisor` | Members of a squad | Claude Opus 5.6, Claude Fable 5.2 |
 
-The first start of a type copies two kinds of files into your project:
+The command copies two kinds of files:
 
-- `.agent_sessions/session_types/<name>/session.yml`: the model, the instructions, the packages and the permissions.
-- `.agent_sessions/guardrails/<name>/guardrail.yml`: the checks. The agent cannot finish while a check fails.
+| File in `.agent_sessions` | Content |
+| --- | --- |
+| `session_types/<name>/session.yml` | The model, the instructions, the packages, the permissions and the names of the guardrails |
+| `guardrails/<name>/guardrail.yml` | A guardrail: a hook that checks the work. The agent cannot finish while a check fails |
 
-The developers have the guardrail `tests`. The tool looks for the test command of your project and asks if it is correct. To copy the files without a start, use `agent session add <name>`.
+The developers have the guardrail `tests`. The tool looks for the test command of your project and asks if it is correct.
+
+### Look at the files and change them
+
+The files belong to your project. The tool never replaces them, and a new version of the tool does not change them. Commit them to share them with your team.
+
+| To change | Do this |
+| --- | --- |
+| The model | Change `model` and `effort` in `session.yml`. `npx opencode models`, in the folder of this repository, prints the names |
+| The model of the sub-agents | Change `opencode.agents` in `session.yml` |
+| The instructions | Change `instructions` in `session.yml` |
+| The test command | Change `run` in `guardrails/tests/guardrail.yml`. All session types with this guardrail use the new command |
+| The hooks | Add or delete a name in `guardrails` in `session.yml`. To write a hook of your own, see [tutorial 7](tutorials.md#7-write-a-guardrail-in-typescript) |
+
+For example, these two lines in `session.yml` start the type with Claude Opus and your Claude subscription:
+
+```yaml
+model: claude-agent/opus
+effort: high
+```
+
+Make sure that `ANTHROPIC_API_KEY` is not set. See step 1 for the reason.
+
+To try a change without a change to the file, write only the changed keys in a different file. Then add `--overrides-file <path>` to the start command.
+
+### Start the session
+
+```sh
+agent session list                   # the session types of your project
+agent session new python-developer   # starts the type with the files of your project
+```
+
+`agent session new` always uses the files of your project when they exist. If your project does not have the type, the command copies the files first and starts immediately. Without a name, it shows a list.
 
 ## 3. Create a squad
 
@@ -180,7 +218,7 @@ instructions: |
   Do not change the folder legacy.
 ```
 
-**A different model.** Change `model` and `effort` in `session.yml`. See [tutorial 3](tutorials.md#3-use-a-cheap-model-for-the-easy-tasks) for the sub-agents.
+**A different model, test command or hook.** See [step 2](#look-at-the-files-and-change-them). The workers use the same files. [Tutorial 3](tutorials.md#3-use-a-cheap-model-for-the-easy-tasks) explains the models of the sub-agents.
 
 **One more developer.** Run `agent squad new` with the additional type, for example `agent squad new csharp-developer`. For two developers of one language, write the type two times: `agent squad new python-developer python-developer`.
 

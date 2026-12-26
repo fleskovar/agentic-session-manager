@@ -166,7 +166,7 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 ### 5.5 Setup
 
 - **P1.** `agent session templates` prints the ready-made session types.
-- **P2.** `agent session add <name>...` copies ready-made session types and their guardrails into the project. `agent session new <name>` does this first when the project does not have the type. Without a name, it shows a list.
+- **P2.** `agent session add <name>...` copies ready-made session types and their guardrails into the project. `agent session new <name>` does this first when the project does not have the type. Without a name, each command shows a list. When the project has the type, both commands use the files of the project.
 - **P3.** The guardrail `tests` gets the test command that the tool finds, after a question. `--test-command` gives a different command. Without a command, the tool writes no file.
 - **P4.** `agent worker new <name>` creates a worker file with placeholders. `--interactive` asks questions and writes the answers.
 - **P5.** `agent squad new <developer type>...` creates the session types, the guardrails, the worker files, `config.yml` and the people on the board. A second call adds only what is absent.

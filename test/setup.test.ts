@@ -88,6 +88,35 @@ describe('ready-made session types', { concurrency: 4 }, () => {
     assert.ok(!existsSync(join(project, '.agent_sessions')))
   })
 
+  test('session add prints the kept file of a type that the project has, and the command that starts it', async () => {
+    const project = createFolder({ [sessionFile('developer')]: 'model: a/mine\n' })
+    const { code, stderr } = await runAgent(project, ['session', 'add', 'developer'])
+    assert.equal(code, 0, stderr)
+    assert.ok(stderr.includes(`Kept   ${sessionFile('developer')}`), stderr)
+    assert.match(stderr, /agent session new developer/)
+  })
+
+  test('session add without a name and a terminal lists the ready-made types', async () => {
+    const project = createFolder({})
+    const { code, stderr } = await runAgent(project, ['session', 'add'])
+    assert.equal(code, 1)
+    assert.ok(stderr.includes(READY_MADE.join(', ')), stderr)
+    assert.ok(!existsSync(join(project, '.agent_sessions')))
+  })
+
+  test('session new uses the changed copy of a ready-made type', async () => {
+    const { project, agent, sentText } = createSessionProject(model)
+    const added = await agent('session', 'add', 'python-developer', '--test-command', 'touch checked')
+    assert.equal(added.code, 0, added.stderr)
+    const { opencode } = parse(readFileSync(join(project, sessionFile('dev')), 'utf8'))
+    const copy = join(project, sessionFile('python-developer'))
+    writeFileSync(copy, stringify({ ...parse(readFileSync(copy, 'utf8')), model: 'fake/fake', effort: 'high', apm: [], opencode, instructions: 'CHANGED-COPY' }))
+    const { code, stderr } = await agent('session', 'new', 'python-developer', '--prompt', 'prompt-changed-copy')
+    assert.equal(code, 0, stderr)
+    assert.match(sentText('prompt-changed-copy'), /CHANGED-COPY/)
+    assert.ok(existsSync(join(project, 'checked')), 'the guardrail did not run')
+  })
+
   test('--test-command goes to the guardrail without a change', async () => {
     const project = createFolder({ 'pyproject.toml': '' })
     const command = `make check NAME="a: b" && echo '$& # {x}'`

@@ -19,6 +19,7 @@ npm link
 
 ```sh
 agent session templates                  # the ready-made session types
+agent session add                        # copy one into the project, to read and change it
 agent session new                        # select one from a list, and start it
 agent session new python-developer --prompt "Add a test for the parser"
 ```
