@@ -1,7 +1,9 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { stringify } from 'yaml'
 import type { Interviewer } from '../domain/interviewer.ts'
 import { UserError } from '../domain/user-error.ts'
+import type { WorkerBasics } from '../domain/worker.ts'
 import { guardrailNames } from '../infrastructure/guardrails/config.ts'
 import { listSessionTypes } from '../infrastructure/settings.ts'
 import { Templates } from '../infrastructure/templates.ts'
@@ -41,6 +43,17 @@ export class ProjectSetup {
     const command = needsCommand ? await this.#interviewer.ask('Command that runs the tests', this.#testCommands.find(this.project)) : undefined
     this.#templates.copySessionType(name, this.project)
     if (command) this.#setTestCommand(command)
+  }
+
+  /** Creates a worker file. Without answers, the file has placeholders to fill in. */
+  addWorker(name: string, answers?: WorkerBasics): void {
+    const { session_type, identity, max_cost, escalate } = answers ?? {}
+    this.#templates.copyWorker(name, this.project, answers ? this.#yamlValues({ session_type, identity, max_cost, escalate }) : {})
+  }
+
+  /** YAML text in one line for each value. A key without a value gets an empty text. */
+  #yamlValues(settings: Record<string, unknown>): Record<string, string> {
+    return Object.fromEntries(Object.entries(settings).map(([key, value]) => [key, value === undefined ? '' : stringify(value, { collectionStyle: 'flow', lineWidth: 0 }).trim()]))
   }
 
   #findProject(folder: string): string {

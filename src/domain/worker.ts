@@ -1,20 +1,25 @@
 import type { GuardrailChanges } from './guardrail.ts'
 import type { SessionOverrides } from './session.ts'
 
-/** The content of a worker file. The times are in milliseconds. */
-export interface WorkerConfig {
+/** The part of a worker file that a person decides. */
+export interface WorkerBasics {
   session_type: string
+  /** The id of the agent on the board. */
   identity: string
+  /** In US dollars, for all sessions of one run of the worker. */
+  max_cost?: number
+  escalate?: Escalation
+}
+
+/** The content of a worker file. The times are in milliseconds. */
+export interface WorkerConfig extends WorkerBasics {
   provider: ProviderCommand
   poll_interval: number
   idle_timeout: number
   ticket_timeout: number
-  /** In US dollars, for all sessions of one run of the worker. */
-  max_cost?: number
   /** How often agents can take one ticket before a person must look at it. */
   max_turns?: number
   commit: boolean
-  escalate?: Escalation
   guardrails: GuardrailChanges
   route: Route[]
 }

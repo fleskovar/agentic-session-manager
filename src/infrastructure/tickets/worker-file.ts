@@ -5,7 +5,7 @@ import { UserError } from '../../domain/user-error.ts'
 import type { WorkerConfig } from '../../domain/worker.ts'
 import { readYaml, sessionOverrides } from '../settings.ts'
 
-const WORKERS = '.agent_sessions/workers'
+export const WORKERS = '.agent_sessions/workers'
 const MILLISECONDS = { s: 1000, m: 60_000, h: 3_600_000 }
 
 /** Milliseconds, from a text such as "30s", "30m" or "1h". */

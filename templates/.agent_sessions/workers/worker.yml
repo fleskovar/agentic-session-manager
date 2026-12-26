@@ -1,0 +1,10 @@
+session_type: SESSION_TYPE   # a name from "agent session list" or "agent session templates"
+identity: ID_OF_AGENT        # the id of this agent on the board. "lpm team" prints the ids
+provider: { command: [agent, provider, lpm] }
+commit: true                 # false: the agent changes no file
+poll_interval: 30s           # the time between two searches for a ticket
+idle_timeout: 8h             # the worker stops after this time without a ticket
+ticket_timeout: 60m          # the worker stops a session after this time
+max_cost: 10                 # US dollars for one run of the worker. A subscription reports no cost
+max_turns: 3                 # then the ticket waits for a person
+escalate: { to: ID_OF_HELPER, kind: person }   # who gets a ticket that the agent cannot complete. kind: person | agent

@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { existsSync } from 'node:fs'
+import { basename, join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { installDependencies, pruneDependencies } from '../application/guardrail-dependencies.ts'
 import { ProjectSetup } from '../application/project-setup.ts'
@@ -13,8 +15,10 @@ import { readRecords, recordsFile, statisticsTable } from '../infrastructure/rec
 import { applyOverrides, findProject, listSessionTypes, loadProjectConfig, loadSessionType } from '../infrastructure/settings.ts'
 import { Templates } from '../infrastructure/templates.ts'
 import { runLpmProvider } from '../infrastructure/tickets/lpm.ts'
-import { loadWorker } from '../infrastructure/tickets/worker-file.ts'
+import { Roster } from '../infrastructure/tickets/roster.ts'
+import { loadWorker, WORKERS } from '../infrastructure/tickets/worker-file.ts'
 import { Terminal } from './terminal.ts'
+import { WorkerInterview } from './worker-interview.ts'
 
 const USAGE = `Usage
   agent session list                    Print the session types of the project
@@ -23,6 +27,7 @@ const USAGE = `Usage
   agent session add <name>...           Copy ready-made session types and their guardrails into the project
   agent session new [name] [options]    Start OpenCode with a session type. Without a name, select it from a list.
                                         The tool first adds a ready-made type that the project does not have
+  agent worker new <name>               Create a worker file to fill in. With --interactive, answer questions instead
   agent worktree new <name>             Create a git worktree that is ready for an agent, and print its path
   agent stats                           Print the sessions, the cost and the tokens for each session type and model
   agent guardrails install              Install the dependencies of the guardrails that the project does not have
@@ -39,6 +44,7 @@ Options
   --guardrails-disable <names>   Do not run these guardrails in this session
   --guardrails-enable <names>    Also run these guardrails in this session
   --keep                         Keep the session folder and print its path
+  -i, --interactive              Ask questions, and write the answers in the new worker file
   --test-command <command>       The command for the guardrail "tests" of a ready-made session type
   -y, --yes                      Do not ask questions: agree, and use the test command that the tool finds
   -h, --help                     Print this text`
@@ -69,6 +75,22 @@ async function main(argv: string[]): Promise<number> {
   if (group === 'session' && command === 'add' && name) {
     const setup = new ProjectSetup(process.cwd(), interviewer)
     for (const sessionType of positionals.slice(2)) await setup.addSessionType(sessionType)
+    return 0
+  }
+  if (group === 'worker' && command === 'new' && name) {
+    const setup = new ProjectSetup(process.cwd(), interviewer)
+    const file = join(setup.project, WORKERS, `${name}.yml`)
+    if (basename(name) !== name) throw new UserError(`"${name}" is not a valid name for a worker.`)
+    if (existsSync(file)) throw new UserError(`${file} exists. Change that file, or use a different name.`)
+    if (!values.interactive) {
+      setup.addWorker(name)
+      return 0
+    }
+    const members = new Roster(mainProjectFolder(setup.project)).members()
+    const types = [...listSessionTypes(setup.project), ...new Templates().sessionTypes()]
+    const answers = await new WorkerInterview(terminal, members, [...new Set(types.map((type) => type.name))]).run()
+    await setup.addSessionType(answers.session_type)
+    setup.addWorker(name, answers)
     return 0
   }
   if (group === 'provider' && command === 'lpm' && name) {
@@ -172,6 +194,7 @@ function parseArguments(argv: string[]) {
         keep: { type: 'boolean', default: false },
         worktree: { type: 'string' },
         'no-link': { type: 'boolean', default: false },
+        interactive: { type: 'boolean', short: 'i', default: false },
         'test-command': { type: 'string' },
         yes: { type: 'boolean', short: 'y', default: false },
         help: { type: 'boolean', short: 'h' },
