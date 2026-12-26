@@ -6,7 +6,7 @@
 
 - Node 24 or later
 - [`apm`](https://github.com/microsoft/apm)
-- Credentials for a model provider. For example, set `ANTHROPIC_API_KEY`.
+- Credentials for a model provider. The ready-made session types use OpenCode, a Claude subscription and an Anthropic API key. See the [quick start](docs/guides/squad-quick-start.md#1-install-the-tools).
 
 ## Install
 
@@ -18,22 +18,31 @@ npm link
 ## Use
 
 ```sh
-agent session list
-agent session new reviewer
-agent session new developer --prompt "Add a test for applyOverrides"
+agent session templates                  # the ready-made session types
+agent session new                        # select one from a list, and start it
+agent session new python-developer --prompt "Add a test for the parser"
 ```
 
-A session type is a file `.agent_sessions/session_types/<name>/session.yml`. This project has two examples. The [specification](docs/spec/mvp.md) describes all keys.
+There are ready-made types for Python, C#, TypeScript and Unity developers, a bug fixer, a product manager and a software architect. The first start copies the type and its guardrails into your project, so you can change them.
 
-A guardrail is a check, for example "all tests pass". The agent cannot finish until its guardrails pass. This project has two examples in `.agent_sessions/guardrails/`.
+A session type is a file `.agent_sessions/session_types/<name>/session.yml`. The [specification](docs/spec/mvp.md) describes all keys.
+
+A guardrail is a check, for example "all tests pass". The agent cannot finish until its guardrails pass.
 
 A worker does the tickets of a [light-plan](https://www.npmjs.com/package/light-plan) board with no person present:
 
 ```sh
-agent run developer
+agent worker new nightly --interactive   # asks for the session type, the agent and the limits
+agent run nightly
 ```
 
 It makes one local commit for each finished ticket. An agent can push only when its session type allows it. See [Worker](docs/features/worker.md) for the worker file and the escalation settings.
+
+A squad has developers, a senior developer and a supervisor that reviews their work. One command sets it up:
+
+```sh
+agent squad new python-developer
+```
 
 To run several agents at the same time, give each one a git worktree. `agent stats` shows the cost and the failures of each session type.
 
@@ -46,8 +55,8 @@ A session type runs commands on your computer. Read a session type from another 
 
 ## Documents
 
+- [Quick start](docs/guides/squad-quick-start.md): start a session, then a squad of agents that works with tickets and pull requests.
 - [Tutorials](docs/guides/tutorials.md): use and test each function, step by step.
-- [Squad quick start](docs/guides/squad-quick-start.md): developer agents and a lead agent that work with tickets and pull requests.
 - [Architecture](docs/architecture.md): the design, and how the code works.
 - [Feature map](docs/features/index.md): each feature and its limits.
 - [Open items](docs/open-items.md): what is not tested, and the next steps.

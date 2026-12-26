@@ -6,17 +6,17 @@ import { UserError } from '../domain/user-error.ts'
 export class Terminal implements Interviewer {
   readonly #input: NodeJS.ReadableStream
   readonly #output: NodeJS.WritableStream
-  readonly isInteractive: boolean
+  readonly #isInteractive: boolean
 
   /** The questions go to stderr, so that a program can read stdout. */
   constructor(input: NodeJS.ReadableStream = process.stdin, output: NodeJS.WritableStream = process.stderr, isInteractive = process.stdin.isTTY ?? false) {
     this.#input = input
     this.#output = output
-    this.isInteractive = isInteractive
+    this.#isInteractive = isInteractive
   }
 
   async ask(question: string, suggestion: string): Promise<string> {
-    if (!this.isInteractive) {
+    if (!this.#isInteractive) {
       if (suggestion) return suggestion
       throw new UserError(`${question}: the tool found no answer, and no terminal is available. Use --test-command "<command>".`)
     }
@@ -28,7 +28,7 @@ export class Terminal implements Interviewer {
 
   /** Accepts the number or the text of a choice. */
   async choose(question: string, choices: string[]): Promise<string> {
-    if (!this.isInteractive) throw new UserError(`${question}: no terminal is available for the answer. Available: ${choices.join(', ')}.`)
+    if (!this.#isInteractive) throw new UserError(`${question}: no terminal is available for the answer. Available: ${choices.join(', ')}.`)
     choices.forEach((choice, index) => this.#output.write(`${String(index + 1).padStart(3)}  ${choice}\n`))
     let selected: string | undefined
     while (selected === undefined) {
@@ -39,7 +39,7 @@ export class Terminal implements Interviewer {
   }
 
   async confirm(question: string): Promise<boolean> {
-    if (!this.isInteractive) throw new UserError(`${question}\nNo terminal is available for the answer. Use --yes to agree.`)
+    if (!this.#isInteractive) throw new UserError(`${question}\nNo terminal is available for the answer. Use --yes to agree.`)
     return /^y(es)?$/i.test(await this.#read(`${question} [y/N] `))
   }
 

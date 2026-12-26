@@ -22,7 +22,7 @@ The code in `src` has four layers. Each layer is a folder. A file uses its own l
  entry            cli.ts                      plugin.ts  <-- OpenCode loads it
                     |                             |
                     v                             v
- application      worker.ts --> session.ts    guardrail-engine.ts
+ application      worker.ts --> session.ts    guardrail-engine.ts      project-setup.ts
                     |               |             |
                     v               v             v
  infrastructure   tickets/       opencode/    guardrails/        settings.ts, records.ts
@@ -34,7 +34,7 @@ The code in `src` has four layers. Each layer is a folder. A file uses its own l
 | Layer | Responsibility | Does not know |
 | --- | --- | --- |
 | `src/entry/` | The two places where a call comes in: `cli.ts` from a person, and `plugin.ts` from OpenCode | How a session or a check works |
-| `src/application/` | What the tool does: `session.ts`, `worker.ts`, `guardrail-engine.ts`, `guardrail-dependencies.ts`, `worktree.ts` | Who calls it |
+| `src/application/` | What the tool does: `session.ts`, `worker.ts`, `guardrail-engine.ts`, `guardrail-dependencies.ts`, `worktree.ts`, `project-setup.ts` | Who calls it |
 | `src/infrastructure/` | The contact with files, git and other programs | Why the tool needs the data |
 | `src/domain/` | Shared types. It reads no file and starts no program | All other layers |
 
@@ -79,6 +79,7 @@ The temporary folder looks like this. Use `--keep` to see a real one:
 agent-session-developer-a1b2c3/
 ├─ apm.yml, apm.lock.yaml       input and output of apm
 ├─ AGENTS.md                    instructions from the packages
+├─ session-instructions.md      the text of "instructions" in session.yml
 ├─ activity.json                usage, tools, last message (written by the plugin)
 ├─ .opencode/                   the only configuration folder that OpenCode reads
 │  ├─ opencode.json
@@ -106,7 +107,7 @@ Then the tool corrects four differences between `apm` and OpenCode:
 | Skills in `.agents/skills` | Skills in its configuration folder | `createConfigFolder` moves them |
 | Agent files with the Claude Code key `tools: Read, Bash` | Permission rules. It ignores a file with that list, without a warning | `toOpenCodeAgent` converts the list. A tool with no equivalent stays denied |
 | MCP servers in the format of OpenCode V1 | The format of V2 | `installedMcpServers` |
-| `AGENTS.md` in the temporary folder | A path in `instructions` | `openCodeConfig` |
+| `AGENTS.md` in the temporary folder | A path in `instructions` | `openCodeConfig`. The text of `instructions` in `session.yml` gets a file and a path too |
 
 A relative path such as `./package` starts from the folder of the session type. `absoluteDependency` changes it, because `apm` runs in a different folder.
 
@@ -255,7 +256,23 @@ A provider is a command. The worker adds the operation as the last argument, wri
 
 `ActivityLog` in `src/infrastructure/opencode/activity.ts` collects usage and tool calls in the plugin. After the session, `saveRecord` adds one line to `sessions.jsonl` outside the project. `agent stats` reads this file.
 
-## 7. Decisions and their price
+## 7. Setup of a project
+
+`ProjectSetup` in `src/application/project-setup.ts` adds files to a project. It has one method for each command:
+
+| Method | Command | It adds |
+| --- | --- | --- |
+| `addSessionType` | `agent session add`, `agent session new` | The session type and its guardrails |
+| `addWorker` | `agent worker new` | One worker file |
+| `addSquad` | `agent squad new` | Session types, worker files, `config.yml` and the people on the board |
+
+It uses three classes. `Templates` copies the files of the folder `templates`, and never replaces a file. `TestCommandFinder` looks at the files of the project and finds the test command. `Roster` reads and adds the people of the board.
+
+The folder `templates` has the layout of a project. Thus `listSessionTypes` and `loadSessionType` also read and check the templates. To add a ready-made session type, add a folder with a `session.yml`. No code changes.
+
+`ProjectSetup` asks for the test command through the interface `Interviewer`. `Terminal` in `src/entry/` implements it, so the application layer does not know the terminal.
+
+## 8. Decisions and their price
 
 | Decision | Reason | Price |
 | --- | --- | --- |
@@ -265,12 +282,14 @@ A provider is a command. The worker adds the operation as the last argument, wri
 | The worker commits, not the agent | One commit for each ticket, only after the checks | The agent cannot structure its commits |
 | The session type gives the right to push | A person decides which agent can publish, and to which branches | The instructions of that agent must contain the steps for a pull request |
 | Tool calls are allowed when no person is present | A worker cannot wait for an answer | The rules are not a sandbox |
+| A ready-made type is a copy in the project | You can change it, and a worker reads it from the branch | A new version of the tool does not update the copy |
 | No build step | Less to maintain | Not possible to publish to npm as it is |
 
-## 8. Where to start a change
+## 9. Where to start a change
 
 | You want to | Start here |
 | --- | --- |
+| Add a ready-made session type | A folder in `templates/.agent_sessions/session_types/`. Add its name to `test/setup.test.ts` |
 | Add a key to `session.yml` | `sessionSettings` in `src/infrastructure/settings.ts`, then `openCodeConfig` |
 | Add a built-in guardrail | A class with the parent `BuiltInGuardrail` in `src/infrastructure/guardrails/`, and one line in `registry.ts` |
 | Support a different board | A new provider command. The worker does not change |

@@ -60,7 +60,8 @@ async function main(argv: string[]): Promise<number> {
     console.log(USAGE)
     return 0
   }
-  const terminal = new Terminal(process.stdin, process.stderr, process.stdin.isTTY && !values.yes)
+  const isInteractive = Boolean(process.stdin.isTTY) && !values.yes
+  const terminal = new Terminal(process.stdin, process.stderr, isInteractive)
   const testCommand = values['test-command']
   const interviewer: Interviewer = testCommand ? { ask: async () => testCommand } : terminal
   if (group === 'session' && command === 'list') {
@@ -103,7 +104,7 @@ async function main(argv: string[]): Promise<number> {
     const readyMade = new Templates().sessionTypes().map((type) => type.name).filter((type) => /(^|-)developer$/.test(type) && type !== 'senior-developer')
     const developers = positionals.length > 2 ? positionals.slice(2) : [await terminal.choose('Session type of the developer', readyMade)]
     const label = ({ id, name: memberName }: TeamMember) => `${id}  ${memberName}`
-    const mustChoose = terminal.isInteractive && members.length > 0 && !members.some((member) => member.name === HUMAN_SUPERVISOR)
+    const mustChoose = isInteractive && members.length > 0 && !members.some((member) => member.name === HUMAN_SUPERVISOR)
     const person = values.person ?? (mustChoose ? await terminal.choose('Person who decides', [`Add "${HUMAN_SUPERVISOR}" to the board`, ...members.map(label)]) : undefined)
     const personId = members.find((member) => label(member) === person)?.id ?? values.person
     printStartCommands(await setup.addSquad(developers, personId))

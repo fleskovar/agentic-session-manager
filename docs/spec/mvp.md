@@ -116,6 +116,7 @@ route:                        # ticket metadata to session parameters
 - **S11.** `--prompt <text>` does one task with no person present, then exits. The worker uses the same path.
 - **S12.** No agent file can override a `deny` rule of the session type.
 - **S10.** `agent session guardrails <name>` lists the guardrails of a session type.
+- **S14.** `instructions` is a text for the agent, in addition to the instructions of the packages and of the project.
 
 ### 5.2 Guardrails
 
@@ -162,7 +163,16 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 - **T1.** `agent worktree new <name>` creates a git worktree. The key `worktree` in `config.yml` lists the paths to `link`, the paths to `copy` and the commands to `run`.
 - **T2.** `--no-link` copies nothing and links nothing. It runs the `install` commands and the `run` commands. The `install` commands run only here, because `npm ci` would delete the packages of the project through a link. Use it for an independent environment.
 
-### 5.5 Records
+### 5.5 Setup
+
+- **P1.** `agent session templates` prints the ready-made session types.
+- **P2.** `agent session add <name>...` copies ready-made session types and their guardrails into the project. `agent session new <name>` does this first when the project does not have the type. Without a name, it shows a list.
+- **P3.** The guardrail `tests` gets the test command that the tool finds, after a question. `--test-command` gives a different command. Without a command, the tool writes no file.
+- **P4.** `agent worker new <name>` creates a worker file with placeholders. `--interactive` asks questions and writes the answers.
+- **P5.** `agent squad new <developer type>...` creates the session types, the guardrails, the worker files, `config.yml` and the people on the board. A second call adds only what is absent.
+- **P6.** No setup command replaces a file.
+
+### 5.6 Records
 
 - **R1.** Each session appends one JSON record to a log outside the project folder. The record contains the session type, the model, the duration, the cost, the tokens, the tools, the skills, the sub-agents and the guardrail results.
 - **R2.** `agent stats` prints totals for each session type and model.

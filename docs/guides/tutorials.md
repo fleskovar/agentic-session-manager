@@ -96,6 +96,8 @@ Open the folder. `.opencode/opencode.json` is the configuration that OpenCode go
 
 **Check:** `git status --short` shows only `hello.txt`. The tool wrote nothing else in the project.
 
+**Next:** the tool has ready-made session types for Python, C#, TypeScript, Unity, defects, products and architecture. `agent session templates` lists them. `agent session new` without a name lets you select one, and copies its files into the project. See the [quick start](squad-quick-start.md#2-start-one-session).
+
 ## 2. Give a session its own skills
 
 The key `apm` lists agent packages. A package can be a git repository, for example `fleskovar/agent_assets/packages/software-developer`, or a local folder. This tutorial uses a local folder.
@@ -147,7 +149,10 @@ The main agent can give a task to a sub-agent. A sub-agent uses the model of the
 description: Decides with a strong model and reads with a cheap model
 model: anthropic/claude-opus-5-6
 effort: high
-apm: [./package]
+instructions: |
+  - To find code, give the task to `explore`.
+  - To find, read or summarize documents, give the task to `document-reader`.
+  - Do the design, the difficult analysis and the implementation yourself.
 opencode:
   agents:
     explore: { model: anthropic/claude-haiku-5-5 }     # a sub-agent of OpenCode that searches the code
@@ -160,34 +165,16 @@ opencode:
         - { action: edit, resource: "*", effect: deny }
 ```
 
-2. Create `.agent_sessions/session_types/architect/package/apm.yml`:
-
-```yaml
-name: architect
-version: 1.0.0
-```
-
-3. Tell the main agent when to delegate. Create `.agent_sessions/session_types/architect/package/.apm/instructions/delegate.instructions.md`:
-
-```markdown
----
-description: When to use a sub-agent
-applyTo: "**"
----
-
-- To find code, give the task to `explore`.
-- To find, read or summarize documents, give the task to `document-reader`.
-- Do the design, the difficult analysis and the implementation yourself.
-```
-
-4. Ask a question about a document:
+2. Ask a question about a document:
 
 ```sh
 agent session new architect --prompt "Which commands does README.md explain?"
 tail -n 1 ~/.local/state/agent-sessions/sessions.jsonl
 ```
 
-**Check:** the field `agents` of the record contains `document-reader`. If it is empty, the main agent did the task itself. Write the instruction or the `description` more clearly.
+**Check:** the field `agents` of the record contains `document-reader`. If it is empty, the main agent did the task itself. Write the `instructions` or the `description` more clearly.
+
+The key `instructions` is a text that the main agent always reads. A session type needs a package only for skills and sub-agents.
 
 **Next:**
 
@@ -468,7 +455,7 @@ lpm set TUT-4 --body-file /tmp/tutorial-body.md
 lpm move TUT-4 --status ready --assignee RS-1
 ```
 
-3. Create `.agent_sessions/workers/junior.yml`:
+3. Create `.agent_sessions/workers/junior.yml`. In your own project, `agent worker new junior --interactive` creates such a file from your answers:
 
 ```yaml
 session_type: basic
