@@ -18,6 +18,7 @@ import { loadGuardrails, selectGuardrails } from '../infrastructure/guardrails/c
 import { readRecords, recordsFile, statisticsTable } from '../infrastructure/records.ts'
 import { applyOverrides, findProject, listSessionTypes, loadProjectConfig, loadSessionType } from '../infrastructure/settings.ts'
 import { Templates } from '../infrastructure/templates.ts'
+import { BoardLocation } from '../infrastructure/tickets/board-location.ts'
 import { runLpmProvider } from '../infrastructure/tickets/lpm.ts'
 import { Roster } from '../infrastructure/tickets/roster.ts'
 import { SquadFile } from '../infrastructure/tickets/squad-file.ts'
@@ -58,6 +59,8 @@ Options
   --guardrails-enable <names>    Also run these guardrails in this session
   --keep                         Keep the session folder and print its path
   --person <id>                  The person on the board who decides for the squad. The default is "Human Supervisor"
+  --board <path>                 The light-plan board of a new squad, for its squad file. A relative path starts from the
+                                 project folder. The default is LPM_BOARD_PATH, or the board of the project
   -i, --interactive              Ask questions, and write the answers in the new worker file
   --test-command <command>       The command for the guardrail "tests" of a ready-made session type
   -y, --yes                      Do not ask questions: agree, and use the test command that the tool finds
@@ -70,6 +73,7 @@ async function main(argv: string[]): Promise<number> {
     console.log(USAGE)
     return 0
   }
+  if (values.board !== undefined && !(group === 'squad' && command === 'new')) throw new UserError('Use --board only with "agent squad new". For other commands, write the key "board" in the file, or set LPM_BOARD_PATH.')
   const isInteractive = Boolean(process.stdin.isTTY) && !values.yes
   const terminal = new Terminal(process.stdin, process.stderr, isInteractive)
   const testCommand = values['test-command']
@@ -112,7 +116,7 @@ async function main(argv: string[]): Promise<number> {
       setup.addWorker(name)
       return 0
     }
-    const members = new Roster(mainProjectFolder(setup.project)).members()
+    const members = new Roster(new BoardLocation(mainProjectFolder(setup.project)).folder).members()
     const answers = await new WorkerInterview(terminal, members, selectableNames(setup.project)).run()
     await setup.addSessionType(answers.session_type)
     setup.addWorker(name, answers)
@@ -122,24 +126,23 @@ async function main(argv: string[]): Promise<number> {
     // The name comes first, so "agent squad new developer+python" must not make a squad with that name.
     if (!name || !/^\w[\w-]*$/.test(name)) throw new UserError('Give the squad a name with letters, digits, "-" and "_": agent squad new <name> [session types of the developers...]')
     const setup = new ProjectSetup(process.cwd(), interviewer)
-    const members = new Roster(mainProjectFolder(setup.project)).members()
+    const members = new Roster(new BoardLocation(mainProjectFolder(setup.project), values.board).folder).members()
     const developers = positionals.length > 3 ? positionals.slice(3) : [await terminal.choose('Session type of the developer', selectableNames(setup.project).filter((type) => /^(?!senior-)(.*-)?developer(\+|$)/.test(type)))]
     const label = ({ id, name: memberName }: TeamMember) => `${id}  ${memberName}`
     const mustChoose = isInteractive && members.length > 0 && !members.some((member) => member.name === HUMAN_SUPERVISOR)
     const person = values.person ?? (mustChoose ? await terminal.choose('Person who decides', [`Add "${HUMAN_SUPERVISOR}" to the board`, ...members.map(label)]) : undefined)
     const personId = members.find((member) => label(member) === person)?.id ?? values.person
-    await setup.addSquad(name, developers, personId)
+    await setup.addSquad(name, developers, { person: personId, board: values.board })
     console.log(`\nLook at .agent_sessions/squads/${name}.squad.yml. Then commit .agent_sessions and push it to main.\nTo start the squad: agent squad up ${name}`)
     return 0
   }
   if (group === 'squad' && command === 'up' && name) {
     const project = findSettings(process.cwd())
-    const roster = new Roster(mainProjectFolder(project))
-    const file = new SquadFile(project, name, roster)
-    return new SquadRunner(file, roster).start(positionals.length > 3 ? positionals.slice(3) : Object.keys(file.squad.agents))
+    const file = new SquadFile(project, name, mainProjectFolder(project))
+    return new SquadRunner(file).start(positionals.length > 3 ? positionals.slice(3) : Object.keys(file.squad.agents))
   }
   if (group === 'provider' && command === 'lpm' && name) {
-    await runLpmProvider(name, process.cwd())
+    await runLpmProvider(name, new BoardLocation(process.cwd()).folder)
     return 0
   }
   if (group === 'guardrails' && (command === 'install' || command === 'prune')) {
@@ -168,6 +171,7 @@ async function main(argv: string[]): Promise<number> {
     const { project, workspace } = findFolders(values)
     const changedType = loadChangedType(project, sessionType, values)
     const names = selectGuardrails(changedType.guardrails, { enable: values['guardrails-enable'], disable: values['guardrails-disable'] })
+    new BoardLocation(mainProjectFolder(project), changedType.board).share()
     const result = await runSession({
       project: workspace,
       sessionType: changedType,
@@ -191,12 +195,15 @@ async function startWorker(nameOrFile: string, values: Values, sessionTypeName?:
     disable: [...worker.guardrails.disable, ...values['guardrails-disable']],
     enable: [...worker.guardrails.enable, ...values['guardrails-enable']],
   }
+  const sessionType = loadChangedType(project, sessionTypeName ?? worker.session_type, values)
+  const boardFolder = mainProjectFolder(project)
+  new BoardLocation(boardFolder, worker.board ?? sessionType.board).share()
   return runWorker({
     project: workspace,
     settingsFolder: project,
-    boardFolder: mainProjectFolder(project),
+    boardFolder,
     worker: { ...worker, guardrails },
-    sessionType: loadChangedType(project, sessionTypeName ?? worker.session_type, values),
+    sessionType,
     tools: loadProjectConfig(project).tools,
   })
 }
@@ -205,9 +212,8 @@ async function startWorker(nameOrFile: string, values: Values, sessionTypeName?:
 function loadSquadWorker(project: string, text: string): WorkerConfig | undefined {
   const [, squad, agent] = /^([^/]+)\/([^/]+)$/.exec(text) ?? []
   if (!squad || !agent || existsSync(text)) return undefined
-  const roster = new Roster(mainProjectFolder(project))
-  const file = new SquadFile(project, squad, roster)
-  new SquadRunner(file, roster).join()
+  const file = new SquadFile(project, squad, mainProjectFolder(project))
+  new SquadRunner(file).join()
   const worker = file.worker(agent)
   // The agent can call lpm in its session. These calls must have its identity, not the identity of the person.
   process.env.LPM_USER = worker.identity
@@ -252,6 +258,7 @@ function parseArguments(argv: string[]) {
         worktree: { type: 'string' },
         'no-link': { type: 'boolean', default: false },
         person: { type: 'string' },
+        board: { type: 'string' },
         interactive: { type: 'boolean', short: 'i', default: false },
         'test-command': { type: 'string' },
         yes: { type: 'boolean', short: 'y', default: false },

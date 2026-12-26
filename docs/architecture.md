@@ -62,7 +62,7 @@ The code is TypeScript that Node runs directly, without a build step.
 | --- | --- | --- |
 | 1 | `loadSessionType`, `loadGuardrails` | Checked settings. An invalid file stops here, before any change |
 | 2 | `createConfigFolder` | The temporary folder `agent-session-<name>-XXXX` |
-| 3 | `installAgentPackage` | `apm` installs the assets into it |
+| 3 | `AgentPackage.install` | `apm_commands` and `apm` install the assets into it |
 | 4 | `convertAgentFiles` | Agent files in the OpenCode format |
 | 5 | `openCodeConfig` | `.opencode/opencode.json`: model, rules, skills, MCP servers |
 | 6 | `runSetupCommand` | The `setup` commands run in the project folder |
@@ -93,7 +93,7 @@ agent-session-developer-a1b2c3/
 
 ### How `apm` installs the assets
 
-[`apm`](https://github.com/microsoft/apm) is a package manager for agent assets. The key `apm` in `<name>.session.yml` has the same syntax as the `dependencies` of an `apm.yml` file. `installAgentPackage` writes an `apm.yml` with these entries into the temporary folder and runs two commands there:
+[`apm`](https://github.com/microsoft/apm) is a package manager for agent assets. The key `apm` in `<name>.session.yml` has the same syntax as the `dependencies` of an `apm.yml` file. `AgentPackage` in `src/application/agent-package.ts` writes an `apm.yml` with these entries into the temporary folder and runs two commands there:
 
 ```text
 apm install --target opencode     skills, sub-agents and MCP servers
@@ -111,7 +111,9 @@ Then the tool corrects four differences between `apm` and OpenCode:
 
 `loadSessionType` accepts a name with flavors, for example `developer+python`. `SessionReference` in `src/domain/session-reference.ts` reads this text, and `addFlavors` adds the settings of each flavor to the base settings. The rest of the code gets one complete `SessionType`. Only the records use the text again, so `agent stats` has a row for each combination.
 
-A relative path such as `./package` starts from the folder of the session type. `absoluteDependency` changes it, because `apm` runs in a different folder.
+The commands in `apm_commands` run between the write of `apm.yml` and `apm install`. For example, `cdec apm install` adds the package of `cdec` to this file.
+
+A relative path such as `./package` starts from the folder of the session type. `AgentPackage` changes it, because `apm` runs in a different folder.
 
 ### How the other assets stay hidden
 
@@ -254,9 +256,19 @@ A provider is a command. The worker adds the operation as the last argument, wri
 | --- | --- |
 | Settings folder | Session types, guardrails and tools |
 | Workspace | The files that the agent changes |
-| Board folder | The main worktree. The provider runs here, because git usually ignores the board |
+| Board folder | The main worktree. The provider runs here |
 
 `ActivityLog` in `src/infrastructure/opencode/activity.ts` collects usage and tool calls in the plugin. After the session, `saveRecord` adds one line to `sessions.jsonl` outside the project. `agent stats` reads this file.
+
+### The board of an agent
+
+`BoardLocation` in `src/infrastructure/tickets/board-location.ts` finds the board in this order:
+
+1. The key `board` of the worker file or the squad file, then of the session type
+2. The variable `LPM_BOARD_PATH`
+3. The board of the main worktree
+
+`share` then sets `LPM_BOARD_PATH`. All `lpm` commands and `lpm mcp` obey this variable, and each program that the tool starts inherits it. Thus an agent cannot write to a copy of the board in its worktree by accident.
 
 ## 7. Setup of a project
 
@@ -298,6 +310,7 @@ The worker does not know about squads. Each agent has its own process, because `
 | The worker commits, not the agent | One commit for each ticket, only after the checks | The agent cannot structure its commits |
 | The session type gives the right to push | A person decides which agent can publish, and to which branches | The instructions of that agent must contain the steps for a pull request |
 | Tool calls are allowed when no person is present | A worker cannot wait for an answer | The rules are not a sandbox |
+| The board goes to the agent as `LPM_BOARD_PATH` | `lpm` documents it, and it works for commands and MCP servers | A person who runs `lpm` in a worktree does not have the variable |
 | A role is a role of the board, not a setting of the worker | `lpm` already gives the tickets of a role to the persons that cover it | Two agents with one role can split a feature over two branches |
 | A ready-made type is a copy in the project | You can change it, and a worker reads it from the branch | A new version of the tool does not update the copy |
 | No build step | Less to maintain | Not possible to publish to npm as it is |

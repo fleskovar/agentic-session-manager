@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { startFakeModel, type FakeModel } from './fake-model.ts'
 import { createSessionProject } from './session-project.ts'
+import { createFolder } from './support.ts'
 
 const SKILL = (name: string) => `---\nname: ${name}\ndescription: Description of ${name}\n---\nText.\n`
 const PACKAGE = {
@@ -249,6 +250,34 @@ permissions: [{ action: shell, resource: "echo secret *", effect: deny }]
     const result = await run('prompt-apm-fails', '--overrides-file', absent)
     assert.equal(result.code, 1)
     assert.match(result.stderr, /absent-package/)
+  })
+
+  // "lpm apm install" and "cdec apm install" do the same: they call "apm install" with a folder of the tool.
+  test('a package command adds the assets of a tool, and the project gets no file', async () => {
+    const tool = createFolder({
+      'apm.yml': 'name: tool\nversion: 1.0.0\ndependencies: { mcp: [{ name: tool-mcp, registry: false, transport: stdio, command: echo, args: [hi] }] }\n',
+      '.apm/skills/tool-skill/SKILL.md': SKILL('tool-skill'),
+      '.apm/agents/tool-helper.agent.md': '---\nname: tool-helper\ndescription: Helps\n---\nHelp.\n',
+      '.apm/instructions/tool.instructions.md': '---\ndescription: Tool\n---\nTOOL-INSTRUCTION\n',
+    })
+    const { git, temporary, run, sentText } = createSessionProject(model, { settings: `apm_commands: ["apm install ${tool}"]\n` })
+    git('add', '--all')
+    const result = await run('prompt-package-command', '--keep')
+    assert.equal(result.code, 0, result.stderr)
+    const configFolder = join(temporary, sessionFolders(temporary)[0]!, '.opencode')
+    assert.ok(existsSync(join(configFolder, 'skills/tool-skill/SKILL.md')))
+    assert.ok(existsSync(join(configFolder, 'agents/tool-helper.md')))
+    assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(configFolder, 'opencode.json'), 'utf8')).mcp.servers), ['tool-mcp'])
+    assert.ok(sentText('prompt-package-command').includes('TOOL-INSTRUCTION'))
+    assert.equal(git('status', '--short', '--untracked-files=all').split('\n').filter((line) => line.startsWith('??')).length, 0)
+  })
+
+  test('a package command that fails stops the start and shows its output', async () => {
+    const { run } = createSessionProject(model, { settings: 'apm_commands: ["echo no-such-tool >&2; exit 4"]\n' })
+    const result = await run('prompt-package-command-fails')
+    assert.equal(result.code, 1)
+    assert.match(result.stderr, /exit 4.*exit code 4.*no-such-tool/s)
+    assert.ok(!model.requests.some((request) => JSON.stringify(request).includes('prompt-package-command-fails')))
   })
 
   // The included session types deny "git push" with this setting.

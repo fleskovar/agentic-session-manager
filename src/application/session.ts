@@ -2,15 +2,15 @@ import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { basename, dirname, join, resolve } from 'node:path'
-import { stringify } from 'yaml'
+import { basename, dirname, join } from 'node:path'
 import type { EngineOutcome, GuardrailFailure, GuardrailSettings } from '../domain/guardrail.ts'
-import type { PackageReference, PermissionRule, SessionResult, SessionType } from '../domain/session.ts'
+import type { PermissionRule, SessionResult, SessionType } from '../domain/session.ts'
 import { UserError } from '../domain/user-error.ts'
 import { readActivity, totalUsage } from '../infrastructure/opencode/activity.ts'
 import { toOpenCodeAgent } from '../infrastructure/opencode/agent-file.ts'
 import { prepareDatabase } from '../infrastructure/opencode/database.ts'
 import { saveRecord } from '../infrastructure/records.ts'
+import { AgentPackage } from './agent-package.ts'
 import { GuardrailEngine, readOutcome } from './guardrail-engine.ts'
 
 /** OpenCode gets this time to stop its processes before the tool kills it. */
@@ -65,7 +65,7 @@ export async function runSession({ project, sessionType, guardrails, tools, prom
 function createConfigFolder(folder: string, project: string, sessionType: SessionType): string {
   const configFolder = join(folder, '.opencode')
   mkdirSync(configFolder)
-  installAgentPackage(folder, sessionType)
+  new AgentPackage(folder, sessionType).install()
 
   // apm writes skills for all harnesses here, but OpenCode reads skills only from its configuration folder.
   const sharedSkills = join(folder, '.agents/skills')
@@ -79,28 +79,6 @@ function createConfigFolder(folder: string, project: string, sessionType: Sessio
   const config = openCodeConfig(sessionType, { skillIds: fileNames(skills), instructions, mcpServers: installedMcpServers(folder) })
   writeFileSync(join(configFolder, 'opencode.json'), JSON.stringify(config, null, 2))
   return configFolder
-}
-
-function installAgentPackage(folder: string, { name, apm, mcp, folder: sessionTypeFolder }: SessionType): void {
-  if (apm.length + mcp.length === 0) return
-  const dependencies = { apm: apm.map((dependency) => absoluteDependency(dependency, sessionTypeFolder)), mcp }
-  writeFileSync(join(folder, 'apm.yml'), stringify({ name, version: '1.0.0', targets: ['opencode'], dependencies }))
-  runApm(['install', '--target', 'opencode'], folder)
-  // "apm install" does not install instructions for OpenCode. "apm compile" writes them to AGENTS.md.
-  if (apm.length > 0) runApm(['compile', '--target', 'opencode'], folder)
-}
-
-function absoluteDependency(dependency: PackageReference, base: string): PackageReference {
-  if (typeof dependency === 'string') return /^\.\.?\//.test(dependency) ? resolve(base, dependency) : dependency
-  // In a git dependency, "path" is a folder in that repository.
-  if (typeof dependency.path !== 'string' || 'git' in dependency) return dependency
-  return { ...dependency, path: resolve(base, dependency.path) }
-}
-
-function runApm(args: string[], folder: string): void {
-  const { error, status, stdout, stderr } = spawnSync('apm', args, { cwd: folder, encoding: 'utf8' })
-  if (error) throw new UserError(`Cannot run apm: ${error.message}. Install it from https://github.com/microsoft/apm.`)
-  if (status !== 0) throw new UserError(`"apm ${args.join(' ')}" failed with exit code ${status}:\n${stdout}${stderr}`)
 }
 
 function convertAgentFiles(agentsFolder: string, settings: AgentSettings): void {

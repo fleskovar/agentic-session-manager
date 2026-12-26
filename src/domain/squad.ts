@@ -4,6 +4,8 @@ import type { WorkerSettings } from './worker.ts'
 export interface Squad {
   readonly name: string
   description: string
+  /** The board of all agents of the squad. */
+  board?: string
   /** The key is the name of the agent. */
   agents: Record<string, SquadAgent>
 }

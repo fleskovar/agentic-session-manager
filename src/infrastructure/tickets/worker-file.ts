@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path'
 import { z } from 'zod'
 import { UserError } from '../../domain/user-error.ts'
 import type { WorkerConfig } from '../../domain/worker.ts'
-import { readYaml, sessionOverrides } from '../settings.ts'
+import { boardPath, readYaml, sessionOverrides } from '../settings.ts'
 
 export const WORKERS = '.agent_sessions/workers'
 const MILLISECONDS = { s: 1000, m: 60_000, h: 3_600_000 }
@@ -32,13 +32,15 @@ export const workerSettings = z.strictObject({
   guardrails: z.strictObject({ disable: z.array(z.string()).default([]), enable: z.array(z.string()).default([]) }).prefault({}),
   route: z.array(z.strictObject({
     when: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])),
-    set: sessionOverrides,
+    // The ticket comes from the board of the worker, so its session must use the same one.
+    set: sessionOverrides.refine((settings) => settings.board === undefined, { path: ['board'], message: 'a route cannot change the board.' }),
   })).default([]),
 })
 
 const workerFile = workerSettings.extend({
   identity: z.string(),
   escalate: escalation.optional(),
+  board: boardPath.optional(),
 }).refine(({ identity, escalate }) => escalate?.to !== identity || escalate.support_ticket, {
   path: ['escalate', 'to'],
   message: 'use a different agent or person than "identity". Otherwise the worker gets the same ticket again.',

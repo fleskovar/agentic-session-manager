@@ -57,7 +57,9 @@ effort: high                  # an OpenCode model variant
 project_assets: instructions  # what the agent gets from the project: none | instructions (default) | all
 apm:                          # the dependencies block of apm.yml
   - fleskovar/agent_assets/packages/software-developer
+apm_commands: [cdec apm install]  # optional: commands with which tools install their own packages
 mcp: []
+board: ../plan                # optional: the folder with the light-plan board
 permissions:
   - { action: shell, resource: "git push *", effect: deny }
 setup:                        # commands that run in the project folder
@@ -67,7 +69,7 @@ opencode:                     # more OpenCode settings, for example a custom pro
   agents:                     # the model of each sub-agent. Without a model, it uses the model of the session
     explore: { model: anthropic/claude-haiku-5-5 }
 flavors:                      # settings that a session adds only when a person selects the flavor
-  python:                     # keys: description, instructions, apm, mcp, permissions, setup, guardrails
+  python:                     # keys: description, instructions, apm, apm_commands, mcp, permissions, setup, guardrails
     instructions: Load the skill testing-python before you write code.
     apm: [fleskovar/agent_assets/packages/software-developer-python]
 ```
@@ -90,6 +92,7 @@ dependencies:
 session_type: developer       # with flavors: developer+python+game-dev
 identity: RS-2                # the agent on the board
 provider: { command: [agent, provider, lpm], options: {} }
+board: ../plan                # optional: the folder with the light-plan board
 poll_interval: 30s
 idle_timeout: 30m             # the worker exits after this time without a ticket
 ticket_timeout: 60m
@@ -109,6 +112,7 @@ route:                        # ticket metadata to session parameters
 
 ```yaml
 description: Builds the web shop
+board: ~/boards/shop          # optional: the light-plan board of all agents
 agents:
   ada:                        # the person on the board, the worktree and the branch
     role: Python Developer    # optional: the role on the board that this agent covers
@@ -140,7 +144,10 @@ An agent can also have each key of a worker file, except `identity`. The default
 - **S15.** A session loads each `.ts` and `.js` file in the folder `session_types/<name>/plugins` as an OpenCode plugin. It does not load the plugins of other session types.
 - **S16.** A file in the old layout, `session_types/<name>/session.yml`, stops each command that reads the session types. The message gives the command that moves the file.
 - **S17.** `<name>+<flavor>` selects a flavor, and `<name>+<flavor>+<flavor>` selects several. This text works in each place that accepts a session type. The session uses the base settings, then adds the lists and the instructions of each flavor in the written order. A repeated package, MCP server or guardrail counts one time.
-- **S18.** A flavor cannot set `model`, `effort`, `project_assets` or `opencode`. An unknown flavor stops the command before a file changes. An overrides file and a route of a worker apply after the flavors.
+- **S18.** A flavor cannot set `model`, `effort`, `project_assets`, `opencode` or `board`. An unknown flavor stops the command before a file changes. An overrides file and a route of a worker apply after the flavors.
+- **S19.** `apm_commands` run in the session folder, after the tool writes `apm.yml` and before `apm install` and `apm compile`. The commands of the base run first, and a repeated command runs one time. A command that fails stops the start.
+- **S20.** `board` in a squad file, a worker file or a session type names the light-plan board. A worker file or a squad file has priority over the session type. Without the key, the tool uses `LPM_BOARD_PATH`, and then the board of the main checkout. A relative path starts from the project folder of the main checkout.
+- **S21.** The agent, its MCP servers, its commands, its guardrails and the provider get this board in `LPM_BOARD_PATH`. A path without a board stops the command. A route and a flavor cannot name a board.
 
 ### 5.2 Guardrails
 
@@ -193,7 +200,7 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 - **P2.** `agent session add <name>...` copies ready-made session types and their guardrails into the project. `agent session new <name>` does this first when the project does not have the type. Without a name, each command shows a list. When the project has the type, both commands use the files of the project.
 - **P3.** The guardrail `tests` gets the test command that the tool finds, after a question. `--test-command` gives a different command. Without a command, the tool writes no file.
 - **P4.** `agent worker new <name>` creates a worker file with placeholders. `--interactive` asks questions and writes the answers.
-- **P5.** `agent squad new <name> <developer type>...` creates the squad file, the session types, the guardrails, `config.yml` and the members of the board. It stops when the squad file exists. A developer can have flavors: `developer+python` makes the agent `python-developer`. The senior developer gets the flavors of the developers that its session type also has.
+- **P5.** `agent squad new <name> <developer type>...` creates the squad file, the session types, the guardrails, `config.yml` and the members of the board. It stops when the squad file exists. `--board` writes the key `board` in the squad file. A developer can have flavors: `developer+python` makes the agent `python-developer`. The senior developer gets the flavors of the developers that its session type also has.
 - **P6.** No setup command replaces a file.
 
 ### 5.6 Squads
@@ -204,6 +211,7 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 - **Q4.** The command checks the full file first: the keys, the session types, the flavors, the helpers, and names that the board cannot distinguish. An error starts no agent and changes no board.
 - **Q5.** Ctrl+C stops all agents. Each one saves its changes and returns its ticket. An agent that fails does not stop the others, and the exit code is then 1.
 - **Q6.** `agent run <squad>/<agent>` runs one agent in the present folder.
+- **Q7.** A squad has one board. A session type that names a different board stops the command.
 
 ### 5.7 Records
 

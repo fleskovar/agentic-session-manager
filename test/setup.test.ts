@@ -336,7 +336,7 @@ describe('squad new', { concurrency: 4 }, () => {
   const env = { LPM_HOME }
 
   const agentsOf = (project: string, squad = 'shop') => {
-    const file = new SquadFile(project, squad, new Roster(project))
+    const file = new SquadFile(project, squad, project)
     return Object.fromEntries(Object.entries(file.squad.agents).map(([name, { role, session_type, escalate, commit, max_cost, ticket_timeout }]) =>
       [name, [role, session_type, escalate, commit, max_cost, ticket_timeout / 60_000]]))
   }
@@ -354,7 +354,7 @@ describe('squad new', { concurrency: 4 }, () => {
     assert.deepEqual(new Roster(project).members().map(({ name }) => name).sort(), ['Human Supervisor', 'csharp-developer', 'python-developer', 'senior-developer', 'supervisor'])
     for (const role of ['Python Developer', 'C# Developer', 'Senior Developer']) assert.equal(new Roster(project).kindOf(role), 'role')
     for (const type of ['developer', 'senior-developer', 'supervisor']) loadGuardrails(project, loadSessionType(project, type).guardrails)
-    assert.deepEqual(loadProjectConfig(project).worktree.run, ['lpm worktree link'])
+    assert.deepEqual(loadProjectConfig(project).worktree.run, [])
     assert.ok(!existsSync(join(project, '.agent_sessions/workers')))
     assert.match(stdout, /agent squad up shop/)
   })
@@ -399,6 +399,18 @@ describe('squad new', { concurrency: 4 }, () => {
     const { code, stderr } = await runAgent(project, ['squad', 'new', 'shop', 'developer+ada', 'developer+rust'], env)
     assert.equal(code, 0, stderr)
     assert.equal(agentsOf(project)['senior-developer']?.[1], 'senior-developer+rust')
+  })
+
+  test('--board writes the key in the squad file and adds the members to that board', async () => {
+    const [project, other] = [createBoard('Ana'), createBoard()]
+    const { code, stderr } = await runAgent(project, ['squad', 'new', 'shop', 'developer', '--board', other], env)
+    assert.equal(code, 0, stderr)
+    assert.equal((parse(readFileSync(join(project, '.agent_sessions/squads/shop.squad.yml'), 'utf8')) as { board?: string }).board, other)
+    assert.deepEqual(new Roster(project).members().map(({ name }) => name), ['Ana'])
+    assert.ok(new Roster(other).members().some(({ name }) => name === 'developer'))
+    const wrong = await runAgent(project, ['run', 'shop/developer', '--board', other], env)
+    assert.equal(wrong.code, 1)
+    assert.match(wrong.stderr, /--board.*squad new/)
   })
 
   test('--person selects the person who decides', async () => {

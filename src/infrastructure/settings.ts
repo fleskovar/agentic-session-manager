@@ -34,11 +34,14 @@ const opencodeSettings = z.looseObject({
   }
 })
 
+export const boardPath = z.string().min(1)
+
 /** The keys that a flavor can have. */
 const sessionLayer = z.strictObject({
   description: z.string().default(''),
   instructions: z.string().optional(),
   apm: z.array(z.union([z.string(), z.record(z.string(), z.unknown())])).default([]),
+  apm_commands: z.array(z.string().min(1)).default([]),
   mcp: z.array(z.union([z.string(), z.record(z.string(), z.unknown())])).default([]),
   permissions: z.array(permissionRule).default([]),
   setup: z.array(z.string()).default([]),
@@ -51,6 +54,7 @@ const sessionSettings = sessionLayer.extend({
   project_assets: z.enum(['none', 'instructions', 'all']).default('instructions'),
   /** More OpenCode settings, for example a custom provider. */
   opencode: opencodeSettings.default({}),
+  board: boardPath.optional(),
 })
 
 /** The name is a part of a session reference and of a worker file name. */

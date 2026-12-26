@@ -1,11 +1,13 @@
 import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
+import type { SessionType } from '../../domain/session.ts'
 import type { Squad, SquadAgent } from '../../domain/squad.ts'
 import { UserError } from '../../domain/user-error.ts'
 import type { WorkerConfig } from '../../domain/worker.ts'
-import { loadSessionType, readYaml } from '../settings.ts'
-import type { Roster } from './roster.ts'
+import { boardPath, loadSessionType, readYaml } from '../settings.ts'
+import { BoardLocation } from './board-location.ts'
+import { Roster } from './roster.ts'
 import { duration, workerSettings } from './worker-file.ts'
 
 export const SQUADS = '.agent_sessions/squads'
@@ -26,6 +28,7 @@ const squadAgent = workerSettings.extend({
 
 const squadSettings = z.strictObject({
   description: z.string().default(''),
+  board: boardPath.optional(),
   agents: z.record(agentName, squadAgent).refine((agents) => Object.keys(agents).length > 0, 'write at least one agent'),
 })
 
@@ -33,18 +36,22 @@ const squadSettings = z.strictObject({
 export class SquadFile {
   readonly project: string
   readonly squad: Squad
+  /** The people and the roles of the board that the file names. */
+  readonly roster: Roster
   readonly #file: string
-  readonly #roster: Roster
 
-  /** Reads and checks the full file, so that a mistake stops the command before the board changes. */
-  constructor(project: string, name: string, roster: Roster) {
+  /**
+   * Reads and checks the full file, so that a mistake stops the command before the board changes. `mainProject` is the
+   * project folder in the main checkout.
+   */
+  constructor(project: string, name: string, mainProject: string) {
     const folder = join(project, SQUADS)
     const names = existsSync(folder) ? readdirSync(folder).filter((file) => file.endsWith(SQUAD_FILE_END)).map((file) => file.slice(0, -SQUAD_FILE_END.length)) : []
     if (!names.includes(name)) throw new UserError(`The squad "${name}" does not exist. Available: ${names.sort().join(', ') || 'none. To create one: agent squad new <name>'}.`)
     this.project = project
     this.#file = join(folder, `${name}${SQUAD_FILE_END}`)
-    this.#roster = roster
     this.squad = { name, ...readYaml(this.#file, squadSettings) }
+    this.roster = new Roster(new BoardLocation(mainProject, this.squad.board).folder)
     for (const [agent, settings] of Object.entries(this.squad.agents)) this.#check(agent, settings)
   }
 
@@ -54,8 +61,9 @@ export class SquadFile {
     const isAgent = escalate !== undefined && Object.hasOwn(this.squad.agents, escalate)
     return {
       ...settings,
-      identity: this.#roster.idOf(agent),
-      escalate: escalate === undefined ? undefined : { to: this.#roster.idOf(escalate), kind: isAgent ? 'agent' : 'person', support_ticket: isAgent },
+      board: this.squad.board,
+      identity: this.roster.idOf(agent),
+      escalate: escalate === undefined ? undefined : { to: this.roster.idOf(escalate), kind: isAgent ? 'agent' : 'person', support_ticket: isAgent },
     }
   }
 
@@ -67,20 +75,25 @@ export class SquadFile {
   }
 
   #check(agent: string, { session_type, role, escalate }: SquadAgent): void {
-    try {
-      loadSessionType(this.project, session_type)
-    } catch (error) {
-      throw this.#mistake(agent, 'session_type', error instanceof Error ? error.message : String(error))
-    }
+    const { board } = this.#sessionType(agent, session_type)
+    if (board !== undefined && board !== this.squad.board) throw this.#mistake(agent, 'session_type', `this session type names the board "${board}". A squad has one board. Write it in the key "board" of this file.`)
     const agents = Object.keys(this.squad.agents)
     // The board ignores the case of a name. It cannot find an assignee when a person and a role have the same name.
-    if (this.#roster.kindOf(agent) === 'role') throw this.#mistake(agent, undefined, `the board has a role with the name "${agent}". Use a different name for the agent.`)
+    if (this.roster.kindOf(agent) === 'role') throw this.#mistake(agent, undefined, `the board has a role with the name "${agent}". Use a different name for the agent.`)
     if (role && agents.some((name) => name.toLowerCase() === role.toLowerCase())) throw this.#mistake(agent, 'role', `"${role}" is also the name of an agent. Use a different name, or remove the role.`)
-    if (role && this.#roster.kindOf(role) === 'person') throw this.#mistake(agent, 'role', `the board has a person with the name "${role}". Use a different name for the role, or delete the person.`)
+    if (role && this.roster.kindOf(role) === 'person') throw this.#mistake(agent, 'role', `the board has a person with the name "${role}". Use a different name for the role, or delete the person.`)
     if (escalate === agent) throw this.#mistake(agent, 'escalate', 'an agent cannot help itself.')
-    if (escalate && !agents.includes(escalate) && this.#roster.kindOf(escalate) !== 'person') {
-      const people = this.#roster.members().map(({ name }) => name)
+    if (escalate && !agents.includes(escalate) && this.roster.kindOf(escalate) !== 'person') {
+      const people = this.roster.members().map(({ name }) => name)
       throw this.#mistake(agent, 'escalate', `"${escalate}" is not an agent of this file or a person on the board. Available: ${[...new Set([...agents, ...people])].join(', ')}.`)
+    }
+  }
+
+  #sessionType(agent: string, name: string): SessionType {
+    try {
+      return loadSessionType(this.project, name)
+    } catch (error) {
+      throw this.#mistake(agent, 'session_type', error instanceof Error ? error.message : String(error))
     }
   }
 

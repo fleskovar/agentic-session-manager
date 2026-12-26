@@ -120,6 +120,7 @@ describe('flavors', () => {
 ${MODEL}instructions: |
   BASE
 apm: [./base, ./shared]
+apm_commands: [tool apm install, shared]
 mcp: [base-server]
 permissions: [{ action: shell, resource: "git push *", effect: deny }]
 setup: [base-setup]
@@ -129,6 +130,7 @@ flavors:
     instructions: |
       PYTHON
     apm: [./shared, ./python]
+    apm_commands: [shared, python apm install]
     mcp: [python-server]
     permissions: [{ action: shell, resource: "git push origin", effect: allow }]
     setup: [python-setup]
@@ -141,12 +143,13 @@ flavors:
   const project = () => createFolder({ [sessionFile('developer')]: FLAVORS })
 
   test('a flavor adds its lists after those of the base, and a repeated package or guardrail counts one time', () => {
-    const { name, model, instructions, apm, mcp, permissions, setup, guardrails } = loadSessionType(project(), 'developer+python')
-    assert.deepEqual({ name, model, instructions, apm, mcp, permissions, setup, guardrails }, {
+    const { name, model, instructions, apm, apm_commands, mcp, permissions, setup, guardrails } = loadSessionType(project(), 'developer+python')
+    assert.deepEqual({ name, model, instructions, apm, apm_commands, mcp, permissions, setup, guardrails }, {
       name: 'developer',
       model: 'anthropic/claude-sonnet-5-6',
       instructions: 'BASE\n\nPYTHON\n',
       apm: ['./base', './shared', './python'],
+      apm_commands: ['tool apm install', 'shared', 'python apm install'],
       mcp: ['base-server', 'python-server'],
       // The last rule that matches decides, so the rule of the flavor must be the last.
       permissions: [{ action: 'shell', resource: 'git push *', effect: 'deny' }, { action: 'shell', resource: 'git push origin', effect: 'allow' }],

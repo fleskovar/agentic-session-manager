@@ -43,7 +43,7 @@ function createProject(squad: string): string {
   return addBoard(createFolder({ [sessionFile('dev')]: 'model: a/b\nflavors: { python: {} }\n', [SQUAD]: squad }))
 }
 
-const loadSquad = (project: string) => new SquadFile(project, 'shop', new Roster(project))
+const loadSquad = (project: string) => new SquadFile(project, 'shop', project)
 
 const TWO_AGENTS = `description: Builds the shop
 agents:
@@ -54,9 +54,8 @@ agents:
 describe('squad file', () => {
   test('an agent becomes a worker with the id of the board, its helper and the limits of a squad', () => {
     const project = createProject(TWO_AGENTS)
-    const roster = new Roster(project)
-    const squad = new SquadFile(project, 'shop', roster)
-    new SquadRunner(squad, roster).join()
+    const squad = loadSquad(project)
+    new SquadRunner(squad).join()
     const [ada, grace] = [squad.worker('ada'), squad.worker('grace')]
     const pick = ({ session_type, identity, escalate, max_cost, max_turns, idle_timeout, ticket_timeout, commit }: typeof ada) =>
       ({ session_type, identity, escalate, max_cost, max_turns, idle_timeout, ticket_timeout, commit })
@@ -73,8 +72,7 @@ describe('squad file', () => {
   test('the squad joins the board with its roles, and a second time changes nothing', () => {
     const project = createProject(TWO_AGENTS)
     const join = () => {
-      const roster = new Roster(project)
-      new SquadRunner(new SquadFile(project, 'shop', roster), roster).join()
+      new SquadRunner(loadSquad(project)).join()
       return loadBoard(findBoardPaths(project)!).resources.map(({ id, title, type, covers, attributes }) => [id, title, type, covers, attributes.discipline ?? null])
     }
     const expected = [
@@ -89,8 +87,7 @@ describe('squad file', () => {
 
   test('an agent that is on the board already gets the role of the file', () => {
     const project = createProject('agents: { Ana: { role: Reviewer, session_type: dev } }\n')
-    const roster = new Roster(project)
-    new SquadRunner(new SquadFile(project, 'shop', roster), roster).join()
+    new SquadRunner(loadSquad(project)).join()
     assert.deepEqual(loadBoard(findBoardPaths(project)!).resources.map(({ title, covers }) => [title, covers]), [['Ana', ['RS-2']], ['Reviewer', []]])
   })
 
@@ -98,8 +95,7 @@ describe('squad file', () => {
   test('an agent never uses a person or a role with a similar name', () => {
     const project = createProject('agents: { ada: { role: Ada Tester, session_type: dev }, ada-tester: { session_type: dev } }\n')
     runLpm(project, 'new', 'person', 'Adaline')
-    const roster = new Roster(project)
-    new SquadRunner(new SquadFile(project, 'shop', roster), roster).join()
+    new SquadRunner(loadSquad(project)).join()
     assert.deepEqual(loadBoard(findBoardPaths(project)!).resources.map(({ title, type, covers }) => [title, type, covers]), [
       ['Ana', 'person', []], ['Adaline', 'person', []], ['ada', 'person', ['RS-4']], ['Ada Tester', 'role', []], ['ada-tester', 'person', []],
     ])
@@ -131,9 +127,24 @@ describe('squad file', () => {
     assert.deepEqual(new Roster(project).members(), members)
   })
 
+  test('a squad uses the board that its file names, and a worker of the squad gets the same board', () => {
+    const [project, other] = [createProject(''), addBoard(createFolder({}))]
+    writeFileSync(join(project, SQUAD), `board: ${other}\n${TWO_AGENTS}`)
+    const squad = loadSquad(project)
+    new SquadRunner(squad).join()
+    assert.equal(squad.worker('ada').board, other)
+    assert.deepEqual([project, other].map((folder) => new Roster(folder).members().map(({ name }) => name)), [['Ana'], ['Ana', 'ada', 'grace']])
+  })
+
+  test('a squad has one board, so a session type cannot name a different one', () => {
+    const project = createProject('agents: { ada: { session_type: dev } }\n')
+    writeFileSync(join(project, sessionFile('dev')), 'model: a/b\nboard: ../plan\n')
+    assert.throws(() => loadSquad(project), /agents\.ada\.session_type.*"\.\.\/plan".*"board"/s)
+  })
+
   test('an unknown squad lists the squads of the project, and a name cannot leave the folder', () => {
     const project = createProject(TWO_AGENTS)
-    for (const name of ['shpo', '../../outside']) assert.throws(() => new SquadFile(project, name, new Roster(project)), /does not exist.*shop/s)
+    for (const name of ['shpo', '../../outside']) assert.throws(() => new SquadFile(project, name, project), /does not exist.*shop/s)
   })
 
   test('the members of the board are persons, not roles', () => {
@@ -154,8 +165,7 @@ describe('squad up', { concurrency: 4 }, () => {
     const { project, git, env, agent } = base
     Object.assign(env, { LPM_HOME })
     addBoard(project)
-    const roster = new Roster(project)
-    new SquadRunner(new SquadFile(project, 'shop', roster), roster).join()
+    new SquadRunner(loadSquad(project)).join()
     for (const [title, [assignee, command]] of Object.entries(tickets)) {
       const file = join(createFolder({ 'body.md': `RUN ${command}\n` }), 'body.md')
       const id = /T-\d+/.exec(runLpm(project, 'new', 'user_story', title, '--parent', 'T-3', '--status', 'ready', '--assignee', assignee))?.[0]
@@ -221,6 +231,41 @@ describe('squad up', { concurrency: 4 }, () => {
     assert.equal(code, 0, stderr)
     const { title, assignee } = issue('T-5')
     assert.deepEqual([title, assignee, issue('T-4').depends_on], ['Help with T-4: First', 'RS-3', ['T-5']])
+  })
+
+  // Git gives the worktree its own copy of the board.
+  test('with a board that git tracks, the agent and the worker use the board of the main checkout', async () => {
+    const { project, git, agent, issue, worktree } = createSquad(
+      `agents:\n  ada: { session_type: dev, ${SHORT} }\n`,
+      { First: ['ada', `${join(ROOT, 'node_modules/.bin/lpm')} comment T-4 FROM-THE-AGENT; echo $LPM_BOARD_PATH > board.txt`] },
+    )
+    git('add', '--force', '.lpm')
+    git('commit', '--quiet', '--message', 'board')
+    const { code, stderr } = await agent('squad', 'up', 'shop')
+    assert.equal(code, 0, stderr)
+    assert.equal(readFileSync(join(worktree('ada'), 'board.txt'), 'utf8').trim(), join(project, '.lpm'))
+    assert.equal(issue('T-4').status, 'done')
+    assert.match(runLpm(project, 'comment', 'T-4', '--list'), /FROM-THE-AGENT/)
+    assert.equal(git('-C', worktree('ada'), 'status', '--short'), '', 'the agent changed the copy of the board')
+  })
+
+  test('with a board outside the project, a squad and a session use that board', async () => {
+    const other = addBoard(createFolder({}))
+    const { project, agent, run, worktree } = createSquad(`agents:\n  ada: { session_type: dev, ${SHORT} }\n`, {})
+    runLpm(other, 'new', 'person', 'ada')
+    const id = /T-\d+/.exec(runLpm(other, 'new', 'user_story', 'Far', '--parent', 'T-3', '--status', 'ready', '--assignee', 'ada'))![0]
+    runLpm(other, 'set', id, '--body-file', join(createFolder({ 'body.md': 'RUN echo $LPM_BOARD_PATH > board.txt\n' }), 'body.md'))
+    writeFileSync(join(project, SQUAD), `board: ${other}\nagents:\n  ada: { session_type: dev, ${SHORT} }\n`)
+    const { code, stderr } = await agent('squad', 'up', 'shop')
+    assert.equal(code, 0, stderr)
+    assert.equal(readFileSync(join(worktree('ada'), 'board.txt'), 'utf8').trim(), join(other, '.lpm'))
+    assert.equal(findIssue(loadBoard(findBoardPaths(other)!), id)!.status, 'done')
+
+    const file = join(project, sessionFile('dev'))
+    writeFileSync(file, `board: ${other}\nsetup: ["echo $LPM_BOARD_PATH > setup.txt"]\n${readFileSync(file, 'utf8')}`)
+    const session = await run('RUN echo $LPM_BOARD_PATH > session.txt')
+    assert.equal(session.code, 0, session.stderr)
+    for (const name of ['setup.txt', 'session.txt']) assert.equal(readFileSync(join(project, name), 'utf8').trim(), join(other, '.lpm'), name)
   })
 
   test('one agent that stops with an error does not stop the others, and the command fails', async () => {

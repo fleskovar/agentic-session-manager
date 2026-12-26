@@ -23,6 +23,7 @@ export class SessionReference {
       reference: this,
       instructions: layers.flatMap(({ instructions }) => instructions ?? []).join('\n') || undefined,
       apm: this.#unique(layers.flatMap(({ apm }) => apm)),
+      apm_commands: this.#unique(layers.flatMap(({ apm_commands }) => apm_commands)),
       mcp: this.#unique(layers.flatMap(({ mcp }) => mcp)),
       permissions: layers.flatMap(({ permissions }) => permissions),
       setup: layers.flatMap(({ setup }) => setup),

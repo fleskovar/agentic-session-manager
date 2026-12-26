@@ -7,6 +7,8 @@ export interface SessionLayer {
   /** Text for the agent, in addition to the instructions of the packages and of the project. */
   instructions?: string
   apm: PackageReference[]
+  /** Commands that add the packages of other tools, for example "cdec apm install". They run in the session folder before "apm install". */
+  apm_commands: string[]
   mcp: PackageReference[]
   permissions: PermissionRule[]
   setup: string[]
@@ -19,6 +21,8 @@ export interface SessionSettings extends SessionLayer {
   effort?: string
   project_assets: ProjectAssets
   opencode: Record<string, unknown>
+  /** The light-plan board: the folder that contains .lpm. A relative path starts from the project folder of the main checkout. */
+  board?: string
 }
 
 export interface PermissionRule {

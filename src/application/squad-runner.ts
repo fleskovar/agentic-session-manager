@@ -3,7 +3,6 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import type { Readable, Writable } from 'node:stream'
 import { loadProjectConfig } from '../infrastructure/settings.ts'
-import type { Roster } from '../infrastructure/tickets/roster.ts'
 import type { SquadFile } from '../infrastructure/tickets/squad-file.ts'
 import { createWorktree, findWorktree, mainProjectFolder } from './worktree.ts'
 
@@ -12,16 +11,14 @@ const CLI = join(import.meta.dirname, '../entry/cli.ts')
 /** Puts the agents of a squad on the board and runs their workers. */
 export class SquadRunner {
   readonly #file: SquadFile
-  readonly #roster: Roster
 
-  constructor(file: SquadFile, roster: Roster) {
+  constructor(file: SquadFile) {
     this.#file = file
-    this.#roster = roster
   }
 
   /** Puts each agent and its role on the board. It changes nothing that the board has. */
   join(): void {
-    for (const [name, { role, description }] of Object.entries(this.#file.squad.agents)) this.#roster.join(name, role, description)
+    for (const [name, { role, description }] of Object.entries(this.#file.squad.agents)) this.#file.roster.join(name, role, description)
   }
 
   /** Joins the board, starts one process for each agent and waits for all of them. Returns 1 when one of them failed. */

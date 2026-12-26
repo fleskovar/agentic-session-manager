@@ -18,6 +18,8 @@ A person starts a worker, and the worker does the tickets of a queue with no per
 - Ctrl+C saves the changes and returns the ticket. `idle_timeout` stops the worker with exit code 0.
 - `max_turns` and `max_cost` limit a worker. See [Limits](#limits).
 - With `commit: false`, the worker stops after the first ticket with changes, so that a person can review them.
+- `board` names the folder with the light-plan board. It has priority over the board of the session type. The provider and the agent use the same board. The [session](agent-sessions.md) document has the defaults.
+- A route cannot change the board.
 - `route` changes session settings for tickets with matching metadata, for example `when: { type: bug }`. Each key in `set` replaces the full value, so `set: { opencode: ... }` must repeat the other OpenCode settings.
 
 ## Reviews

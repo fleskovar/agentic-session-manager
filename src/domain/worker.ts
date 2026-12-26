@@ -32,6 +32,8 @@ export interface WorkerConfig extends WorkerSettings {
   /** The id of the agent on the board. */
   identity: string
   escalate?: Escalation
+  /** The board with the tickets. It has priority over the board of the session type. */
+  board?: string
 }
 
 export interface ProviderCommand {

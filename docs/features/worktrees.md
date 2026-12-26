@@ -32,7 +32,8 @@ worktree:
 - An agent that changes a linked folder changes the folder of the project too.
 - The settings come from the folder where the command runs. If git ignores them, a session in a worktree uses the settings of the main worktree.
 - In that case, the worker does not protect these settings, because they are outside the folder of the agent. Let git track `.agent_sessions/`.
-- The provider of a worker runs in the main worktree, because git usually ignores the board.
+- The provider of a worker runs in the main worktree.
+- Do not write `lpm worktree link` in `run`. It fails when git tracks the board and when the main worktree has no board. The agent gets its board from `LPM_BOARD_PATH`.
 - The tool adds a linked path to `.git/info/exclude` when no other rule ignores it. Without this, a worker would commit the link.
 
 ## Related

@@ -121,10 +121,25 @@ flavors:
     guardrails: [migrations]      # needs the file guardrails/migrations/guardrail.yml
 ```
 
-- **A flavor can have** `description`, `instructions`, `apm`, `mcp`, `permissions`, `setup` and `guardrails`. The model and the other keys stay in the base, because two flavors could contradict each other.
+- **A flavor can have** `description`, `instructions`, `apm`, `apm_commands`, `mcp`, `permissions`, `setup` and `guardrails`. The model and the other keys stay in the base, because two flavors could contradict each other.
 - **Order:** the base comes first, then the flavors as you write them. The tool uses a repeated package or guardrail one time.
 - **Permissions:** the last rule that matches decides. Thus a flavor can allow a command that the base denies.
 - **An overrides file** comes after the flavors and replaces the full value of a key.
+
+### Add the package of a tool
+
+Some tools install their own skills, sub-agents and instructions with a command. Write these commands in `apm_commands`, in the base or in a flavor:
+
+```yaml
+apm_commands:
+  - cdec apm install
+  - lpm apm install --type developer
+```
+
+- The commands run in the temporary folder of the session, before `apm install` and `apm compile`. Your project gets no file.
+- The tool must be in `PATH`. No `--target` is necessary.
+- Do not write these commands in `setup`. Those commands run later, and in your project.
+- The package of `lpm` tells an agent to close its tickets. In a worker, the worker does that. Use this package for sessions that you start yourself.
 
 ### Add a plugin
 
@@ -249,6 +264,22 @@ agents:
 `agent squad new` calls the agents `python-developer`, `senior-developer` and `supervisor`. The senior developer gets the flavors of all developers, because it helps them.
 
 **Before you use other names,** delete the old members from the board. `lpm team` shows their ids, and `lpm rm <id>` deletes one. If the old person `supervisor` stays, the board refuses the role `Supervisor` of the example.
+
+### Select the board
+
+By default, all agents use the board of the main checkout, also when git puts a copy of the board in their worktrees. To use a different board, write its folder in the squad file:
+
+```yaml
+description: Builds the web shop
+board: ~/boards/shop            # the folder that contains .lpm
+agents:
+```
+
+- `agent squad new shop developer+python --board ~/boards/shop` writes this key for you.
+- A worker file and a session type can also have the key `board`. The worker file has priority over the session type.
+- A relative path starts from the project folder of the main checkout, so it is the same folder in each worktree.
+- If the path is different on each computer, do not write the key. Set the variable `LPM_BOARD_PATH`.
+- For your own `lpm` commands, go to the folder of the board or set `LPM_BOARD_PATH`.
 
 Look at these files too:
 
@@ -380,6 +411,8 @@ instructions: |
 | Symptom | Cause and solution |
 | --- | --- |
 | `There is no light-plan board` | Run `lpm init --template scrum --local` in the project. |
+| `The worktree command failed`, with `lpm worktree link` | An earlier version wrote this command. Delete it from `run` in `.agent_sessions/config.yml`. |
+| `The key "board" names ...` | The folder has no board. Write the folder that contains `.lpm`. |
 | `The project folder has uncommitted changes` | The worktree is not clean. Run `git -C ../<project>-worktrees/<worker> status`. |
 | A developer gets no ticket | The ticket needs the status `ready`, the correct assignee, no flag, and finished dependencies. |
 | A ticket has the flag `help`, and its comment names `max_turns` | Agents took it 3 times. Write your decision in the ticket. Then run `lpm flag clear <id>` and `lpm move <id> --status ready`. For a feature, use `--status to_review`. |

@@ -11,6 +11,7 @@ import { guardrailNames } from '../infrastructure/guardrails/config.ts'
 import { listSessionTypes } from '../infrastructure/settings.ts'
 import { Templates } from '../infrastructure/templates.ts'
 import { TestCommandFinder } from '../infrastructure/test-command-finder.ts'
+import { BoardLocation } from '../infrastructure/tickets/board-location.ts'
 import { Roster } from '../infrastructure/tickets/roster.ts'
 import { SQUAD_FILE_END, SquadFile, SQUADS } from '../infrastructure/tickets/squad-file.ts'
 import { SquadRunner } from './squad-runner.ts'
@@ -27,6 +28,14 @@ export const HUMAN_SUPERVISOR = 'Human Supervisor'
 /** Words of a role with a special form. */
 const WORDS: Record<string, string> = { csharp: 'C#', typescript: 'TypeScript' }
 const DEPENDENCY_FOLDERS = ['node_modules', '.venv']
+
+/** The parts of a new squad that have a default. */
+export interface SquadOptions {
+  /** The id of the person who decides. */
+  person?: string
+  /** The path of the board, for the squad file. */
+  board?: string
+}
 
 /** Adds session types, workers and squads to a project. */
 export class ProjectSetup {
@@ -64,14 +73,15 @@ export class ProjectSetup {
 
   /**
    * Writes a squad file with a supervisor, a senior developer and one developer for each session type in `developers`,
-   * and adds them to the board. A session type can have flavors. `person` is the id of the person who decides.
+   * and adds them to the board. A session type can have flavors.
    */
-  async addSquad(name: string, developers: string[], person?: string): Promise<void> {
+  async addSquad(name: string, developers: string[], { person, board }: SquadOptions = {}): Promise<void> {
     if (existsSync(join(this.project, SQUADS, `${name}${SQUAD_FILE_END}`))) throw new UserError(`The squad "${name}" exists. Change ${SQUADS}/${name}${SQUAD_FILE_END}, or use a different name.`)
     const references = developers.map((text) => new SessionReference(text))
     if (references.some(({ type }) => type === SENIOR || type === SUPERVISOR)) throw new UserError(`Each squad has a ${SENIOR} and a ${SUPERVISOR} already. Name only the other developers.`)
     for (const text of developers) this.#findSessionType(text)
-    const roster = new Roster(mainProjectFolder(this.project))
+    const mainProject = mainProjectFolder(this.project)
+    const roster = new Roster(new BoardLocation(mainProject, board).folder)
     const decider = roster.members().find(({ id }) => id === person)
     if (person && !decider) throw new UserError(`The board has no person "${person}". "lpm team" prints the ids.`)
     for (const text of [...developers, SENIOR, SUPERVISOR]) await this.addSessionType(text)
@@ -85,8 +95,8 @@ export class ProjectSetup {
       // The board does not distinguish "supervisor" and "Supervisor", so this agent has no role.
       [SUPERVISOR]: { description: 'planning, assignment, review of features', session_type: SUPERVISOR, escalate, commit: false, ticket_timeout: '30m', max_cost: 40 },
     }
-    this.#templates.copySquad(name, this.project, stringify({ description: '', agents }, { lineWidth: 0 }))
-    new SquadRunner(new SquadFile(this.project, name, roster), roster).join()
+    this.#templates.copySquad(name, this.project, stringify({ description: '', ...(board && { board }), agents }, { lineWidth: 0 }))
+    new SquadRunner(new SquadFile(this.project, name, mainProject)).join()
   }
 
   /** Developers with the same session type and flavors get a number and share one role. */
@@ -113,7 +123,7 @@ export class ProjectSetup {
     return worker.split('-').map((word) => WORDS[word] ?? word.charAt(0).toUpperCase() + word.slice(1)).join(' ')
   }
 
-  /** The agents in a worktree need the board and the dependencies that git ignores. */
+  /** The agents in a worktree need the dependencies that git ignores. */
   #addProjectConfig(): void {
     const file = join(this.project, '.agent_sessions/config.yml')
     if (existsSync(file)) {
@@ -121,7 +131,7 @@ export class ProjectSetup {
       return
     }
     const link = DEPENDENCY_FOLDERS.filter((name) => existsSync(join(this.project, name)) && spawnSync('git', ['check-ignore', '--quiet', name], { cwd: this.project }).status === 0)
-    writeFileSync(file, stringify({ worktree: { link, copy: [], run: ['lpm worktree link'] } }))
+    writeFileSync(file, stringify({ worktree: { link, copy: [], run: [] } }))
     console.error('Added  .agent_sessions/config.yml')
   }
 
