@@ -21,7 +21,7 @@ import { createFolder, runAgent, sessionFile } from './support.ts'
 const TESTS_GUARDRAIL = '.agent_sessions/guardrails/tests/guardrail.yml'
 const READY_MADE = [
   'bug-fixer', 'csharp-developer', 'developer', 'product-manager', 'python-developer',
-  'senior-developer', 'software-architect', 'supervisor', 'typescript-developer', 'unity-developer',
+  'senior-developer', 'software-architect', 'supervisor', 'technical-product-manager', 'typescript-developer', 'unity-developer',
 ]
 
 const LPM_HOME = createFolder({})
@@ -146,6 +146,26 @@ describe('ready-made session types', { concurrency: 4 }, () => {
     const { code, stderr } = await runAgent(createFolder({}), ['session', 'new'])
     assert.equal(code, 1)
     assert.match(stderr, /python-developer/)
+  })
+
+  for (const name of ['technical-product-manager', 'product-manager', 'software-architect']) {
+    test(`${name} edits documents and the glossary, but no code`, async () => {
+      const { project, agent } = createSessionProject(model)
+      const { opencode } = parse(readFileSync(join(project, sessionFile('dev')), 'utf8'))
+      writeFileSync(join(project, 'fake.yml'), stringify({ model: 'fake/fake', effort: 'high', apm: [], opencode, setup: [] }))
+      for (const file of ['docs/adr/0001-x.md', 'GLOSSARY.md', 'src/code.ts']) await agent('session', 'new', name, '--prompt', `WRITE ${file}`, '-of', 'fake.yml')
+      assert.ok(existsSync(join(project, 'docs/adr/0001-x.md')), 'the agent cannot write a decision')
+      assert.ok(existsSync(join(project, 'GLOSSARY.md')), 'the agent cannot write the glossary')
+      assert.ok(!existsSync(join(project, 'src/code.ts')), 'the agent wrote code')
+    })
+  }
+
+  test('session list names the ready-made types that the project does not have, but not on stdout', async () => {
+    const project = createFolder({ [sessionFile('developer')]: 'model: a/mine\n' })
+    const { stdout, stderr } = await runAgent(project, ['session', 'list'])
+    assert.deepEqual(stdout.trim().split('\n').map((line) => line.trim()), ['developer'])
+    assert.ok(stderr.includes(READY_MADE.filter((name) => name !== 'developer').join(', ')), stderr)
+    assert.match(stderr, /agent session add/)
   })
 
   test('each ready-made type is valid together with its guardrails', async () => {

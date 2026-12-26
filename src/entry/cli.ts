@@ -66,7 +66,11 @@ async function main(argv: string[]): Promise<number> {
   const testCommand = values['test-command']
   const interviewer: Interviewer = testCommand ? { ask: async () => testCommand } : terminal
   if (group === 'session' && command === 'list') {
-    printSessionTypes(findProject(process.cwd()))
+    const project = findProject(process.cwd())
+    printSessionTypes(project)
+    const present = listSessionTypes(project).map((type) => type.name)
+    const others = new Templates().sessionTypes().map((type) => type.name).filter((type) => !present.includes(type))
+    if (others.length > 0) console.error(`\nReady-made types that this project does not have: ${others.join(', ')}.\nTo copy one: agent session add <name>`)
     return 0
   }
   if (group === 'session' && command === 'guardrails' && name) {

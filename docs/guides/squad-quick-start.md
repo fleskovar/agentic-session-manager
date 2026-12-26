@@ -49,7 +49,8 @@ You can also give one or more names, for example `agent session add python-devel
 | `python-developer`, `csharp-developer`, `typescript-developer` | Code with tests in that language | DeepSeek V4.1 Flash |
 | `unity-developer` | Games with Unity 6 and C# | DeepSeek V4.1 Flash |
 | `developer` | Code in a different language | DeepSeek V4.1 Flash |
-| `bug-fixer` | Finds the cause of a defect, proves it with a test and corrects it | Claude Opus 5.6 |
+| `bug-fixer` | Troubleshoots and debugs. Proves the cause of a failure, and corrects it with a test | Claude Opus 5.6 |
+| `technical-product-manager` | Questions your ideas, refines requirements and drafts the architecture, with you | Claude Opus 5.6 |
 | `product-manager` | Requirements and stories in `docs` | Claude Opus 5.6 |
 | `software-architect` | Designs and decisions in `docs` | Claude Opus 5.6 |
 | `senior-developer`, `supervisor` | Members of a squad | Claude Opus 5.6, Claude Fable 5.2 |
@@ -120,6 +121,34 @@ grep "failed to load plugin" ~/.local/share/opencode/log/opencode.log
 agent session list                   # the session types of your project
 agent session new python-developer   # starts the type with the files of your project
 ```
+
+### Refine an idea before you build it
+
+Start the type `technical-product-manager` without `--prompt`, because it asks you questions:
+
+```sh
+agent session new technical-product-manager
+```
+
+Describe your idea, or name a document with requirements to review. The agent asks numbered questions in rounds and recommends an answer for each one. To select the interview yourself, write one of these at the start of your message:
+
+- `@grill-me` asks questions and writes no document.
+- `@grill-with-docs` also writes the terms in `GLOSSARY.md` and the decisions in `docs/adr`.
+
+Type `@`, not `/`. OpenCode sends `/grill-me` as normal text. The command `/skills` shows the full list.
+
+The agent can edit only `docs` and the glossary with its edit tools. When you agree, it writes the requirements and the architecture. Commit these documents, so that the other sessions and the workers can use them.
+
+### Find the cause of a failure
+
+```sh
+agent session new bug-fixer                              # finds the cause and corrects it
+agent session new bug-fixer --guardrails-disable tests   # to find only the cause
+```
+
+For the second command, also write in your message that you want only the cause. Without `--guardrails-disable`, the guardrail `tests` keeps the agent at work while a test fails.
+
+### Which files a session uses
 
 `agent session new` always uses the files of your project when they exist. If your project does not have the type, the command copies the files first and starts immediately. Without a name, it shows a list.
 

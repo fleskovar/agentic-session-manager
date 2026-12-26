@@ -18,7 +18,7 @@ export type FakeModel = {
 /**
  * An OpenAI-compatible server that records what the agent sent. It answers "done", but a prompt "RUN <command>" gets
  * one call of the shell tool first. A prompt "HELP <reason>" gets one call of the tool ask_for_help. A prompt
- * "DELEGATE <agent> <task>" gives the task to a sub-agent.
+ * "DELEGATE <agent> <task>" gives the task to a sub-agent. A prompt "WRITE <path>" gets one call of the tool write.
  */
 export async function startFakeModel(): Promise<FakeModel> {
   const requests: ChatRequest[] = []
@@ -32,7 +32,7 @@ export async function startFakeModel(): Promise<FakeModel> {
       `data: ${JSON.stringify({ id: '1', object: 'chat.completion.chunk', created: 1, model: 'fake', choices: [{ index: 0, ...choice }], usage })}\n\n`
     response.writeHead(200, { 'content-type': 'text/event-stream' })
     const last = chat.messages.at(-1)
-    const [, action, value] = (last?.role === 'user' && /(RUN|HELP|DELEGATE) ([^"\\]+)/.exec(JSON.stringify(last.content))) || []
+    const [, action, value] = (last?.role === 'user' && /(RUN|WRITE|HELP|DELEGATE) ([^"\\]+)/.exec(JSON.stringify(last.content))) || []
     const call = toolCall(action, value)
     const delta = chat.tools?.length && value ? { tool_calls: [{ index: 0, id: 'call', type: 'function', function: call }] } : { content: 'done' }
     response.write(chunk({ delta: { role: 'assistant', ...delta }, finish_reason: null }))
@@ -63,6 +63,7 @@ function toolCall(action = '', value = ''): { name: string; arguments: string } 
   const [agent, ...task] = value.split(' ')
   switch (action) {
     case 'RUN': return { name: 'shell', arguments: JSON.stringify({ command: value, description: 'Test' }) }
+    case 'WRITE': return { name: 'write', arguments: JSON.stringify({ path: value, content: 'text' }) }
     case 'DELEGATE': return { name: 'subagent', arguments: JSON.stringify({ agent, prompt: task.join(' '), description: 'Test' }) }
     default: return { name: 'ask_for_help', arguments: JSON.stringify({ reason: value }) }
   }

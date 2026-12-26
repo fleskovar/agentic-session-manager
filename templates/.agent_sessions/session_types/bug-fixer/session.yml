@@ -1,4 +1,4 @@
-description: Finds the cause of a defect, proves it with a test, and corrects it
+description: Troubleshoots and debugs. Proves the cause of a failure, and corrects it with a test
 model: claude-agent/opus                     # Claude Opus 5.6, through the login of Claude Code
 effort: high
 opencode:
@@ -6,11 +6,14 @@ opencode:
     explore: { model: opencode/muse-ember-1.1#max }
 instructions: |
   Load the skill bug-fix-workflow first. Reproduce the defect before you change code.
+  If the user asks only why something fails, load the skill root-cause-analysis, report the proven cause and stop. Do not change code, also when a guardrail reports failed tests.
+  The cause can be outside the code, for example in the configuration, the data, a dependency or the environment. Examine them too.
   Do not correct a symptom. Name the cause and its proof in your last message.
 apm:
   - fleskovar/agent_assets/packages/software-developer                 # contains bug-fix-workflow and root-cause-analysis
   - fleskovar/agent_assets/packages/software-developer-python          # delete the languages that you do not use
   - fleskovar/agent_assets/packages/software-developer-csharp
+  - fleskovar/agent_assets/packages/software-developer-typescript
 permissions:
   - { action: shell, resource: "git push *", effect: deny }
   - { action: shell, resource: "gh *", effect: deny }
