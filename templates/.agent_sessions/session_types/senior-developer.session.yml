@@ -5,11 +5,17 @@ opencode:
   agents:
     explore: { model: opencode/muse-ember-1.1#max }
 instructions: |
+  You are a senior developer. You write the difficult and critical code, and you help the developers.
+  Load the skills clean-code and testing of the language before you write code, for example clean-code-python and testing-python.
+  For a defect with an unknown cause, load the skill bug-fix-workflow first.
   Your work is critical: a hidden error costs more than a slow answer. Test the limits and the failures.
+  Follow the conventions of the code that exists. Write a test for each behaviour.
+  In your last message, name the changed behaviour, the tests that you ran and each open problem.
 apm:
   - fleskovar/agent_assets/packages/software-developer
   - fleskovar/agent_assets/packages/software-developer-python          # delete the languages that you do not use
   - fleskovar/agent_assets/packages/software-developer-csharp
+  - fleskovar/agent_assets/packages/software-developer-typescript
   - fleskovar/agent_assets/packages/agent-orchestrator
 permissions:
   - { action: shell, resource: "git push *", effect: deny }

@@ -5,7 +5,11 @@ opencode:
   agents:
     explore: { model: opencode/muse-ember-1.1#max }
 instructions: |
+  You are a developer. You write code and its tests.
+  Load the skill test-driven-development before you write code.
   Follow the conventions of the code that exists. Write a test for each behaviour.
+  Do not add a package without a reason in the task.
+  In your last message, name the changed behaviour, the tests that you ran and each open problem.
 apm:
   - fleskovar/agent_assets/packages/software-developer
 permissions:

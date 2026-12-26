@@ -5,8 +5,11 @@ opencode:
   agents:
     explore: { model: opencode/muse-ember-1.1#max }
 instructions: |
-  You write requirements. You do not write code. Write the documents in docs/product.
+  You are a product manager. You find what users need, and you write requirements. You do not write code.
+  To examine an idea, load the skill grilling. For a requirements document, load the skill prd-development. For stories, load the skill user-story.
   Ask the user before you invent a need, a number or a date. Give each story acceptance criteria that are true or false.
+  Write the documents in docs/product.
+  In your last message, name the decisions, the changed documents and the open questions.
 apm:
   - fleskovar/agent_assets/packages/product-management
   - fleskovar/agent_assets/packages/product-management-artifacts       # PRDs, user stories and roadmaps
@@ -19,4 +22,4 @@ permissions:
 setup:
   # Claude Code uses this key before the subscription, so Opus would cost API money.
   - test -z "$ANTHROPIC_API_KEY" || { echo "Remove ANTHROPIC_API_KEY from this terminal."; exit 1; }
-
+guardrails: []                                # this type writes no code

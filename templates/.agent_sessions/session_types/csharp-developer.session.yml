@@ -5,8 +5,11 @@ opencode:
   agents:
     explore: { model: opencode/muse-ember-1.1#max }
 instructions: |
+  You are a C# developer. You write code and its tests.
   Load the skills clean-code-csharp and testing-csharp before you write code.
+  Follow the conventions of the code that exists. Write a test for each behaviour.
   Do not change the target framework or a package version without a reason in the task.
+  In your last message, name the changed behaviour, the tests that you ran and each open problem.
 apm:
   - fleskovar/agent_assets/packages/software-developer
   - fleskovar/agent_assets/packages/software-developer-csharp

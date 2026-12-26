@@ -73,9 +73,20 @@ The files belong to your project. The tool never replaces them, and a new versio
 | The model | Change `model` and `effort` in `<name>.session.yml`. `npx opencode models`, in the folder of this repository, prints the names |
 | The model of the sub-agents | Change `opencode.agents` in `<name>.session.yml` |
 | The instructions | Change `instructions` in `<name>.session.yml` |
+| The assets of your project that the agent sees | Add `project_assets` to `<name>.session.yml`. See the next table |
 | The test command | Change `run` in `guardrails/tests/guardrail.yml`. All session types with this guardrail use the new command |
 | The hooks | Add or delete a name in `guardrails` in `<name>.session.yml`. To write a hook of your own, see [tutorial 7](tutorials.md#7-write-a-guardrail-in-typescript) |
 | The plugins | Put a `.ts` or `.js` file in `session_types/<name>/plugins`. See [Add a plugin](#add-a-plugin) |
+
+All ready-made types have the same keys in the same order. The text in `instructions` gives the role, the skills to load, the rules, and the content of the last message.
+
+The key `project_assets` is not in these files, because its default is correct for them. It does not contain instructions. It selects what the agent gets from your project, in addition to the session type:
+
+| Value | The agent also gets |
+| --- | --- |
+| `instructions` (the default) | The file `AGENTS.md` of your project, or `CLAUDE.md` if there is no `AGENTS.md` |
+| `none` | Nothing |
+| `all` | The instructions, skills, sub-agents, plugins and MCP servers of your project, and your personal skills |
 
 For example, these two lines in `<name>.session.yml` start the type with Claude Opus and your Claude subscription:
 
@@ -281,7 +292,7 @@ instructions: |
 
 **A different worker.** `agent worker new <name>` creates a worker file with comments to fill in. `agent worker new <name> --interactive` asks you the questions.
 
-**A session type of your own.** Copy a file in `.agent_sessions/session_types`, for example to `reviewer.session.yml`, and change it. The text before `.session.yml` is the name of the type.
+**A session type of your own.** Copy a file in `.agent_sessions/session_types`, for example to `reviewer.session.yml`, and change it. The text before `.session.yml` is the name of the type. Keep the order of the keys and the form of `instructions`, so that you can compare the files.
 
 **You want to merge yourself.** Add this rule at the end of `permissions` in the session type of the supervisor: `- { action: shell, resource: "gh pr merge*", effect: deny }`. Add this text to its `instructions`: "Do not merge. After you open the pull request, call `ask_for_help` with the text: approved, please merge." After the merge, run `lpm flag clear <id>`, then `lpm task done <id>`.
 

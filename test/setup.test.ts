@@ -168,6 +168,16 @@ describe('ready-made session types', { concurrency: 4 }, () => {
     assert.match(stderr, /agent session add/)
   })
 
+  test('the ready-made types have the same keys in the same order, and the same form of instructions', () => {
+    const keys = ['description', 'model', 'effort', 'opencode', 'instructions', 'apm', 'permissions', 'setup', 'guardrails']
+    for (const name of READY_MADE) {
+      const settings = parse(readFileSync(join(import.meta.dirname, '../templates', sessionFile(name)), 'utf8'))
+      // The supervisor uses the default effort of its model.
+      assert.deepEqual(Object.keys(settings), keys.filter((key) => key !== 'effort' || settings.effort), name)
+      assert.match(settings.instructions, /^You are .*\n(.*\n)*.*\b[Ll]oad the skills? .*\n(.*\n)*In your last message, .*\n$/, name)
+    }
+  })
+
   test('each ready-made type is valid together with its guardrails', async () => {
     const project = createFolder({})
     const setup = new ProjectSetup(project, { ask: async () => 'true' })

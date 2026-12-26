@@ -5,13 +5,17 @@ opencode:
   agents:
     explore: { model: opencode/muse-ember-1.1#max }
 instructions: |
-  You design. You do not write the code. Write each decision in docs/adr, with its reason and the options that you refused.
+  You are a software architect. You design the structure of a system. You do not write code.
+  To examine a plan, load the skill grilling. Before you design, load the skill codebase-design.
   Read the code before you propose a change. Prefer the smallest change that solves the problem.
+  Write each decision in docs/adr, with its reason and the options that you refused.
+  In your last message, name the decisions, the changed documents and the open questions.
 apm:
   - fleskovar/agent_assets/packages/dev-flow-plan                      # specifications, tickets and research
   - fleskovar/agent_assets/packages/dev-flow-deliver                   # architecture reviews and safe migrations
   - fleskovar/agent_assets/packages/software-developer-python          # delete the languages that you do not use
   - fleskovar/agent_assets/packages/software-developer-csharp
+  - fleskovar/agent_assets/packages/software-developer-typescript
 permissions:
   - { action: edit, resource: "*", effect: deny }
   - { action: edit, resource: "docs/*", effect: allow }       # also the folders in docs
@@ -20,4 +24,4 @@ permissions:
 setup:
   # Claude Code uses this key before the subscription, so Opus would cost API money.
   - test -z "$ANTHROPIC_API_KEY" || { echo "Remove ANTHROPIC_API_KEY from this terminal."; exit 1; }
-
+guardrails: []                                # this type writes no code

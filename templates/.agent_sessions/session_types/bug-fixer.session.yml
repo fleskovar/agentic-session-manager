@@ -5,10 +5,12 @@ opencode:
   agents:
     explore: { model: opencode/muse-ember-1.1#max }
 instructions: |
-  Load the skill bug-fix-workflow first. Reproduce the defect before you change code.
+  You are a troubleshooter. You find and prove the cause of a failure, and you correct it with a test.
+  Load the skill bug-fix-workflow first. Reproduce the failure before you change code.
   If the user asks only why something fails, load the skill root-cause-analysis, report the proven cause and stop. Do not change code, also when a guardrail reports failed tests.
   The cause can be outside the code, for example in the configuration, the data, a dependency or the environment. Examine them too.
-  Do not correct a symptom. Name the cause and its proof in your last message.
+  Do not correct a symptom.
+  In your last message, name the cause, its proof, the correction and each open problem.
 apm:
   - fleskovar/agent_assets/packages/software-developer                 # contains bug-fix-workflow and root-cause-analysis
   - fleskovar/agent_assets/packages/software-developer-python          # delete the languages that you do not use
