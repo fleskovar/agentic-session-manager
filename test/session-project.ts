@@ -3,7 +3,7 @@ import type { FakeModel } from './fake-model.ts'
 import { createFolder, runAgent, sessionFile } from './support.ts'
 
 type ProjectOptions = {
-  /** Lines of session.yml. */
+  /** Lines of the session type. */
   settings?: string
   modelName?: string
   files?: Record<string, string>

@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { execSync } from 'node:child_process'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { applyOverrides, loadSessionType } from '../src/infrastructure/settings.ts'
@@ -29,7 +31,7 @@ test('an unknown key stops the start and names the file and the key', async () =
   const project = createFolder({ [sessionFile('reviewer')]: `${MODEL}modle: typo\n` })
   const result = await runAgent(project, ['session', 'new', 'reviewer', '--prompt', 'hi'])
   assert.equal(result.code, 1)
-  assert.match(result.stderr, /reviewer\/session\.yml/)
+  assert.match(result.stderr, /reviewer\.session\.yml/)
   assert.match(result.stderr, /modle/)
 })
 
@@ -49,12 +51,25 @@ test('an unknown session name lists the available names', async () => {
   assert.match(result.stderr, /reviwer.*reviewer/s)
 })
 
-// S7: a session name is a folder name. It must not reach files outside session_types.
+// S7: a session name is a part of a file name. It must not reach files outside session_types.
 test('a session name cannot leave the session_types folder', async () => {
-  const project = createFolder({ [sessionFile('reviewer')]: MODEL, '.agent_sessions/outside/session.yml': MODEL })
+  const project = createFolder({ [sessionFile('reviewer')]: MODEL, '.agent_sessions/outside.session.yml': MODEL })
   const result = await runAgent(project, ['session', 'new', '../outside', '--prompt', 'hi'])
   assert.equal(result.code, 1)
   assert.match(result.stderr, /reviewer/)
+})
+
+test('a session type in the old layout stops the command, and the message gives the command that moves it', async () => {
+  const old = '.agent_sessions/session_types/old type/session.yml'
+  const project = createFolder({ [sessionFile('reviewer')]: MODEL, [old]: MODEL })
+  const result = await runAgent(project, ['session', 'list'])
+  assert.equal(result.code, 1)
+  const command = /^ *(mv .*)$/m.exec(result.stderr)?.[1]
+  assert.ok(command, result.stderr)
+  execSync(command, { cwd: tmpdir() })
+  const { code, stdout, stderr } = await runAgent(project, ['session', 'list'])
+  assert.equal(code, 0, stderr)
+  assert.match(stdout, /^old type/m)
 })
 
 // S7

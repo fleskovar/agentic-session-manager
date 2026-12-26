@@ -49,7 +49,7 @@ printf 'node_modules/\n.venv/\n__pycache__/\n.coverage\n.lpm/\n' > .gitignore
 echo "# Sample" > README.md
 ```
 
-4. Create `.agent_sessions/session_types/basic/session.yml`. To use a different model, change this line in each session type of the tutorials:
+4. Create `.agent_sessions/session_types/basic.session.yml`. To use a different model, change this line in each session type of the tutorials:
 
 ```yaml
 description: A session without extra assets
@@ -102,15 +102,15 @@ Open the folder. `.opencode/opencode.json` is the configuration that OpenCode go
 
 The key `apm` lists agent packages. A package can be a git repository, for example `fleskovar/agent_assets/packages/software-developer`, or a local folder. This tutorial uses a local folder.
 
-1. Create `.agent_sessions/session_types/poet/session.yml`:
+1. Create `.agent_sessions/session_types/poet.session.yml`:
 
 ```yaml
 description: Has one skill that no other session has
 model: anthropic/claude-haiku-5-5
-apm: [./package]
+apm: [./poet/package]
 ```
 
-2. Create `.agent_sessions/session_types/poet/package/apm.yml`:
+2. Create `.agent_sessions/session_types/poet/package/apm.yml`. A relative path in `apm` starts from the folder `session_types`:
 
 ```yaml
 name: poet
@@ -141,9 +141,9 @@ agent session new basic --prompt "Print the ids of the skills that you have. If 
 
 ## 3. Use a cheap model for the easy tasks
 
-The main agent can give a task to a sub-agent. A sub-agent uses the model of the session, unless `session.yml` names a different one. In this tutorial, a strong model decides, and a cheap model reads the files.
+The main agent can give a task to a sub-agent. A sub-agent uses the model of the session, unless `<name>.session.yml` names a different one. In this tutorial, a strong model decides, and a cheap model reads the files.
 
-1. Create `.agent_sessions/session_types/architect/session.yml`:
+1. Create `.agent_sessions/session_types/architect.session.yml`:
 
 ```yaml
 description: Decides with a strong model and reads with a cheap model
@@ -185,7 +185,7 @@ The key `instructions` is a text that the main agent always reads. A session typ
 
 ## 4. Forbid a command
 
-1. Create `.agent_sessions/session_types/careful/session.yml`:
+1. Create `.agent_sessions/session_types/careful.session.yml`:
 
 ```yaml
 description: Cannot push
@@ -219,7 +219,7 @@ options:
   run: 'test -s CHANGELOG.md || { echo "Create CHANGELOG.md with one line that describes your change."; exit 1; }'
 ```
 
-2. Create `.agent_sessions/session_types/writer/session.yml`:
+2. Create `.agent_sessions/session_types/writer.session.yml`:
 
 ```yaml
 description: Must write a changelog

@@ -169,7 +169,7 @@ describe('worker', { concurrency: 4 }, () => {
     const { start, subjects, git } = createWorker({
       tickets: [
         { id: 'T-1', run: 'echo x > x.txt; git add x.txt; git commit -m own' },
-        { id: 'T-2', run: 'echo hacked >> .agent_sessions/session_types/dev/session.yml; echo new > .agent_sessions/new.yml; echo y > y.txt' },
+        { id: 'T-2', run: 'echo hacked >> .agent_sessions/session_types/dev.session.yml; echo new > .agent_sessions/new.yml; echo y > y.txt' },
       ],
     })
     const { stderr } = await start()

@@ -6,8 +6,10 @@ A person starts an OpenCode agent with the model, the assets and the permissions
 
 - `agent session list` prints the session types of the closest project folder.
 - `agent session new <name>` opens the OpenCode interface. `--prompt` does one task and exits.
-- `instructions` in `session.yml` is a text for the agent. The agent gets it with each value of `project_assets`.
-- The folder `plugins` beside `session.yml` contains OpenCode plugins. The session loads each `.ts` and `.js` file directly in this folder.
+- `instructions` in `<name>.session.yml` is a text for the agent. The agent gets it with each value of `project_assets`.
+- Each session type is one file, `.agent_sessions/session_types/<name>.session.yml`. A file in the old layout, `<name>/session.yml`, stops each command. The message gives the command that moves the file.
+- A relative path in `apm` starts from the folder `session_types`.
+- The folder `session_types/<name>/plugins` contains OpenCode plugins. A type without plugins needs no folder. The session loads each `.ts` and `.js` file directly in this folder.
 - OpenCode ignores a plugin with an error, and the session continues. The cause is in `~/.local/share/opencode/log/opencode.log`.
 - `project_assets` selects the project assets that the agent sees: `none`, `instructions` (the default) or `all`.
 - The values `none` and `instructions` also hide the personal skills of the user.
@@ -31,7 +33,7 @@ A person starts an OpenCode agent with the model, the assets and the permissions
 
 ## Rules
 
-- The session permits only the providers that `session.yml` names. Without this rule, OpenCode can send the code to a different provider. The agent file of a package cannot add a provider.
+- The session permits only the providers that `<name>.session.yml` names. Without this rule, OpenCode can send the code to a different provider. The agent file of a package cannot add a provider.
 - Refuse a value that OpenCode ignores, for example the model `haiku` without a provider. The sub-agent would use the model of the session without a warning.
 - With `project_assets: all`, an agent file of the project keeps its own model. The tool does not change project files.
 - Load a plugin of a session type from its original file. A copy could not import the files beside it.

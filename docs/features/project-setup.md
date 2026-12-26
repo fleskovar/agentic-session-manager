@@ -8,7 +8,7 @@ A person adds ready-made session types to a project with one command. The files 
 - `agent session list` prints the types of the project. It also names the ready-made types that the project does not have, on stderr.
 - `technical-product-manager`, `product-manager` and `software-architect` edit only `docs` and `GLOSSARY.md`. The skill `domain-modeling` writes the glossary in the root folder.
 - `agent session add <name>...` copies session types and their guardrails into `.agent_sessions`, so that a person can read and change them before the first start. Without a name, it shows a numbered list.
-- `agent session add` prints each new file, the `session.yml` of a type that the project has already, and the start command.
+- `agent session add` prints each new file, the `<name>.session.yml` of a type that the project has already, and the start command.
 - `agent session new <name>` first adds a ready-made type that the project does not have. Without a name, it shows a numbered list.
 - `agent worker new <name>` creates `.agent_sessions/workers/<name>.yml` with placeholders. It stops when the file exists.
 - `agent worker new <name> --interactive` asks for the session type, the agent, the helper and the cost limit. It adds a ready-made session type that the project does not have.

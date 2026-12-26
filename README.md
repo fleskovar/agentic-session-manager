@@ -26,7 +26,7 @@ agent session new python-developer --prompt "Add a test for the parser"
 
 There are ready-made types for Python, C#, TypeScript and Unity developers, a bug fixer, a product manager and a software architect. The first start copies the type and its guardrails into your project, so you can change them.
 
-A session type is a file `.agent_sessions/session_types/<name>/session.yml`. The [specification](docs/spec/mvp.md) describes all keys.
+A session type is a file `.agent_sessions/session_types/<name>.session.yml`. The [specification](docs/spec/mvp.md) describes all keys.
 
 A guardrail is a check, for example "all tests pass". The agent cannot finish until its guardrails pass.
 

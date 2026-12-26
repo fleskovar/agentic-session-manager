@@ -59,7 +59,7 @@ The command copies two kinds of files:
 
 | File in `.agent_sessions` | Content |
 | --- | --- |
-| `session_types/<name>/session.yml` | The model, the instructions, the packages, the permissions and the names of the guardrails |
+| `session_types/<name>.session.yml` | The model, the instructions, the packages, the permissions and the names of the guardrails |
 | `guardrails/<name>/guardrail.yml` | A guardrail: a hook that checks the work. The agent cannot finish while a check fails |
 
 The developers have the guardrail `tests`. The tool looks for the test command of your project and asks if it is correct.
@@ -70,14 +70,14 @@ The files belong to your project. The tool never replaces them, and a new versio
 
 | To change | Do this |
 | --- | --- |
-| The model | Change `model` and `effort` in `session.yml`. `npx opencode models`, in the folder of this repository, prints the names |
-| The model of the sub-agents | Change `opencode.agents` in `session.yml` |
-| The instructions | Change `instructions` in `session.yml` |
+| The model | Change `model` and `effort` in `<name>.session.yml`. `npx opencode models`, in the folder of this repository, prints the names |
+| The model of the sub-agents | Change `opencode.agents` in `<name>.session.yml` |
+| The instructions | Change `instructions` in `<name>.session.yml` |
 | The test command | Change `run` in `guardrails/tests/guardrail.yml`. All session types with this guardrail use the new command |
-| The hooks | Add or delete a name in `guardrails` in `session.yml`. To write a hook of your own, see [tutorial 7](tutorials.md#7-write-a-guardrail-in-typescript) |
+| The hooks | Add or delete a name in `guardrails` in `<name>.session.yml`. To write a hook of your own, see [tutorial 7](tutorials.md#7-write-a-guardrail-in-typescript) |
 | The plugins | Put a `.ts` or `.js` file in `session_types/<name>/plugins`. See [Add a plugin](#add-a-plugin) |
 
-For example, these two lines in `session.yml` start the type with Claude Opus and your Claude subscription:
+For example, these two lines in `<name>.session.yml` start the type with Claude Opus and your Claude subscription:
 
 ```yaml
 model: claude-agent/opus
@@ -177,7 +177,7 @@ Look at the files, and change what does not fit:
 | File in `.agent_sessions` | Look at |
 | --- | --- |
 | `guardrails/tests/guardrail.yml` | Is this the test command of the project? |
-| `session_types/senior-developer/session.yml` | Under `apm`, delete the languages that you do not use |
+| `session_types/senior-developer.session.yml` | Under `apm`, delete the languages that you do not use |
 | `config.yml` | Add files that git ignores and that the tests need, for example `copy: [.env]` |
 | `workers/*.yml` | The cost limit `max_cost`, in US dollars |
 
@@ -267,7 +267,7 @@ For a different ticket, use `--status ready` and the name of its developer.
 
 ## Change the sessions and the squad
 
-**Different instructions.** Write them in `session.yml`. The agent gets them in addition to the instructions of the packages:
+**Different instructions.** Write them in `<name>.session.yml`. The agent gets them in addition to the instructions of the packages:
 
 ```yaml
 instructions: |
@@ -281,7 +281,7 @@ instructions: |
 
 **A different worker.** `agent worker new <name>` creates a worker file with comments to fill in. `agent worker new <name> --interactive` asks you the questions.
 
-**A session type of your own.** Copy a folder in `.agent_sessions/session_types` and change `session.yml`. The name of the folder is the name of the type.
+**A session type of your own.** Copy a file in `.agent_sessions/session_types`, for example to `reviewer.session.yml`, and change it. The text before `.session.yml` is the name of the type.
 
 **You want to merge yourself.** Add this rule at the end of `permissions` in the session type of the supervisor: `- { action: shell, resource: "gh pr merge*", effect: deny }`. Add this text to its `instructions`: "Do not merge. After you open the pull request, call `ask_for_help` with the text: approved, please merge." After the merge, run `lpm flag clear <id>`, then `lpm task done <id>`.
 

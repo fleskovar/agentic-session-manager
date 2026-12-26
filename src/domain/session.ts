@@ -1,6 +1,6 @@
 import type { GuardrailFailure } from './guardrail.ts'
 
-/** The content of session.yml. */
+/** The content of the file of a session type. */
 export interface SessionSettings {
   description: string
   /** Text for the agent, in addition to the instructions of the packages and of the project. */

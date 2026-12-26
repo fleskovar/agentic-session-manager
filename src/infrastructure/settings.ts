@@ -7,6 +7,7 @@ import type { SessionOverrides, SessionType } from '../domain/session.ts'
 import { UserError } from '../domain/user-error.ts'
 
 const SESSION_TYPES = '.agent_sessions/session_types'
+const SESSION_FILE_END = '.session.yml'
 
 const permissionRule = z.strictObject({
   action: z.string(),
@@ -14,7 +15,7 @@ const permissionRule = z.strictObject({
   effect: z.enum(['allow', 'deny', 'ask']),
 })
 
-/** Settings with their own key in session.yml. A second source for them could weaken a rule without a warning. */
+/** Settings with their own key in the file of the session type. A second source for them could weaken a rule without a warning. */
 const MANAGED_OPENCODE_KEYS = ['model', 'mcp', 'permissions', 'policies', 'instructions', 'plugins']
 
 /** OpenCode ignores a value with a different form, and the sub-agent then uses the model of the session. */
@@ -97,8 +98,8 @@ export function loadSessionType(project: string, name: string): SessionType {
   if (!names.includes(name)) {
     throw new UserError(`The session type "${name}" does not exist. Available: ${names.join(', ') || 'none'}.`)
   }
-  const folder = join(project, SESSION_TYPES, name)
-  return { ...readYaml(join(folder, 'session.yml'), sessionSettings), name, folder }
+  const folder = join(project, SESSION_TYPES)
+  return { ...readYaml(join(folder, `${name}${SESSION_FILE_END}`), sessionSettings), name, folder }
 }
 
 /** Each key in the overrides file replaces the full value of that key. */
@@ -109,9 +110,20 @@ export function applyOverrides(sessionType: SessionType, file: string): SessionT
 function sessionTypeNames(project: string): string[] {
   const folder = join(project, SESSION_TYPES)
   if (!existsSync(folder)) return []
-  return readdirSync(folder)
-    .filter((name) => existsSync(join(project, SESSION_TYPES, name, 'session.yml')))
+  const entries = readdirSync(folder)
+  requireNewLayout(folder, entries)
+  return entries
+    .filter((name) => name.endsWith(SESSION_FILE_END))
+    .map((name) => name.slice(0, -SESSION_FILE_END.length))
     .sort()
+}
+
+/** An earlier version used a folder for each session type. Without this message, those types would only be absent. */
+function requireNewLayout(folder: string, entries: string[]): void {
+  const oldTypes = entries.filter((name) => existsSync(join(folder, name, 'session.yml')))
+  if (oldTypes.length === 0) return
+  const commands = oldTypes.map((name) => `  mv -n "${join(folder, name, 'session.yml')}" "${join(folder, name)}${SESSION_FILE_END}"`)
+  throw new UserError(`Each session type is now one file with the name <name>${SESSION_FILE_END}. Move these files:\n${commands.join('\n')}\nA relative path in "apm" now starts from ${SESSION_TYPES}.`)
 }
 
 export function readYaml<Schema extends z.ZodType>(file: string, schema: Schema): z.infer<Schema> {

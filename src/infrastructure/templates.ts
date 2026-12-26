@@ -16,7 +16,7 @@ export class Templates {
   /** Copies the session type and its guardrails. */
   copySessionType(name: string, project: string): void {
     for (const guardrail of loadSessionType(TEMPLATES, name).guardrails) this.#copy(`guardrails/${guardrail}/guardrail.yml`, project)
-    this.#copy(`session_types/${name}/session.yml`, project)
+    this.#copy(`session_types/${name}.session.yml`, project)
   }
 
   /** Creates a worker file. Each value is YAML text for a key. An empty value removes the key. */

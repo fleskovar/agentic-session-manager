@@ -89,7 +89,7 @@ async function main(argv: string[]): Promise<number> {
     for (const sessionType of selected) {
       await setup.addSessionType(sessionType)
       const kept = present.find((type) => type.name === sessionType)
-      if (kept) console.error(`Kept   ${relative(setup.project, kept.folder)}/session.yml`)
+      if (kept) console.error(`Kept   ${relative(setup.project, kept.folder)}/${sessionType}.session.yml`)
     }
     console.error(`\nChange the files if necessary. Then start a session:\n${selected.map((sessionType) => `  agent session new ${sessionType}`).join('\n')}`)
     return 0

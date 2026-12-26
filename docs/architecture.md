@@ -79,7 +79,7 @@ The temporary folder looks like this. Use `--keep` to see a real one:
 agent-session-developer-a1b2c3/
 ├─ apm.yml, apm.lock.yaml       input and output of apm
 ├─ AGENTS.md                    instructions from the packages
-├─ session-instructions.md      the text of "instructions" in session.yml
+├─ session-instructions.md      the text of "instructions" in the session type
 ├─ activity.json                usage, tools, last message (written by the plugin)
 ├─ .opencode/                   the only configuration folder that OpenCode reads
 │  ├─ opencode.json
@@ -93,7 +93,7 @@ agent-session-developer-a1b2c3/
 
 ### How `apm` installs the assets
 
-[`apm`](https://github.com/microsoft/apm) is a package manager for agent assets. The key `apm` in `session.yml` has the same syntax as the `dependencies` of an `apm.yml` file. `installAgentPackage` writes an `apm.yml` with these entries into the temporary folder and runs two commands there:
+[`apm`](https://github.com/microsoft/apm) is a package manager for agent assets. The key `apm` in `<name>.session.yml` has the same syntax as the `dependencies` of an `apm.yml` file. `installAgentPackage` writes an `apm.yml` with these entries into the temporary folder and runs two commands there:
 
 ```text
 apm install --target opencode     skills, sub-agents and MCP servers
@@ -107,7 +107,7 @@ Then the tool corrects four differences between `apm` and OpenCode:
 | Skills in `.agents/skills` | Skills in its configuration folder | `createConfigFolder` moves them |
 | Agent files with the Claude Code key `tools: Read, Bash` | Permission rules. It ignores a file with that list, without a warning | `toOpenCodeAgent` converts the list. A tool with no equivalent stays denied |
 | MCP servers in the format of OpenCode V1 | The format of V2 | `installedMcpServers` |
-| `AGENTS.md` in the temporary folder | A path in `instructions` | `openCodeConfig`. The text of `instructions` in `session.yml` gets a file and a path too |
+| `AGENTS.md` in the temporary folder | A path in `instructions` | `openCodeConfig`. The text of `instructions` in `<name>.session.yml` gets a file and a path too |
 
 A relative path such as `./package` starts from the folder of the session type. `absoluteDependency` changes it, because `apm` runs in a different folder.
 
@@ -119,9 +119,9 @@ A relative path such as `./package` starts from the folder of the session type. 
 
 ### Why each rule exists two times
 
-OpenCode has *permissions*, which an agent file can override, and *policies*, which nothing can override. `openCodeConfig` writes each rule of `session.yml` as both (`toPolicy`). Without the policy, a sub-agent from a package could permit what the session denies.
+OpenCode has *permissions*, which an agent file can override, and *policies*, which nothing can override. `openCodeConfig` writes each rule of `<name>.session.yml` as both (`toPolicy`). Without the policy, a sub-agent from a package could permit what the session denies.
 
-A policy also permits only the providers of the models in `session.yml` (`modelProviders`). During development, OpenCode used a hosted model when the configured model was not available. With the policy, the session fails, and the code does not go to a different provider.
+A policy also permits only the providers of the models in `<name>.session.yml` (`modelProviders`). During development, OpenCode used a hosted model when the configured model was not available. With the policy, the session fails, and the code does not go to a different provider.
 
 ## 4. Guardrails
 
@@ -268,7 +268,7 @@ A provider is a command. The worker adds the operation as the last argument, wri
 
 It uses three classes. `Templates` copies the files of the folder `templates`, and never replaces a file. `TestCommandFinder` looks at the files of the project and finds the test command. `Roster` reads and adds the people of the board.
 
-The folder `templates` has the layout of a project. Thus `listSessionTypes` and `loadSessionType` also read and check the templates. To add a ready-made session type, add a folder with a `session.yml`. No code changes.
+The folder `templates` has the layout of a project. Thus `listSessionTypes` and `loadSessionType` also read and check the templates. To add a ready-made session type, add a file `<name>.session.yml`. No code changes.
 
 `ProjectSetup` asks for the test command through the interface `Interviewer`. `Terminal` in `src/entry/` implements it, so the application layer does not know the terminal.
 
@@ -289,8 +289,8 @@ The folder `templates` has the layout of a project. Thus `listSessionTypes` and 
 
 | You want to | Start here |
 | --- | --- |
-| Add a ready-made session type | A folder in `templates/.agent_sessions/session_types/`. Add its name to `test/setup.test.ts` |
-| Add a key to `session.yml` | `sessionSettings` in `src/infrastructure/settings.ts`, then `openCodeConfig` |
+| Add a ready-made session type | A file in `templates/.agent_sessions/session_types/`. Add its name to `test/setup.test.ts` |
+| Add a key to `<name>.session.yml` | `sessionSettings` in `src/infrastructure/settings.ts`, then `openCodeConfig` |
 | Add a built-in guardrail | A class with the parent `BuiltInGuardrail` in `src/infrastructure/guardrails/`, and one line in `registry.ts` |
 | Support a different board | A new provider command. The worker does not change |
 | Support a different harness | A replacement for `src/entry/plugin.ts`, for `src/infrastructure/opencode/`, and for `startOpenCode` and `openCodeConfig` |

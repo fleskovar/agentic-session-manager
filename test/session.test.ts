@@ -22,7 +22,7 @@ describe('agent session new', { concurrency: 4 }, () => {
 
   /** A project with its own assets, and a session type that uses the fake model and a local agent package. */
   const createProject = (settings = '', modelName = 'fake/fake') => createSessionProject(model, {
-    settings: `apm: [./package]\n${settings}`,
+    settings: `apm: [./dev/package]\n${settings}`,
     modelName,
     home: { '.claude/skills/home-skill/SKILL.md': SKILL('home-skill'), '.agents/skills/home-skill2/SKILL.md': SKILL('home-skill2') },
     files: {
@@ -64,7 +64,7 @@ describe('agent session new', { concurrency: 4 }, () => {
     for (const visible of ['session-skill', 'session-helper', 'SESSION-INSTRUCTION', 'PROJECT-INSTRUCTION', 'project-skill', 'claude-skill', 'home-skill']) assert.ok(text.includes(visible), `${visible} is absent`)
   })
 
-  test('the model gets the instructions of session.yml, also when the project assets are hidden', async () => {
+  test('the model gets the instructions of the session type, also when the project assets are hidden', async () => {
     const { run, sentText } = createProject('project_assets: none\ninstructions: |\n  INLINE-FIRST-LINE\n  INLINE-SECOND-LINE\n')
     const result = await run('prompt-inline')
     assert.equal(result.code, 0, result.stderr)
@@ -95,7 +95,7 @@ describe('agent session new', { concurrency: 4 }, () => {
     assert.ok(existsSync(join(project, 'checked')), 'the guardrail did not run')
   })
 
-  test('an overrides file replaces the instructions of session.yml', async () => {
+  test('an overrides file replaces the instructions of the session type', async () => {
     const { project, run, sentText } = createProject('instructions: INLINE-ORIGINAL\n')
     writeFileSync(join(project, 'other.yml'), 'instructions: INLINE-REPLACED\n')
     const result = await run('prompt-replaced', '-of', join(project, 'other.yml'))

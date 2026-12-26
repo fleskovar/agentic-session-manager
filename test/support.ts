@@ -18,7 +18,7 @@ export function createFolder(files: Record<string, string>): string {
 }
 
 export function sessionFile(name: string): string {
-  return `.agent_sessions/session_types/${name}/session.yml`
+  return `.agent_sessions/session_types/${name}.session.yml`
 }
 
 export function runAgent(cwd: string, args: string[], env: Record<string, string> = {}): Promise<CliResult> {

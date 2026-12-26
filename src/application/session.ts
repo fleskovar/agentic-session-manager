@@ -209,7 +209,7 @@ function writePlugins(configFolder: string, engineFolder: string, sessionType: S
   writeFileSync(join(plugins, 'agent-sessions.ts'), source)
 
   // A copy of the file could not import the files beside the original. The prefix keeps the plugin of the tool.
-  const ownPlugins = join(sessionType.folder, 'plugins')
+  const ownPlugins = join(sessionType.folder, sessionType.name, 'plugins')
   for (const name of fileNames(ownPlugins).filter((file) => /\.[jt]s$/.test(file))) {
     writeFileSync(join(plugins, `session-${name}`), `export { default } from ${JSON.stringify(join(ownPlugins, name))}\n`)
   }
