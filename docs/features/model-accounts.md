@@ -4,7 +4,7 @@ A person starts an agent without a login before it. The tool finds the accounts 
 
 ## Behavior
 
-- `asm session new`, `asm run` and `asm squad up` check the accounts of all models. These are the models of the session, of its sub-agents and of each `route` of a worker.
+- `asm session new`, `asm run` and `asm squad up` check the accounts of all models. These are the models of the session, of its sub-agents, of each `route` of a worker, and `synopsis_model`.
 - In a terminal, the tool names the model and the account, and shows the login. The agent starts after the login.
 - A login that fails, or that the person cancels, stops the command with exit code 1. No package is installed, and no ticket is taken.
 - Without a terminal, or with `--yes`, a missing account stops the command. The message contains the command `asm login <provider>`.

@@ -27,9 +27,11 @@ const ALIAS = /^[\w-]+$/
 const MODEL = /^[^/\s#]+\/[^\s#]+$/
 const MODEL_WITH_EFFORT = /^[^/\s#]+\/[^\s#]+(#[^\s#]+)?$/
 
+const modelOrAlias = z.union([z.string().regex(ALIAS), z.string().regex(MODEL_WITH_EFFORT)], 'use an alias, or the form provider/model or provider/model#effort')
+
 /** `ModelAliases` refuses a name that is not an alias. OpenCode would ignore it, and the sub-agent would use the model of the session. */
 const opencodeAgent = z.looseObject({
-  model: z.union([z.string().regex(ALIAS), z.string().regex(MODEL_WITH_EFFORT)], 'use an alias, or the form provider/model or provider/model#effort').optional(),
+  model: modelOrAlias.optional(),
   prompt: z.never('OpenCode 2 ignores this key. Use "system".').optional(),
 })
 
@@ -100,6 +102,7 @@ const projectConfig = z.strictObject({
   /** Commands of external tools. A guardrail command uses them as {name}. */
   tools: z.record(z.string(), z.string()).default({}),
   worktree: worktreeSettings.prefault({}),
+  synopsis_model: modelOrAlias.optional(),
 })
 
 /** An alias cannot name a different alias: its value must be a model. */
@@ -135,8 +138,8 @@ function requireNewName(folder: string): void {
 }
 
 export function loadProjectConfig(project: string): ProjectConfig {
-  const file = join(project, '.asm/config.yml')
-  return existsSync(file) ? readYaml(file, projectConfig) : projectConfig.parse({})
+  const file = join(project, SETTINGS, 'config.yml')
+  return existsSync(file) ? loadModelAliases(project).applyToProject(readYaml(file, projectConfig), file) : projectConfig.parse({})
 }
 
 export function loadModelAliases(project: string): ModelAliases {
@@ -159,7 +162,7 @@ export function loadSessionType(project: string, text: string): SessionType {
   const folder = join(project, SESSION_TYPES)
   const file = join(folder, `${name}${SESSION_FILE_END}`)
   const settings = loadModelAliases(project).applyTo(readYaml(file, sessionFile), file)
-  return reference.addFlavors({ ...settings, name, folder, reference })
+  return reference.addFlavors({ ...settings, name, folder, reference, synopsisModel: loadProjectConfig(project).synopsis_model })
 }
 
 /** Each key in the overrides file replaces the full value of that key. */

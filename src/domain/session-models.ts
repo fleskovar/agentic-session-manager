@@ -36,7 +36,8 @@ export class SessionModels {
   #models(): string[] {
     // The agent "build" is the main agent, and it always uses the model of the session.
     const { build, ...subAgents } = this.agents()
-    const models = [...Object.values(subAgents).flatMap(({ model }) => model ?? []), this.#sessionType.model]
+    const { model: ownModel, synopsisModel = ownModel } = this.#sessionType
+    const models = [...Object.values(subAgents).flatMap(({ model }) => model ?? []), ownModel, synopsisModel]
     return [...new Set(models.map((model) => model.replace(/#.*$/, '')))]
   }
 }

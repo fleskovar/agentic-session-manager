@@ -1,19 +1,28 @@
 import { dirname } from 'node:path'
 import type { Plugin } from '@opencode/plugin'
 import { GuardrailEngine } from '../application/guardrail-engine.ts'
+import type { PluginSettings } from '../application/session.ts'
 import { isBlocked } from '../domain/guardrail.ts'
 import { ActivityLog } from '../infrastructure/opencode/activity.ts'
+import { ConversationLog } from '../infrastructure/opencode/conversation-log.ts'
+import { SynopsisWriter } from '../infrastructure/opencode/synopsis-writer.ts'
 
 type PluginDefinition = Parameters<typeof Plugin.define>[0]
 
+/** In characters, for a title that is the first line of a request. */
+const MAX_TITLE_LENGTH = 100
+
 /** Connects the guardrails to the hooks of OpenCode. The session folder contains a file that calls this function. */
-export function createPlugin(engineFolder: string): PluginDefinition {
+export function createPlugin({ engineFolder, project, synopsisModel }: PluginSettings): PluginDefinition {
   return {
     id: 'agentic-session-manager',
-    async setup({ session, tool, event }) {
+    async setup({ session, tool, event, experimental }) {
       const engine = await GuardrailEngine.load(engineFolder)
       const activity = new ActivityLog(dirname(engineFolder))
+      const log = new ConversationLog(dirname(engineFolder), project)
+      const writer = new SynopsisWriter(synopsisModel, experimental.generate.text)
       void recordUsage()
+      void recordTitles()
 
       if (engine.canAskForHelp) {
         await tool.transform((tools) => {
@@ -36,9 +45,20 @@ export function createPlugin(engineFolder: string): PluginDefinition {
         if (parentID) return
         // The result of a sub-agent starts the main agent again, and then this hook runs again.
         if (background.some(({ kind }) => kind === 'subagent')) return engine.skipStop()
-        activity.setReport(lastText(await session.context({ sessionID })))
+        const messages: readonly Message[] = await session.context({ sessionID })
+        const lastAnswer = lastText(messages)
+        activity.setReport(lastAnswer)
         const decision = await engine.stop(sessionID)
-        if (isBlocked(decision)) await session.synthetic({ sessionID, text: decision.reason })
+        if (isBlocked(decision)) {
+          await session.synthetic({ sessionID, text: decision.reason })
+          return
+        }
+        const requests = messages.flatMap(({ type, text }) => (type === 'user' && text ? [text] : []))
+        const previousSynopsis = log.conversations().find(({ id }) => id === sessionID)?.synopsis
+        const synopsis = await writer.write({ firstRequest: requests[0], previousSynopsis, lastRequest: requests.at(-1), lastAnswer })
+        // OpenCode writes the title at the same time as the first answer, and a short session can end before it.
+        const { title = requests[0]?.split('\n', 1)[0]?.slice(0, MAX_TITLE_LENGTH) } = await session.get({ sessionID })
+        log.describe(sessionID, title, synopsis)
       })
 
       await tool.hook('execute.before', async (call) => {
@@ -48,11 +68,18 @@ export function createPlugin(engineFolder: string): PluginDefinition {
 
       await tool.hook('execute.after', async (call) => {
         activity.addToolCall(call.tool, call.input)
+        if (call.status === 'completed') log.addToolCall(await mainConversation(call.sessionID), { tool: call.tool, input: call.input, result: call.result })
         const result = await engine.afterTool(call.tool, call.input)
         if (!isBlocked(result)) return
         if (call.status === 'error') call.error.message += `\n\n${result.reason}`
         else call.result = { ...call.result, content: [...contentParts(call.result), { type: 'text', text: result.reason }] }
       })
+
+      /** A sub-agent has its own session, and its work belongs to the main agent. */
+      async function mainConversation(sessionID: string): Promise<string> {
+        const { parentID } = await session.get({ sessionID })
+        return parentID ? mainConversation(parentID) : sessionID
+      }
 
       async function recordUsage(): Promise<void> {
         for await (const { type, data } of event.subscribe({ types: ['session.usage.updated'] })) {
@@ -61,12 +88,24 @@ export function createPlugin(engineFolder: string): PluginDefinition {
           activity.setUsage(data.sessionID, { cost, input: tokens.input, output: tokens.output, reasoning: tokens.reasoning, cacheRead: tokens.cache.read, cacheWrite: tokens.cache.write })
         }
       }
+
+      /** A session that a person stops has no answer, so the title must be in the log before. */
+      async function recordTitles(): Promise<void> {
+        for await (const { type, data } of event.subscribe({ types: ['session.renamed'] })) {
+          if (type !== 'session.renamed') continue
+          const { parentID } = await session.get({ sessionID: data.sessionID })
+          if (!parentID) log.describe(data.sessionID, data.title, undefined)
+        }
+      }
     },
   }
 }
 
 interface Message {
   type: string
+  /** The text of a person. */
+  text?: string
+  /** The parts of an answer. */
   content?: unknown
 }
 

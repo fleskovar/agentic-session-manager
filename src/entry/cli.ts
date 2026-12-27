@@ -16,12 +16,13 @@ import { SessionReference } from '../domain/session-reference.ts'
 import type { TeamMember } from '../domain/team.ts'
 import { UserError } from '../domain/user-error.ts'
 import type { WorkerConfig } from '../domain/worker.ts'
+import { ConversationIndex } from '../infrastructure/conversation-index.ts'
 import { GuardrailCatalog } from '../infrastructure/guardrails/guardrail-catalog.ts'
 import { prepareDatabase } from '../infrastructure/opencode/database.ts'
 import { ModelAccount } from '../infrastructure/opencode/model-account.ts'
 import { OpenCode } from '../infrastructure/opencode/open-code.ts'
 import { readRecords, recordsFile, statisticsTable } from '../infrastructure/records.ts'
-import { applyOverrides, findProject, listSessionTypes, loadProjectConfig, loadSessionType } from '../infrastructure/settings.ts'
+import { applyOverrides, findProject, listSessionTypes, loadProjectConfig, loadSessionType, lookForProject } from '../infrastructure/settings.ts'
 import { Templates } from '../infrastructure/templates.ts'
 import { BoardLocation } from '../infrastructure/tickets/board-location.ts'
 import { runLpmProvider } from '../infrastructure/tickets/lpm.ts'
@@ -199,6 +200,7 @@ async function main(argv: string[]): Promise<number> {
       sessionType: changedType,
       guardrails,
       tools: config.tools,
+      index: conversationIndex(project),
       prompt: values.prompt,
       keepFolder: values.keep,
     })
@@ -233,7 +235,13 @@ async function startWorker(nameOrFile: string, values: Values, person: Person, s
     worker: changedWorker,
     sessionType,
     tools: config.tools,
+    index: conversationIndex(project),
   })
+}
+
+/** All worktrees use the index of the main checkout, because a worktree can go away. */
+function conversationIndex(project: string): ConversationIndex {
+  return new ConversationIndex(lookForProject(mainProjectFolder(project)) ?? project)
 }
 
 /** `text` is <squad>/<agent>. For the name or the path of a worker file, this function returns nothing. */

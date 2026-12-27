@@ -1,11 +1,14 @@
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { setTimeout as sleep } from 'node:timers/promises'
 
 type ChatRequest = { model: string; messages: { role: string; content: unknown }[]; tools?: { function: { name: string } }[] }
 
 export type FakeModel = {
   url: string
   requests: ChatRequest[]
+  /** The requests for the synopsis of a conversation. */
+  synopsisRequests: ChatRequest[]
   /** All text that the agent sent in the first request with this prompt. */
   sentText: (prompt: string) => string
   /** The first request of the sub-agent that got this task. */
@@ -18,23 +21,33 @@ export type FakeModel = {
 /**
  * An OpenAI-compatible server that records what the agent sent. It answers "done", but a prompt "RUN <command>" gets
  * one call of the shell tool first. A prompt "HELP <reason>" gets one call of the tool ask_for_help. A prompt
- * "DELEGATE <agent> <task>" gives the task to a sub-agent. A prompt "WRITE <path>" gets one call of the tool write.
+ * "DELEGATE <agent> <task>" gives the task to a sub-agent. A prompt "WRITE <path>" or "READ <path>" gets one call of
+ * the tool write or read. A prompt "EXECUTE <code>" gets one call of the tool execute, which can call MCP servers. The synopsis of a conversation is "Synopsis by <model>". The server refuses the synopsis of a
+ * conversation that contains REFUSE-SYNOPSIS. The title of a conversation that contains SLOW-TITLE takes 2 seconds.
  */
 export async function startFakeModel(): Promise<FakeModel> {
   const requests: ChatRequest[] = []
+  const synopsisRequests: ChatRequest[] = []
   const server = createServer(async (request, response) => {
     let body = ''
     for await (const part of request) body += part
     const chat = JSON.parse(body) as ChatRequest
     // OpenCode also asks for a session title. That request has no tools.
     if (chat.tools?.length) requests.push(chat)
+    const isSynopsis = !chat.tools?.length && body.includes('Write a synopsis')
+    if (isSynopsis) synopsisRequests.push(chat)
+    if (isSynopsis && body.includes('REFUSE-SYNOPSIS')) {
+      response.writeHead(400, { 'content-type': 'application/json' }).end('{"error":{"message":"refused"}}')
+      return
+    }
     const chunk = (choice: object, usage?: object) =>
       `data: ${JSON.stringify({ id: '1', object: 'chat.completion.chunk', created: 1, model: 'fake', choices: [{ index: 0, ...choice }], usage })}\n\n`
+    if (!isSynopsis && !chat.tools?.length && body.includes('SLOW-TITLE')) await sleep(2000)
     response.writeHead(200, { 'content-type': 'text/event-stream' })
     const last = chat.messages.at(-1)
-    const [, action, value] = (last?.role === 'user' && /(RUN|WRITE|HELP|DELEGATE) ([^"\\]+)/.exec(JSON.stringify(last.content))) || []
+    const [, action, value] = (last?.role === 'user' && /(RUN|EXECUTE|WRITE|READ|HELP|DELEGATE) ([^"\\]+)/.exec(JSON.stringify(last.content))) || []
     const call = toolCall(action, value)
-    const delta = chat.tools?.length && value ? { tool_calls: [{ index: 0, id: 'call', type: 'function', function: call }] } : { content: 'done' }
+    const delta = chat.tools?.length && value ? { tool_calls: [{ index: 0, id: 'call', type: 'function', function: call }] } : { content: isSynopsis ? `Synopsis by\n${chat.model}` : 'done' }
     response.write(chunk({ delta: { role: 'assistant', ...delta }, finish_reason: null }))
     response.write(chunk({ delta: {}, finish_reason: 'tool_calls' in delta ? 'tool_calls' : 'stop' }, { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 }))
     response.end('data: [DONE]\n\n')
@@ -56,14 +69,16 @@ export async function startFakeModel(): Promise<FakeModel> {
     if (!request) throw new Error(`The model got no tool result for "${command}".`)
     return JSON.stringify(request.messages.at(-1)?.content)
   }
-  return { url: `http://127.0.0.1:${port}/v1`, requests, sentText, delegatedRequest, toolResult, close: () => server.close() }
+  return { url: `http://127.0.0.1:${port}/v1`, requests, synopsisRequests, sentText, delegatedRequest, toolResult, close: () => server.close() }
 }
 
 function toolCall(action = '', value = ''): { name: string; arguments: string } {
   const [agent, ...task] = value.split(' ')
   switch (action) {
     case 'RUN': return { name: 'shell', arguments: JSON.stringify({ command: value, description: 'Test' }) }
+    case 'EXECUTE': return { name: 'execute', arguments: JSON.stringify({ code: value }) }
     case 'WRITE': return { name: 'write', arguments: JSON.stringify({ path: value, content: 'text' }) }
+    case 'READ': return { name: 'read', arguments: JSON.stringify({ path: value }) }
     case 'DELEGATE': return { name: 'subagent', arguments: JSON.stringify({ agent, prompt: task.join(' '), description: 'Test' }) }
     default: return { name: 'ask_for_help', arguments: JSON.stringify({ reason: value }) }
   }

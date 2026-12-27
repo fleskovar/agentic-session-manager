@@ -61,6 +61,14 @@ describe('the models of a session type', () => {
     assert.deepEqual(models(`model: anthropic/one\n${LOCAL_PROVIDER}`).needAccount(), ['anthropic/one'])
     assert.deepEqual(models(`model: local/big\n${LOCAL_PROVIDER}`).needAccount(), [])
   })
+
+  // C6
+  test('the model of the synopsis needs an account, and the session can use its provider', () => {
+    const project = createProject('model: anthropic/one', { '.asm/config.yml': 'synopsis_model: opencode/small#low\n' })
+    const models = new SessionModels(loadSessionType(project, 'dev'))
+    assert.deepEqual(models.needAccount(), ['anthropic/one', 'opencode/small'])
+    assert.deepEqual(models.providers(), ['anthropic', 'opencode'])
+  })
 })
 
 describe('accounts without a terminal', { concurrency: 4 }, () => {

@@ -25,7 +25,7 @@ The code in `src` has four layers. Each layer is a folder. A file uses its own l
  application      worker.ts --> session.ts    guardrail-engine.ts      project-setup.ts
                     |               |             |
                     v               v             v
- infrastructure   tickets/       opencode/    guardrails/        settings.ts, records.ts
+ infrastructure   tickets/       opencode/    guardrails/        settings.ts, records.ts, conversation-index.ts
                     |
                     '--JSON--> provider command, for example "asm provider lpm" --> board
  domain           the types that all layers share: events, results, sessions, tickets
@@ -44,7 +44,7 @@ The code in `src` has four layers. Each layer is a folder. A file uses its own l
 | --- | --- | --- |
 | `guardrails/` | The built-in guardrails, and the files `guardrail.yml` | OpenCode |
 | `packages/` | pip, npm and `pyproject.toml`: finds, installs and deletes packages | Which guardrail needs a package |
-| `opencode/` | The program, the model accounts, the database, the agent files and the activity of OpenCode | What a guardrail checks |
+| `opencode/` | The program, the model accounts, the database, the agent files, the activity and the conversations of OpenCode | What a guardrail checks |
 | `tickets/` | The worker file, the squad file, the board and its members, the provider command and the `lpm` provider | Sessions |
 
 The guardrails contain no OpenCode type, so a different harness can use them. The worker contains no `lpm` type, so a different board needs only a new command.
@@ -73,7 +73,7 @@ The code is TypeScript that Node runs directly, without a build step.
 | 10 | `writePlugins` | A file of two lines that loads our plugin, and one line for each plugin of the session type |
 | 11 | `prepareDatabase` | The OpenCode database exists (only the first time) |
 | 12 | `startOpenCode` | The agent works |
-| 13 | `readOutcome`, `readActivity`, `saveRecord` | Result, report and one line in the log |
+| 13 | `readOutcome`, `readActivity`, `saveRecord`, `ConversationIndex.save` | Result, report, one line in the log and one entry in the conversation index |
 | 14 | `finally` | The tool deletes the temporary folder |
 
 The temporary folder looks like this. Use `--keep` to see a real one:
@@ -84,6 +84,7 @@ asm-session-developer-a1b2c3/
 ├─ AGENTS.md                    instructions from the packages
 ├─ session-instructions.md      the text of "instructions" in the session type
 ├─ activity.json                usage, tools, last message (written by the plugin)
+├─ conversations.json           titles, synopses and documents (written by the plugin)
 ├─ .opencode/                   the only configuration folder that OpenCode reads
 │  ├─ opencode.json
 │  ├─ skills/  agents/
@@ -239,10 +240,10 @@ A provider is a command. The worker adds the operation as the last argument, wri
 | Operation | Input (in addition to `identity` and `options`) | Output |
 | --- | --- | --- |
 | `next` | - | `{"ticket": {id, title, prompt, metadata, turns}}` or `{"ticket": null}` |
-| `complete` | `ticket`, `report`, `commit` | `{}` |
-| `fail` | `ticket`, `message`, `report`, `branch`, `action`, `escalate` | `{}` |
+| `complete` | `ticket`, `report`, `conversations`, `commit` | `{}` |
+| `fail` | `ticket`, `message`, `report`, `conversations`, `branch`, `action`, `escalate` | `{}` |
 
-`Provider` in `src/infrastructure/tickets/provider.ts` checks the output. The contract is a command and not a TypeScript interface, so a provider can use any language. `turns` is only necessary for a worker with `max_turns`. A small script can also extend an existing provider.
+`Provider` in `src/infrastructure/tickets/provider.ts` checks the output. The contract is a command and not a TypeScript interface, so a provider can use any language. `conversations` is a list with the OpenCode ids of the conversations about the ticket. It is empty when no session started. `turns` is only necessary for a worker with `max_turns`. A small script can also extend an existing provider.
 
 ### The `lpm` provider
 
@@ -265,6 +266,17 @@ A provider is a command. The worker adds the operation as the last argument, wri
 | Board folder | The main worktree. The provider runs here |
 
 `ActivityLog` in `src/infrastructure/opencode/activity.ts` collects usage and tool calls in the plugin. After the session, `saveRecord` adds one line to `sessions.jsonl` outside the project. `asm stats` reads this file.
+
+### The conversation index
+
+OpenCode keeps the text of each conversation in its own database, and the index keeps only the id and a description. The work has two parts, because the plugin runs in the OpenCode process:
+
+1. `ConversationLog` in `src/infrastructure/opencode/conversation-log.ts` collects the title, the synopsis, the documents and the possible issue ids of each conversation. The plugin saves them in `conversations.json` in the session folder.
+2. After OpenCode ends, `BoardIssues` in `src/infrastructure/tickets/board-issues.ts` keeps only the ids of real issues. Then `ConversationIndex` in `src/infrastructure/conversation-index.ts` merges them into `.asm/conversations/`. `FileLock` permits one writer at a time.
+
+`SynopsisWriter` asks the model through `experimental.generate.text`. This request has no conversation, so `synopsis_model` can have a different provider than the session. OpenCode returns no cost for it.
+
+The index is in the main checkout, because a worktree can be deleted. `asm` excludes the folder from `protected-files`, because other sessions write to it while a worker runs.
 
 ### The board of an agent
 
@@ -320,6 +332,7 @@ The worker does not know about squads. Each agent is an independent process: one
 | The Python packages of the guardrails are in `pyproject.toml` | Each colleague and each new environment gets them | The tool changes a file of the project, after your agreement |
 | A role is a role of the board, not a setting of the worker | `lpm` already gives the tickets of a role to the persons that cover it | Two agents with one role can split a feature over two branches |
 | A ready-made type is a copy in the project | You can change it, and a worker reads it from the branch | A new version of the tool does not update the copy |
+| A model writes the synopsis after each finished answer | A person who stops a session later still has a synopsis | One more model request, and its cost is not in `asm stats` |
 | No build step | Less to maintain | Not possible to publish to npm as it is |
 
 ## 10. Where to start a change

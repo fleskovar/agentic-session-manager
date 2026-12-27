@@ -1,3 +1,4 @@
+import type { ProjectConfig } from './project.ts'
 import type { SessionOverrides } from './session.ts'
 import type { AgentSettings } from './session-models.ts'
 import { UserError } from './user-error.ts'
@@ -15,6 +16,11 @@ export class ModelAliases {
   /** Replaces each alias in the settings of `file` with its model. An effort in the settings has priority over the effort of the alias. */
   applyTo<Settings extends SessionOverrides>(settings: Settings, file: string): Settings {
     return { ...settings, ...this.#mainModel(settings, file), ...this.#subAgentModels(settings, file) }
+  }
+
+  applyToProject(config: ProjectConfig, file: string): ProjectConfig {
+    const { synopsis_model } = config
+    return synopsis_model === undefined ? config : { ...config, synopsis_model: this.#modelOf(synopsis_model, 'synopsis_model', file) }
   }
 
   applyToRoutes(route: Route[], file: string): Route[] {

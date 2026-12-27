@@ -41,6 +41,7 @@ This document gives the requirements of `asm` and the format of its files. The t
 .asm/
 ├─ config.yml                      paths of external tools
 ├─ models.yml                      names for models
+├─ conversations/                  the index of the conversations. asm writes it, and git ignores it
 ├─ guardrails/<name>/guardrail.yml  and, if necessary, guardrail.ts
 ├─ session_types/<name>.session.yml
 └─ workers/<name>.yml
@@ -133,13 +134,21 @@ high_intelligence: claude-agent/opus#high   # provider/model#effort
 cheap: opencode/deepseek-v4.1-flash         # provider/model
 ```
 
+### 4.6 Project configuration
+
+`.asm/config.yml` has the settings that all session types share. This key selects the model for the conversation index:
+
+```yaml
+synopsis_model: cheap         # optional: a model or an alias. The default is the model of the session
+```
+
 ## 5. Requirements
 
 ### 5.1 Sessions
 
 - **S1.** `asm session list` prints each session type and its description.
 - **S2.** `asm session new <name>` creates the session folder, installs the agent package, runs `setup`, and starts OpenCode in the project folder.
-- **S3.** The tool writes no file in the project folder, except files that `setup` commands or guardrails write. After your agreement, it also writes the packages of the guardrails in `pyproject.toml` or `package.json`.
+- **S3.** The tool writes no file in the project folder, except the index of the conversations, and files that `setup` commands or guardrails write. After your agreement, it also writes the packages of the guardrails in `pyproject.toml` or `package.json`.
 - **S4.** `project_assets: none` hides project skills, sub-agents, plugins, MCP servers and instructions. `instructions` hides the same assets, but loads the root `AGENTS.md`, or `CLAUDE.md` if there is no `AGENTS.md`. These two values also hide the personal skills of the user. `all` hides no project asset.
 - **S5.** Each session has a different folder. Two sessions of one project can run at the same time.
 - **S6.** The tool deletes the session folder when the session ends. `--keep` keeps it.
@@ -199,7 +208,7 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 - **W11.** `idle_timeout` and Ctrl+C stop the worker. Ctrl+C does not lose the changes of the current ticket.
 - **W12.** The agent of a worker can call the tool `ask_for_help` with a reason. The session ends, the `stop` guardrails do not run, and the worker escalates the ticket.
 - **W13.** A session error that no guardrail caused returns the ticket to the queue and stops the worker with exit code 1. Thus a model provider that is not available does not escalate all tickets.
-- **W14.** A worker session denies `git commit`, and always restores changes in `.asm/`. It denies `git push`, unless a rule of the session type names `git push`.
+- **W14.** A worker session denies `git commit`, and always restores changes in `.asm/`, except the index of the conversations. It denies `git push`, unless a rule of the session type names `git push`.
 - **W15.** The `lpm` provider gives a finished feature or epic to its assignee as a review. When the review adds a ticket, the feature stays open, and the review starts again after that ticket.
 - **W16.** With `max_turns`, a ticket that agents took more often starts no session and waits for a person. The count starts again after a person clears the flag.
 - **W17.** With `max_cost`, the worker stops after the ticket that reaches this cost. A session without a cost gives a warning.
@@ -235,7 +244,18 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 - **M3.** An unknown alias stops the command before a session starts and before a board changes. The message names the file, the key and the available aliases.
 - **M4.** A value in `models.yml` has the form `provider/model` or `provider/model#effort`. An alias has only letters, digits, "-" and "_", and it cannot name a different alias.
 
-### 5.8 Records
+### 5.8 Conversations
+
+- **C1.** At the end of a session, the tool writes each conversation to `.asm/conversations/index.yml`. An entry has the id, the title, a synopsis, the session type and the start time. The last conversation is first. Without a title from OpenCode, the title is the first line of the first request.
+- **C2.** `.asm/conversations/<id>.yml` lists the documents that the agent and its sub-agents read and changed with the file tools.
+- **C3.** A conversation that continues keeps one entry and its start time, and its documents add up. Sessions that end at the same time lose no entry. A session in a worktree writes to the index of the main checkout.
+- **C4.** No guardrail and no worker deletes or restores the index.
+- **C5.** Git ignores the index.
+- **C6.** `synopsis_model` in `config.yml` selects the model of the synopsis, as a model or as an alias. The default is the model of the session. The model gets short texts and not the full conversation. An error of the synopsis or of the index does not change the result of the session.
+- **C7.** An entry has the ids of its issues on the board. These are the ticket of the worker, and the issues that the agent names in `light-plan` calls or `lpm` commands. The issues that the agent creates are also in the entry. A text that is not the id of an issue on the board is not in the entry. Without a board, the entry has only the ticket of the worker.
+- **C8.** The worker gives the ids of the conversations to the provider in `conversations`, with `complete` and with `fail`. The `lpm` provider writes them in its comment on the ticket.
+
+### 5.9 Records
 
 - **R1.** Each session appends one JSON record to a log outside the project folder. The record contains the session type, the model, the duration, the cost, the tokens, the tools, the skills, the sub-agents and the guardrail results.
 - **R2.** `asm stats` prints totals for each session type and model.

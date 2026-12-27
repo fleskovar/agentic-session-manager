@@ -94,6 +94,22 @@ describe('lpm provider', { concurrency: 5 }, () => {
     assert.deepEqual(comments('T-4'), ['Junior: I added a file.\n\nCommit: abc123'])
   })
 
+  test('C8: the comment of a ticket has the ids of its conversations, when it is complete and when it fails', async () => {
+    const { call, comments } = createBoard()
+    await call('next')
+    await call('fail', { ...FAILURE, action: 'retry', conversations: ['ses_1', 'ses_2'] })
+    await call('complete', { ticket: 'T-4', report: 'I added a file.', commit: 'abc123', conversations: ['ses_3'] })
+    assert.match(comments('T-4')[0] ?? '', /\n\nConversation: ses_1, ses_2$/)
+    assert.equal(comments('T-4')[1], 'Junior: I added a file.\n\nCommit: abc123\n\nConversation: ses_3')
+  })
+
+  test('C8: a failure without a session gives a comment without a conversation', async () => {
+    const { call, comments } = createBoard()
+    await call('next')
+    await call('fail', { ...FAILURE, conversations: [] })
+    assert.doesNotMatch(comments('T-4')[0] ?? '', /Conversation/)
+  })
+
   test('W8: an escalation to an agent gives the ticket to that agent, who gets it with the history', async () => {
     const { call, issue, comments } = createBoard()
     await call('next')

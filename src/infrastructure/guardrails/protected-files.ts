@@ -1,6 +1,7 @@
 import { copyFileSync, existsSync, globSync, lstatSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, normalize } from 'node:path'
 import { z } from 'zod'
+import { CONVERSATIONS_FOLDER } from '../../domain/conversation.ts'
 import { ALLOW, block, checkedOptions, type GuardrailContext, type GuardrailEvent, type GuardrailResult, type Hook } from '../../domain/guardrail.ts'
 import { BuiltInGuardrail } from './built-in-guardrail.ts'
 
@@ -46,7 +47,9 @@ function restoreFiles(context: GuardrailContext): string[] {
 function matchingFiles({ project, options }: GuardrailContext): string[] {
   const { files } = checkedOptions<ProtectedFilesOptions>(options)
   const exclude = (path: string) => IGNORED_FOLDERS.has(path.split('/').at(-1) ?? '')
-  return globSync(files, { cwd: project, exclude }).filter((file) => lstatSync(join(project, file)).isFile()).sort()
+  // A different session can write the index of the conversations at each time, and that is not a change of this agent.
+  const isInIndex = (file: string) => normalize(file).startsWith(join(CONVERSATIONS_FOLDER, '/'))
+  return globSync(files, { cwd: project, exclude }).filter((file) => !isInIndex(file) && lstatSync(join(project, file)).isFile()).sort()
 }
 
 function hasSameContent(file: string, original: string): boolean {

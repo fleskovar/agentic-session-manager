@@ -1,6 +1,6 @@
 # Agent sessions
 
-A person starts an OpenCode agent with the model, the assets and the permissions of a session type. The project files do not change, so a person can try a new set of assets without risk to the present set.
+A person starts an OpenCode agent with the model, the assets and the permissions of a session type. The project files do not change, except the [conversation index](conversations.md). Thus a person can try a new set of assets without risk to the present set.
 
 ## Behavior
 
@@ -28,6 +28,7 @@ A person starts an OpenCode agent with the model, the assets and the permissions
 - `setup` commands run in the project folder before the agent. A command that fails stops the start.
 - `--overrides-file` replaces the full value of each key that the file contains, after the flavors.
 - The tool deletes the session folder at the end. `--keep` keeps it.
+- At the end, the tool adds the conversation to the [conversation index](conversations.md).
 - Sessions can run at the same time. The first session on a computer creates the OpenCode database, and other sessions wait for it.
 - An invalid file, an unknown name, a missing account, a missing package or a model that is not available gives exit code 1.
 

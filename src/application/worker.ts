@@ -4,6 +4,7 @@ import type { PermissionRule, SessionOverrides, SessionResult, SessionType } fro
 import type { FailureAction, Ticket, TicketProvider } from '../domain/ticket.ts'
 import { UserError } from '../domain/user-error.ts'
 import type { WorkerConfig } from '../domain/worker.ts'
+import type { ConversationIndex } from '../infrastructure/conversation-index.ts'
 import { GuardrailCatalog } from '../infrastructure/guardrails/guardrail-catalog.ts'
 import { Repository, type StartState } from '../infrastructure/repository.ts'
 import { Provider } from '../infrastructure/tickets/provider.ts'
@@ -49,6 +50,7 @@ export interface WorkerOptions {
   worker: WorkerConfig
   sessionType: SessionType
   tools: Record<string, string>
+  index: ConversationIndex
 }
 
 /** Why the agent did not complete a ticket. */
@@ -86,6 +88,7 @@ interface TicketOutcome {
   report: string
   /** The state after the setup commands. */
   start: StartState
+  conversations: string[]
 }
 
 interface SessionSetup {
@@ -146,18 +149,18 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
     log(`${ticket.id}: ${ticket.title}`)
     if (worker.max_turns !== undefined) {
       if (ticket.turns === undefined) {
-        return giveBack(ticket, repository.state(), '', new Retry('The worker has "max_turns", but the provider returned a ticket without "turns".', 1))
+        return giveBack(ticket, { start: repository.state(), report: '', conversations: [] }, new Retry('The worker has "max_turns", but the provider returned a ticket without "turns".', 1))
       }
       if (ticket.turns > worker.max_turns) return askPerson(ticket, ticket.turns - 1)
     }
-    const { failure, report, start } = await workOn(ticket)
-    return failure ? giveBack(ticket, start, report, failure) : finish(ticket, start, report)
+    const outcome = await workOn(ticket)
+    return outcome.failure ? giveBack(ticket, outcome, outcome.failure) : finish(ticket, outcome)
   }
 
   /** Without a next owner, the ticket waits for a person. A different agent would only take another turn. */
   async function askPerson(ticket: Ticket, turns: number): Promise<undefined> {
     const message = `This ticket reached the limit "max_turns" of the worker. Agents took it ${turns} times and did not complete it. A person must decide how to continue. The count starts again when the person clears the flag.`
-    await callUntilDone(`fail ${ticket.id}`, () => provider.fail({ ticket: ticket.id, message, report: '', action: 'escalate' }))
+    await callUntilDone(`fail ${ticket.id}`, () => provider.fail({ ticket: ticket.id, message, report: '', conversations: [], action: 'escalate' }))
     log(`${ticket.id}: no session, because the ticket reached "max_turns".`)
   }
 
@@ -170,40 +173,41 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
       runSetupCommands(sessionType.setup, project)
       // A setup command can update the branch, and those commits are not the work of this ticket.
       start = repository.state()
-      const session = await runSession({ project, ticket: ticket.id, prompt: ticket.prompt + WORKER_RULES, tools: options.tools, keepFolder: false, canAskForHelp: true, signal, sessionType: { ...sessionType, setup: [] }, guardrails })
+      const session = await runSession({ project, ticket: ticket.id, prompt: ticket.prompt + WORKER_RULES, tools: options.tools, index: options.index, keepFolder: false, canAskForHelp: true, signal, sessionType: { ...sessionType, setup: [] }, guardrails })
       cost += session.cost
       if (worker.max_cost !== undefined && session.cost === 0) {
         log(`${ticket.id}: the session reported no cost, so "max_cost" cannot limit it. OpenCode possibly has no price for the model.`)
       }
-      return { failure: findFailure(session, { isInterrupted: interrupt.signal.aborted, isLate: timeout.aborted }), report: session.report, start }
+      return { failure: findFailure(session, { isInterrupted: interrupt.signal.aborted, isLate: timeout.aborted }), report: session.report, start, conversations: session.conversations }
     } catch (error) {
       if (!(error instanceof UserError)) log(String(error instanceof Error ? error.stack : error))
       const message = `The session did not start: ${error instanceof Error ? error.message : error}`
-      return { failure: new Retry(message, interrupt.signal.aborted ? 0 : 1), report: '', start }
+      return { failure: new Retry(message, interrupt.signal.aborted ? 0 : 1), report: '', start, conversations: [] }
     }
   }
 
-  async function finish(ticket: Ticket, start: StartState, report: string): Promise<number | undefined> {
+  async function finish(ticket: Ticket, outcome: TicketOutcome): Promise<number | undefined> {
+    const { start, report, conversations } = outcome
     let commit: string | undefined
     if (worker.commit) {
       try {
         commit = repository.commit(start, `${ticket.id}: ${ticket.title}`)
       } catch (error) {
         const message = `The worker cannot commit the changes. ${error instanceof Error ? error.message : error}`
-        return giveBack(ticket, start, report, new Escalate(message))
+        return giveBack(ticket, outcome, new Escalate(message))
       }
     }
-    await callUntilDone(`complete ${ticket.id}`, () => provider.complete({ ticket: ticket.id, report, commit }))
+    await callUntilDone(`complete ${ticket.id}`, () => provider.complete({ ticket: ticket.id, report, conversations, commit }))
     log(`${ticket.id}: complete${commit ? `, commit ${commit.slice(0, 10)}` : ''}`)
     if (worker.commit || !repository.changes()) return undefined
     log('The worker stops, because "commit" is false and the folder has changes to review.')
     return 0
   }
 
-  async function giveBack(ticket: Ticket, start: StartState, report: string, { message, action, exitCode }: Unfinished): Promise<number | undefined> {
+  async function giveBack(ticket: Ticket, { start, report, conversations }: TicketOutcome, { message, action, exitCode }: Unfinished): Promise<number | undefined> {
     const branch = repository.saveAndRestore(start, ticket.id, `${ticket.id}: unfinished work`)
     await callUntilDone(`fail ${ticket.id}`, () =>
-      provider.fail({ ticket: ticket.id, message, report, branch, action, escalate: action === 'escalate' ? worker.escalate : undefined }))
+      provider.fail({ ticket: ticket.id, message, report, conversations, branch, action, escalate: action === 'escalate' ? worker.escalate : undefined }))
     log(`${ticket.id}: not complete${branch ? `, changes in ${branch}` : ''}. ${message}`)
     return exitCode
   }

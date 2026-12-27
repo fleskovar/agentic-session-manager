@@ -65,3 +65,14 @@ test('new files are permitted by default, and "new_files: delete" deletes them',
     assert.equal(existsSync(file('tests/new.test.ts')), remains)
   }
 })
+
+test('C4: an index that a different session writes is not a change, also with a pattern that contains its folder', async () => {
+  const { engine, file } = await protect(['.asm/**'], { new_files: 'delete' })
+  mkdirSync(file('.asm/conversations'), { recursive: true })
+  writeFileSync(file('.asm/conversations/index.yml'), 'index')
+  writeFileSync(file('.asm/new.yml'), 'rule')
+  const result = await engine.afterTool('shell', {})
+  assert.match(isBlocked(result) ? result.reason : '', /- \.asm\/new\.yml\n(?!- )/)
+  assert.equal(existsSync(file('.asm/new.yml')), false)
+  assert.equal(content(file('.asm/conversations/index.yml')), 'index')
+})

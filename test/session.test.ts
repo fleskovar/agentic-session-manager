@@ -137,9 +137,9 @@ flavors:
   })
 
   // S3, S6
-  test('a session leaves no file in the project and deletes its folder', async () => {
+  test('a session leaves no file in the project, except the index of the conversations, and deletes its folder', async () => {
     const { project, temporary, run } = createProject()
-    const status = () => execFileSync('git', ['status', '--short', '--ignored', '--untracked-files=all'], { cwd: project, encoding: 'utf8' })
+    const status = () => execFileSync('git', ['status', '--short', '--ignored', '--untracked-files=all', '--', '.', ':(exclude).asm/conversations'], { cwd: project, encoding: 'utf8' })
     const before = status()
     const result = await run('prompt-clean')
     assert.equal(result.code, 0, result.stderr)

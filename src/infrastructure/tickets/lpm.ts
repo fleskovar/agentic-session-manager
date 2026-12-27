@@ -99,8 +99,8 @@ class Board implements TicketProvider {
   }
 
   async complete(completion: Completion): Promise<void> {
-    const { ticket, report, commit } = completion
-    this.#comment(ticket, [report || 'The work is complete.', commit && `Commit: ${commit}`])
+    const { ticket, report, conversations, commit } = completion
+    this.#comment(ticket, [report || 'The work is complete.', commit && `Commit: ${commit}`, conversationLine(conversations)])
     const board = this.#load()
     // The reviewer added a correction, so the board offers the review again when the correction is done.
     if (isReopened(board, this.#issue(board, ticket))) return
@@ -110,8 +110,8 @@ class Board implements TicketProvider {
   }
 
   async fail(failure: Failure): Promise<void> {
-    const { ticket, message, report, branch, action, escalate } = failure
-    const comment = [message, report && `Last message of the agent:\n\n${report}`, branch && `The changes are in the local branch \`${branch}\`.`]
+    const { ticket, message, report, conversations, branch, action, escalate } = failure
+    const comment = [message, report && `Last message of the agent:\n\n${report}`, branch && `The changes are in the local branch \`${branch}\`.`, conversationLine(conversations)]
     const status = this.#returnStatus(ticket)
     if (action === 'retry') {
       this.#comment(ticket, comment)
@@ -205,6 +205,11 @@ class Board implements TicketProvider {
 function isReopened(board: LoadedBoard, issue: Issue): boolean {
   const hasChildren = childrenOf(board.issues, issue).length > 0
   return isGatedType(board.config, issue.type) && hasChildren && issue.status !== reviewWorkStatusId(board.config)
+}
+
+/** A reader finds the conversation with this id in the index, or with "opencode session export". */
+function conversationLine(conversations: readonly string[] = []): string | undefined {
+  return conversations.length > 0 ? `Conversation: ${conversations.join(', ')}` : undefined
 }
 
 function joinParts(parts: (string | undefined)[]): string {

@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { parse } from 'yaml'
 import { startFakeModel, type FakeModel } from './fake-model.ts'
 import { createSessionProject } from './session-project.ts'
 
@@ -74,6 +75,29 @@ describe('worker', { concurrency: 4 }, () => {
     assert.equal(calls()[1]?.commit, git('rev-parse', 'main').trim())
     assert.doesNotMatch(model.sentText('echo two > two.txt'), /one\.txt/)
     assert.deepEqual(readdirSync(temporary).filter((name) => name.startsWith('asm-session')), [])
+  })
+
+  test('C4, C5: a worker adds the conversation of each ticket to the index, and no commit contains the index', async () => {
+    const { start, project, subjects, git } = createWorker({ tickets: [{ id: 'T-1', run: 'echo one > one.txt' }, { id: 'T-2', run: 'echo two > two.txt' }] })
+    const { code, stderr } = await start()
+    assert.equal(code, 0, stderr)
+    assert.equal(readFileSync(join(project, '.asm/conversations/index.yml'), 'utf8').match(/^- id: ses_/gm)?.length, 2)
+    assert.equal(subjects().length, 3)
+    assert.doesNotMatch(git('ls-files'), /conversations/)
+  })
+
+  test('C7, C8: the index names the ticket, and the provider gets the conversation, also when the ticket fails', async () => {
+    const { start, project, calls } = createWorker({
+      settings: 'guardrails: [check]\n',
+      files: STOP_GUARDRAIL('test ! -e bad.txt'),
+      tickets: [{ id: 'T-1', run: 'echo bad > bad.txt' }, { id: 'T-2', run: 'echo good > good.txt' }],
+    })
+    const { code, stderr } = await start()
+    assert.equal(code, 0, stderr)
+    const entries = parse(readFileSync(join(project, '.asm/conversations/index.yml'), 'utf8')) as { id: string; issues: string[] }[]
+    const [second, first] = entries
+    assert.deepEqual(entries.map(({ issues }) => issues), [['T-2'], ['T-1']])
+    assert.deepEqual(calls().map(({ operation, conversations }) => [operation, conversations]), [['fail', [first?.id]], ['complete', [second?.id]]])
   })
 
   test('W6: the worker does not start with uncommitted changes', async () => {
@@ -279,7 +303,7 @@ describe('worker', { concurrency: 4 }, () => {
 
     assert.equal(code, 1)
     assert.match(stderr, /"turns"/)
-    assert.deepEqual(calls().map(({ operation, ticket, action }) => [operation, ticket, action]), [['fail', 'T-1', 'retry']])
+    assert.deepEqual(calls().map(({ operation, ticket, action, conversations }) => [operation, ticket, action, conversations]), [['fail', 'T-1', 'retry', []]])
   })
 
   // Each ticket needs two answers of the model, so it costs 0.04 USD. The title of the session uses a model without a price.

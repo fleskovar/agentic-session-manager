@@ -10,6 +10,7 @@ A person gives names to models in one file, and the session types use the names.
   - `model` and `opencode.agents.<name>.model` of a session type
   - `route` of a worker file or of a squad file
   - the file of `--overrides-file`
+  - `synopsis_model` in `.asm/config.yml`
 - A text with `/` is a model. A text without `/` is an alias.
 - An `effort` in the same file as the alias has priority over the effort of the alias.
 - An alias in a route or in an overrides file replaces the model of the session type. The effort of the alias replaces the effort too.
@@ -20,7 +21,7 @@ A person gives names to models in one file, and the session types use the names.
 ## Code
 
 - `src/domain/model-aliases.ts`, `ModelAliases`: replaces the aliases.
-- `src/infrastructure/settings.ts`, `loadModelAliases`: reads and checks the file. `loadSessionType` and `applyOverrides` use it.
+- `src/infrastructure/settings.ts`, `loadModelAliases`: reads and checks the file. `loadSessionType`, `applyOverrides` and `loadProjectConfig` use it.
 - `src/infrastructure/tickets/worker-file.ts`, `loadWorker`, and `src/infrastructure/tickets/squad-file.ts`, `SquadFile`: the aliases of the routes.
 - Tests: `test/model-aliases.test.ts`
 

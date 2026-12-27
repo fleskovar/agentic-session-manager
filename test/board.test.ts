@@ -4,6 +4,7 @@ import { homedir } from 'node:os'
 import { join, relative } from 'node:path'
 import { describe, test } from 'node:test'
 import { loadSessionType } from '../src/infrastructure/settings.ts'
+import { BoardIssues } from '../src/infrastructure/tickets/board-issues.ts'
 import { BoardLocation } from '../src/infrastructure/tickets/board-location.ts'
 import { loadWorker } from '../src/infrastructure/tickets/worker-file.ts'
 import { createFolder, sessionFile } from './support.ts'
@@ -29,6 +30,24 @@ function withVariable(value: string | undefined, action: () => void): string | u
     set(before)
   }
 }
+
+describe('board issues', () => {
+  test('C7: only the ids of issues stay, each one time and as the board writes it', () => {
+    const board = createBoard()
+    const lpm = (...args: string[]) => execFileSync(LPM, args, { cwd: board, env: { ...process.env, LPM_HOME }, stdio: 'ignore' })
+    lpm('new', 'program', 'Program')
+    lpm('new', 'person', 'Ana')
+    withVariable(join(board, '.lpm'), () => assert.deepEqual(new BoardIssues().existing(['UTF-8', 't-1', 'T-1', 'T-2', 'RS-1']), ['T-1']))
+  })
+
+  test('C7: without a shared board, no text is an issue', () => {
+    withVariable(undefined, () => assert.deepEqual(new BoardIssues().existing(['T-1']), []))
+  })
+
+  test('C7: a board with an error gives no issue, and does not stop the session', () => {
+    withVariable(createFolder({}), () => assert.deepEqual(new BoardIssues().existing(['T-1']), []))
+  })
+})
 
 describe('board location', () => {
   const [project, other, third] = [createBoard(), createBoard(), createBoard()]

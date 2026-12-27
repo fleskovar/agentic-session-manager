@@ -48,6 +48,8 @@ export interface SessionType extends SessionSettings {
   readonly flavors: Record<string, SessionLayer>
   /** The name with the selected flavors. */
   readonly reference: SessionReference
+  /** The model of `synopsis_model` in config.yml, with its effort. */
+  readonly synopsisModel?: string
 }
 
 export interface SessionResult {
@@ -61,6 +63,8 @@ export interface SessionResult {
   report: string
   /** In US dollars. It is 0 when OpenCode has no price for the model. */
   cost: number
+  /** The ids of the conversations. */
+  conversations: string[]
 }
 
 /** What the agent did in a session. The plugin writes it, and the tool reads it after OpenCode ends. */

@@ -74,7 +74,7 @@ Both settings are optional. Without them, the worker has no limit.
 ## Rules
 
 - The worker saves changes before it restores the folder. It does not use `git reset --hard` or `git clean`.
-- The worker protects `.asm/`. Without this rule, the agent could change the checks of its own work.
+- The worker protects `.asm/`, except the [conversation index](conversations.md). Without this rule, the agent could change the checks of its own work.
 - A push must be a deliberate decision. Thus only a rule that names `git push` allows it.
 - The lpm provider does not flag a ticket for an agent, because `lpm` offers no flagged ticket.
 - The limit `max_turns` goes to a person and not to the next agent, because an agent would only take another turn.

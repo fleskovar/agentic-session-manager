@@ -6,11 +6,14 @@ import type { EngineOutcome, GuardrailFailure, GuardrailSettings } from '../doma
 import { SessionModels, type AgentSettings } from '../domain/session-models.ts'
 import type { PermissionRule, SessionResult, SessionType } from '../domain/session.ts'
 import { UserError } from '../domain/user-error.ts'
+import type { ConversationIndex } from '../infrastructure/conversation-index.ts'
 import { readActivity, totalUsage } from '../infrastructure/opencode/activity.ts'
 import { toOpenCodeAgent } from '../infrastructure/opencode/agent-file.ts'
+import { ConversationLog } from '../infrastructure/opencode/conversation-log.ts'
 import { prepareDatabase } from '../infrastructure/opencode/database.ts'
 import { OpenCode } from '../infrastructure/opencode/open-code.ts'
 import { saveRecord } from '../infrastructure/records.ts'
+import { BoardIssues } from '../infrastructure/tickets/board-issues.ts'
 import { AgentPackage } from './agent-package.ts'
 import { GuardrailEngine, readOutcome } from './guardrail-engine.ts'
 
@@ -24,18 +27,30 @@ export interface SessionOptions {
   sessionType: SessionType
   guardrails: GuardrailSettings[]
   tools: Record<string, string>
+  /** Gets the conversations of the session. */
+  index: ConversationIndex
   /** With a prompt, the agent does one task with no person present. Without it, OpenCode opens its interface. */
   prompt?: string
   keepFolder: boolean
   /** Adds a tool that lets the agent give the task to a different agent or person. */
   canAskForHelp?: boolean
-  /** The id of the ticket, for the record of the session. */
+  /** The id of the ticket, for the record of the session and for the index. */
   ticket?: string
   /** Stops OpenCode when it aborts. */
   signal?: AbortSignal
 }
 
-export async function runSession({ project, sessionType, guardrails, tools, prompt, keepFolder, canAskForHelp = false, ticket, signal }: SessionOptions): Promise<SessionResult> {
+/** What the plugin in the OpenCode process needs. */
+export interface PluginSettings {
+  /** The folder of the guardrails in the session folder. */
+  engineFolder: string
+  /** The folder where the agent works. */
+  project: string
+  /** The model that writes the synopsis of each conversation. */
+  synopsisModel: string
+}
+
+export async function runSession({ project, sessionType, guardrails, tools, index, prompt, keepFolder, canAskForHelp = false, ticket, signal }: SessionOptions): Promise<SessionResult> {
   const folder = mkdtempSync(join(tmpdir(), `asm-session-${sessionType.name}-`))
   const start = new Date()
   try {
@@ -43,19 +58,27 @@ export async function runSession({ project, sessionType, guardrails, tools, prom
     runSetupCommands(sessionType.setup, project)
     const engineFolder = join(folder, 'guardrails')
     await startGuardrails(engineFolder, { project, canAskForHelp, tools, guardrails })
-    writePlugins(configFolder, engineFolder, sessionType)
+    writePlugins(configFolder, { engineFolder, project, synopsisModel: sessionType.synopsisModel ?? new SessionModels(sessionType).reference() }, sessionType)
     await prepareDatabase(OpenCode.path, OpenCode.version)
     const exitCode = await startOpenCode({ project, sessionType, prompt, configFolder, signal })
     const outcome = readOutcome(engineFolder)
     const failures = guardrailFailures(outcome, guardrails, { exitCode, isUnattended: prompt !== undefined })
     const activity = readActivity(folder)
+    const conversations = new ConversationLog(folder, project).conversations()
     try {
       saveRecord({ start, project, sessionType, ticket, exitCode, failures: failures.map(({ name }) => name), outcome, activity })
     } catch (error) {
       // The result of the agent is more important than its record.
       console.error(`Warning: cannot save the record of the session. ${error instanceof Error ? error.message : error}`)
     }
-    return { exitCode, failures, helpRequest: outcome.helpRequest, report: activity.report, cost: totalUsage(activity, 'cost') }
+    try {
+      const board = new BoardIssues()
+      const linked = conversations.map((conversation) => ({ ...conversation, issues: [...(ticket ? [ticket] : []), ...board.existing(conversation.issues ?? [])] }))
+      await index.save(linked, sessionType, start)
+    } catch (error) {
+      console.error(`Warning: cannot add the session to the index of the conversations. ${error instanceof Error ? error.message : error}`)
+    }
+    return { exitCode, failures, helpRequest: outcome.helpRequest, report: activity.report, cost: totalUsage(activity, 'cost'), conversations: conversations.map(({ id }) => id) }
   } finally {
     if (keepFolder) console.error(`Session folder: ${folder}`)
     else rmSync(folder, { recursive: true, force: true })
@@ -165,10 +188,10 @@ async function startGuardrails(engineFolder: string, settings: Parameters<typeof
 }
 
 /** OpenCode loads each file in the folder "plugins" of its configuration folder as a plugin. */
-function writePlugins(configFolder: string, engineFolder: string, sessionType: SessionType): void {
+function writePlugins(configFolder: string, settings: PluginSettings, sessionType: SessionType): void {
   const plugins = join(configFolder, 'plugins')
   mkdirSync(plugins, { recursive: true })
-  const source = `import { createPlugin } from ${JSON.stringify(PLUGIN_SOURCE)}\nexport default createPlugin(${JSON.stringify(engineFolder)})\n`
+  const source = `import { createPlugin } from ${JSON.stringify(PLUGIN_SOURCE)}\nexport default createPlugin(${JSON.stringify(settings)})\n`
   writeFileSync(join(plugins, 'agentic-session-manager.ts'), source)
 
   // A copy of the file could not import the files beside the original. The prefix keeps the plugin of the tool.

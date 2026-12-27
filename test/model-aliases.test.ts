@@ -26,6 +26,22 @@ function modelOf({ model, effort }: { model?: string; effort?: string }): string
   return `${model}#${effort}`
 }
 
+describe('synopsis_model in config.yml', () => {
+  const load = (config: string) => loadSessionType(createProject('model: a/b', { '.asm/config.yml': config }), 'dev')
+
+  // C6
+  test('is an alias or a model, and each session type gets the model', () => {
+    assert.equal(load('synopsis_model: search').synopsisModel, 'opencode/ember#max')
+    assert.equal(load('synopsis_model: other/small').synopsisModel, 'other/small')
+    assert.equal(load('tools: {}').synopsisModel, undefined)
+  })
+
+  // C6
+  test('with an unknown alias names the file, the key and the available aliases', () => {
+    assert.throws(() => load('synopsis_model: serch'), /config\.yml.*\n.*synopsis_model: "serch".*smart, cheap, search/)
+  })
+})
+
 describe('an alias in a session type', () => {
   const load = (session: string) => loadSessionType(createProject(session), 'dev')
 

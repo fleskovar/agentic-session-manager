@@ -14,6 +14,8 @@ export interface TicketReport {
   ticket: string
   /** The last message of the agent. */
   report: string
+  /** The ids of the conversations about the ticket. The list is empty when no session started. */
+  conversations: string[]
 }
 
 export interface Completion extends TicketReport {
