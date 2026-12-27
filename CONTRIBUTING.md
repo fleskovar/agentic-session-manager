@@ -31,6 +31,7 @@ npm test
 | `src/infrastructure` | The contact with files, git, OpenCode, `apm` and the board |
 | `src/domain` | The types that all layers share |
 | `templates` | The ready-made session types, guardrails, workers and squads |
+| `packages/asm` | The `apm` package with the skills for agents |
 | `test` | The tests |
 
 A file imports only from its own layer or from a lower one. `test/layers.test.ts` checks the imports. The folder `.cdec` has the same rules for the types. To check them, install [`cdec`](https://github.com/fleskovar/code-constraints) and run `cdec check`.

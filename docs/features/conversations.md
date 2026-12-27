@@ -27,7 +27,7 @@ A person or an agent finds an earlier conversation of the project by its title, 
 - A session in a worktree writes to the index of the main checkout.
 - Git ignores the folder, because the text of a conversation is only on this computer.
 - If the tool cannot write the index, it prints a warning. The result of the session does not change.
-- To read the full text of a conversation, use `opencode session export <id>`.
+- To read the full text of a conversation, use `opencode session export --standalone <id>`.
 
 ## Code
 
@@ -52,6 +52,7 @@ A person or an agent finds an earlier conversation of the project by its title, 
 
 ## Related
 
+- [Skills for agents](agent-skills.md): the skill that searches the index and reads a conversation.
 - [Worker](worker.md): the tickets that get the id of their conversation.
 - [Agent sessions](agent-sessions.md): the sessions that write the index.
 - [Session statistics](statistics.md): the cost of a synopsis is not a part of the statistics.

@@ -255,7 +255,16 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 - **C7.** An entry has the ids of its issues on the board. These are the ticket of the worker, and the issues that the agent names in `light-plan` calls or `lpm` commands. The issues that the agent creates are also in the entry. A text that is not the id of an issue on the board is not in the entry. Without a board, the entry has only the ticket of the worker.
 - **C8.** The worker gives the ids of the conversations to the provider in `conversations`, with `complete` and with `fail`. The `lpm` provider writes them in its comment on the ticket.
 
-### 5.9 Records
+### 5.9 Skills for agents
+
+- **K1.** The folder `packages/asm` of the tool is an `apm` package. A session type and a project can install it.
+- **K2.** The skill `asm-conversations` finds a conversation in the index. Its script prints the texts of the conversation and one line for each tool call. An id that the computer does not have gives exit code 1.
+- **K3.** `asm apm install` installs the package in the project of the current folder. The targets are those of `apm.yml` and of `--target`, and the command adds the new ones to `apm.yml`. Without targets, it uses the harnesses that `apm` finds. If there is none, it stops with exit code 1. The ready-made session types run this command in `apm_commands`.
+- **K4.** `apm.yml` records the path of the package in the installed `asm`: with `./` in the project, with `~/` below the home folder, and absolute in other cases. An `asm` in a temporary cache does not install its package.
+- **K5.** An install replaces the package of an `asm` in a different folder. The tool first tries the install in an empty folder, so a failed trial does not change the project.
+- **K6.** `asm apm uninstall` removes the skills and the entry in `apm.yml`. If there is no entry, it stops with exit code 1.
+
+### 5.10 Records
 
 - **R1.** Each session appends one JSON record to a log outside the project folder. The record contains the session type, the model, the duration, the cost, the tokens, the tools, the skills, the sub-agents and the guardrail results.
 - **R2.** `asm stats` prints totals for each session type and model.

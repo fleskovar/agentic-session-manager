@@ -13,6 +13,7 @@ instructions: |
 apm:
   - fleskovar/agent_assets/packages/dev-flow-plan                      # specifications, tickets and research
   - fleskovar/agent_assets/packages/dev-flow-deliver                   # architecture reviews and safe migrations
+apm_commands: [asm apm install]             # the skills of asm, for example to look up an earlier conversation
 permissions:
   - { action: edit, resource: "*", effect: deny }
   - { action: edit, resource: "docs/*", effect: allow }       # also the folders in docs

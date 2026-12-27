@@ -13,6 +13,7 @@ instructions: |
   In your last message, name the cause, its proof, the correction and each open problem.
 apm:
   - fleskovar/agent_assets/packages/software-developer                 # contains bug-fix-workflow and root-cause-analysis
+apm_commands: [asm apm install]             # the skills of asm, for example to look up an earlier conversation
 permissions:
   - { action: shell, resource: "git push *", effect: deny }
   - { action: shell, resource: "gh *", effect: deny }

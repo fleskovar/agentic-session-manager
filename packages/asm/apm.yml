@@ -1,0 +1,8 @@
+name: asm
+version: 0.1.0
+description: >-
+  Skills for agents in a project that uses the Agentic Session Manager (asm): find an earlier
+  conversation of the project by its ticket, its subject or its documents, and read it.
+author: fleskovar
+license: MIT
+includes: auto

@@ -9,7 +9,7 @@ import { readYaml } from './settings.ts'
 
 const HEADER = `# The conversations of this project, the last one first. asm writes this file.
 # <id>.yml in this folder lists the documents of a conversation.
-# To read the full text: opencode session export <id>
+# To read the full text: opencode session export --standalone <id>
 `
 
 /** One entry of index.yml. */

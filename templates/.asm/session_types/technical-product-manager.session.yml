@@ -18,6 +18,7 @@ apm:
   - fleskovar/agent_assets/packages/dev-flow-plan                      # grill-me, grill-with-docs, research, specifications and tickets
   - fleskovar/agent_assets/packages/product-management
   - fleskovar/agent_assets/packages/product-management-artifacts       # PRDs, user stories and roadmaps
+apm_commands: [asm apm install]             # the skills of asm, for example to look up an earlier conversation
 permissions:
   - { action: edit, resource: "*", effect: deny }
   - { action: edit, resource: "docs/*", effect: allow }       # also the folders in docs

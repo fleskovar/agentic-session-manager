@@ -12,7 +12,8 @@ instructions: |
   In your last message, name the changed behaviour, the tests that you ran and each open problem.
 apm:
   - fleskovar/agent_assets/packages/software-developer
-# apm_commands: [cdec apm install]           # for a tool that installs its own agent package. The tool must be in PATH
+apm_commands: [asm apm install]             # the skills of asm, for example to look up an earlier conversation
+# A different tool can add its agent package too, for example [asm apm install, cdec apm install]. The tool must be in PATH.
 permissions:
   - { action: shell, resource: "git push *", effect: deny }
   - { action: shell, resource: "gh *", effect: deny }

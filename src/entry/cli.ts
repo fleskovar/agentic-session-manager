@@ -6,6 +6,7 @@ import { GuardrailPackages } from '../application/guardrail-packages.ts'
 import { ModelAccess } from '../application/model-access.ts'
 import { HUMAN_SUPERVISOR, ProjectSetup } from '../application/project-setup.ts'
 import { runSession } from '../application/session.ts'
+import { SkillPackage } from '../application/skill-package.ts'
 import { SquadRunner } from '../application/squad-runner.ts'
 import { runWorker } from '../application/worker.ts'
 import { createWorktree, findSettings, findWorktree, mainProjectFolder, workspaceFolder } from '../application/worktree.ts'
@@ -54,6 +55,9 @@ const USAGE = `Usage
   asm guardrails install                Install the packages of the guardrails that the project does not have. The start of
                                         an agent also asks for them
   asm guardrails prune                  Delete the packages that the tool installed and that no guardrail needs
+  asm apm install                       Install the skills of asm in this project, for its agents. Run it again after each
+                                        upgrade of asm. The program apm must be in PATH
+  asm apm uninstall                     Remove the skills of asm from this project
   asm run <worker>                      Do the tickets of a worker file with no person present. For one agent of a squad:
                                         asm run <squad>/<agent>
   asm provider lpm <operation>          Get or close a ticket on a light-plan board. A worker uses this command
@@ -70,6 +74,8 @@ Options
   --person <id>                  The person on the board who decides for the squad. The default is "Human Supervisor"
   --board <path>                 The light-plan board of a new squad, for its squad file. A relative path starts from the
                                  project folder. The default is LPM_BOARD_PATH, or the board of the project
+  --target <names>               The harnesses that get the skills of asm, for example claude,opencode. The default is the
+                                 targets in apm.yml, or the harnesses that apm finds in the project
   -i, --interactive              Ask questions, and write the answers in the new worker file
   --test-command <command>       The command for the guardrail "tests" of a ready-made session type
   -y, --yes                      Do not ask questions: agree, and use the test command that the tool finds
@@ -160,6 +166,16 @@ async function main(argv: string[]): Promise<number> {
     const person: Person = values.yes ? { isPresent: true, confirm: async () => true } : terminal
     const packages = new GuardrailPackages(new GuardrailCatalog(project).loadAll(), loadProjectConfig(project), project, person)
     await (command === 'install' ? packages.install() : packages.prune())
+    return 0
+  }
+  if (group === 'apm' && command === 'install') {
+    const path = new SkillPackage(process.cwd()).install(values.target.flatMap((names) => names.match(/[^\s,]+/g) ?? []))
+    console.log(`apm.yml reads the skills of asm from ${path}\nAfter each upgrade of asm, run "asm apm install" in this project.`)
+    return 0
+  }
+  if (group === 'apm' && command === 'uninstall') {
+    new SkillPackage(process.cwd()).uninstall()
+    console.log('Removed the skills of asm from this project.')
     return 0
   }
   if (group === 'worktree' && command === 'new' && name) {
@@ -295,6 +311,7 @@ function parseArguments(argv: string[]) {
         'no-link': { type: 'boolean', default: false },
         person: { type: 'string' },
         board: { type: 'string' },
+        target: { type: 'string', multiple: true, default: [] },
         interactive: { type: 'boolean', short: 'i', default: false },
         'test-command': { type: 'string' },
         yes: { type: 'boolean', short: 'y', default: false },

@@ -139,6 +139,7 @@ Some tools install their own skills, sub-agents and instructions with a command.
 
 ```yaml
 apm_commands:
+  - asm apm install                   # the skills of asm. The ready-made types have this line
   - cdec apm install
   - lpm apm install --type developer
 ```

@@ -115,7 +115,7 @@ Then the tool corrects four differences between `apm` and OpenCode:
 
 `loadSessionType` accepts a name with flavors, for example `developer+python`. `SessionReference` in `src/domain/session-reference.ts` reads this text, and `addFlavors` adds the settings of each flavor to the base settings. The rest of the code gets one complete `SessionType`. Only the records use the text again, so `asm stats` has a row for each combination.
 
-The commands in `apm_commands` run between the write of `apm.yml` and `apm install`. For example, `cdec apm install` adds the package of `cdec` to this file.
+The commands in `apm_commands` run between the write of `apm.yml` and `apm install`. For example, `cdec apm install` adds the package of `cdec` to this file. `asm apm install` is `SkillPackage.install`: it does the same for the folder `packages/asm`, in a session and in a project. `SkillPackage` and `AgentPackage` run `apm` through the class `Apm`.
 
 A relative path such as `./package` starts from the folder of the session type. `AgentPackage` changes it, because `apm` runs in a different folder.
 
@@ -275,6 +275,8 @@ OpenCode keeps the text of each conversation in its own database, and the index 
 2. After OpenCode ends, `BoardIssues` in `src/infrastructure/tickets/board-issues.ts` keeps only the ids of real issues. Then `ConversationIndex` in `src/infrastructure/conversation-index.ts` merges them into `.asm/conversations/`. `FileLock` permits one writer at a time.
 
 `SynopsisWriter` asks the model through `experimental.generate.text`. This request has no conversation, so `synopsis_model` can have a different provider than the session. OpenCode returns no cost for it.
+
+The folder `packages/asm` contains the skill that reads the index. `apm` installs it from there, so the skill has the version of the tool.
 
 The index is in the main checkout, because a worktree can be deleted. `asm` excludes the folder from `protected-files`, because other sessions write to it while a worker runs.
 

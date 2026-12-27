@@ -10,6 +10,7 @@ instructions: |
   In your last message, name your decision, its reason and each ticket that you created.
 apm:
   - fleskovar/agent_assets/packages/agent-orchestrator
+apm_commands: [asm apm install]             # the skills of asm, for example to look up an earlier conversation
 permissions:
   - { action: edit, resource: "*", effect: deny }
   - { action: shell, resource: "git push origin feature/*", effect: allow }   # the only permitted push

@@ -36,6 +36,12 @@ asm session new developer+python --prompt "Add a test for the parser"
 
 There are ready-made types for a developer, a bug fixer, a product manager and a software architect. Add one or more flavors with `+`: `python`, `typescript`, `csharp`, `game-dev` or `unity`.
 
+The agents of these types also have the skills of `asm`, for example to look up an earlier conversation. To give the skills to a different agent, for example Claude Code, run this command in your project:
+
+```sh
+asm apm install --target claude        # after each upgrade of asm, run it again
+```
+
 A session type is a file in your project, `.asm/session_types/<name>.session.yml`:
 
 ```yaml
