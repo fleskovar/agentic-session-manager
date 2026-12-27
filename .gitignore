@@ -12,3 +12,7 @@ coverage/
 .cdec/*/history/
 .cdec/*/proposals/
 .cdec/*/snapshots/
+
+
+# APM dependencies
+apm_modules/
