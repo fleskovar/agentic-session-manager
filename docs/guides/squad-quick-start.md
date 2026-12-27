@@ -199,6 +199,8 @@ Type `@`, not `/`. OpenCode sends `/grill-me` as normal text. The command `/skil
 
 The agent can edit only `docs` and the glossary with its edit tools. When you agree, it writes the requirements and the architecture. Commit these documents, so that the other sessions and the workers can use them.
 
+The guide [Plan a product with Claude Fable 5.2](product-planning.md) shows the full way from the idea to the PRD and the architecture, with messages that you can copy.
+
 ### Find the cause of a failure
 
 ```sh

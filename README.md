@@ -83,6 +83,7 @@ An agent can push only when its session type allows it.
 | Document | Content |
 | --- | --- |
 | [Quick start](docs/guides/squad-quick-start.md) | Start a session, then a squad that works with tickets and pull requests |
+| [Plan a product](docs/guides/product-planning.md) | Refine an idea, write a PRD and draft the architecture with Claude Fable 5.2 |
 | [Tutorials](docs/guides/tutorials.md) | Use and test each function, step by step |
 | [Features](docs/features/index.md) | Each feature, its behaviour and its limits |
 | [Guardrail index](docs/guardrails.md) | Each guardrail that comes with the tool, with its options |
