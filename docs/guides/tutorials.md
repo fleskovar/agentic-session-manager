@@ -19,11 +19,13 @@ Each tutorial shows one function of `asm` and how to test it. Do tutorial 0 firs
 | 12 | [Escalate a ticket](#12-escalate-a-ticket) | Yes |
 | 13 | [Work in a git worktree](#13-work-in-a-git-worktree) | Yes |
 | 14 | [Select flavors](#14-select-flavors) | Yes |
-| 15 | [Add the package of a tool](#15-add-the-package-of-a-tool) | Yes |
+| 15 | [Add the skills of a tool](#15-add-the-skills-of-a-tool) | Yes |
 | 16 | [Start a squad](#16-start-a-squad) | Yes |
 | 17 | [Use a board in a different folder](#17-use-a-board-in-a-different-folder) | Yes |
-| 18 | [See the cost](#18-see-the-cost) | No |
-| 19 | [Test the tool itself](#19-test-the-tool-itself) | No |
+| 18 | [Find an earlier conversation](#18-find-an-earlier-conversation) | Yes |
+| 19 | [Give your own agent the skills of asm](#19-give-your-own-agent-the-skills-of-asm) | No |
+| 20 | [See the cost](#20-see-the-cost) | No |
+| 21 | [Test the tool itself](#21-test-the-tool-itself) | No |
 
 A tutorial that uses a model starts a few short sessions, and your provider charges them.
 
@@ -33,7 +35,7 @@ To start an agent squad on a real project, use the [squad quick start](squad-qui
 
 ## 0. Prepare a sample project
 
-You need Node 24 or later, `git` and [`apm`](https://github.com/microsoft/apm). Tutorials 11, 12, 15, 16 and 17 need `lpm` (`npm install --global light-plan`).
+You need Node 24 or later, `git` and [`apm`](https://github.com/microsoft/apm). Tutorials 11, 12, 15, 16 and 17 need `lpm` (`npm install --global light-plan`). Tutorials 18 and 19 need `opencode` (`npm install --global @opencode/cli@2.6.7`).
 
 1. In the folder of this repository, install the command `asm`:
 
@@ -98,7 +100,7 @@ asm session new basic --keep --prompt "Say hello."
 
 Open the folder. `.opencode/opencode.json` is the configuration that OpenCode got: the model, the rules and the assets. `guardrails/` and `activity.json` contain the results. Delete the folder when you do not need it.
 
-**Check:** `git status --short` shows only `hello.txt`. The tool wrote nothing else in the project.
+**Check:** `git status --short` shows only `hello.txt`. The tool also wrote an entry for each session in `.asm/conversations`, and git ignores this folder. [Tutorial 18](#18-find-an-earlier-conversation) uses these entries.
 
 **Next:** the tool has ready-made session types for code, defects, products and architecture. Flavors adapt them to Python, TypeScript, C#, games and Unity. `asm session templates` lists them. `asm session add` copies one into the project, so that you can change it. `asm session new` starts it. See the [quick start](squad-quick-start.md#2-start-one-session).
 
@@ -515,7 +517,7 @@ git log --oneline -2
 lpm comment TUT-4 --list
 ```
 
-**Check:** the newest commit is `TUT-4: Add a license file`, and the comment contains the report of the agent and the commit. The worker stopped after 10 seconds without a ticket.
+**Check:** the newest commit is `TUT-4: Add a license file`, and the comment contains the report of the agent, the commit and the id of the conversation. The worker stopped after 10 seconds without a ticket.
 
 **Try the protection.** Run `echo draft > draft.txt`, then `asm run junior`. The worker refuses to start and names the file. Delete `draft.txt`.
 
@@ -577,7 +579,7 @@ asm session new basic --worktree idea-1 --prompt "Create the file idea.txt with 
 ls ../agent-tutorial-worktrees/idea-1/idea.txt
 ```
 
-**Check:** `idea.txt` exists only in the worktree.
+**Check:** `idea.txt` exists only in the worktree. The entry of the conversation is in the main folder, in `.asm/conversations/index.yml`. It stays when you delete the worktree.
 
 The key `worktree` in `.asm/config.yml` prepares each new worktree. See [Worktrees](../features/worktrees.md). Example:
 
@@ -641,16 +643,17 @@ cat area.py CHANGELOG.md
 
 **Next:** the ready-made types `developer`, `senior-developer`, `bug-fixer` and `software-architect` have the flavors `python`, `typescript`, `csharp`, `game-dev` and `unity`. See the [quick start](squad-quick-start.md#select-flavors).
 
-## 15. Add the package of a tool
+## 15. Add the skills of a tool
 
-Some tools install their own skills with a command, for example `lpm apm install` and `cdec apm install`. The key `apm_commands` runs these commands for a session. This tutorial needs `lpm`.
+Some tools install their own skills with a command, for example `asm apm install`, `lpm apm install` and `cdec apm install`. The key `apm_commands` runs these commands for a session. This tutorial needs `lpm`.
 
 1. Create `.asm/session_types/planner.session.yml`:
 
 ```yaml
-description: Knows the light-plan board
+description: Knows the light-plan board and the earlier conversations
 model: anthropic/claude-haiku-5-5
 apm_commands:
+  - asm apm install
   - lpm apm install --type developer
 ```
 
@@ -661,9 +664,11 @@ asm session new planner --prompt "Print the ids of the skills that you have. If 
 git status --short
 ```
 
-**Check:** the agent prints the skills of light-plan, for example `lpm-delivery`. `git status` shows no file of these skills, because the command runs in the temporary folder of the session.
+**Check:** the agent prints the skills of `asm`, for example `asm-conversations`, and the skills of light-plan, for example `lpm-delivery`. `git status` shows no file of these skills, because the command runs in the temporary folder of the session.
 
 You can write `apm_commands` in a flavor too. Do not write these commands in `setup`: those commands run in your project.
+
+The ready-made session types already have `asm apm install`. If you copied a type before December 27, 2026, add the line yourself.
 
 ## 16. Start a squad
 
@@ -767,7 +772,139 @@ ls ~/agent-tutorial-board/.lpm/board
 
 A worker file and a squad file can also have the key `board`. They have priority over the session type, and the session type has priority over the variable.
 
-## 18. See the cost
+## 18. Find an earlier conversation
+
+At the end of each session, `asm` adds the conversation to an index of the project. You can find a conversation by its subject, its documents or its ticket. This tutorial uses the session type `planner` of tutorial 15.
+
+1. Start a session that reads one file and writes one file. The index sees only the file tools, and not a shell command such as `cat`:
+
+```sh
+asm session new basic --prompt "Use only your file tools, and no shell command. Read README.md. Then create the file notes.md with one sentence about it."
+```
+
+2. Print the newest entry of the index:
+
+```sh
+head -n 14 .asm/conversations/index.yml
+```
+
+The file starts with three lines of comments. Then you see an entry of this form. The model writes the title and the synopsis, and a long synopsis continues on the next lines:
+
+```text
+- id: ses_0a1b2c3d4e5f
+  title: Notes about the README
+  synopsis: The agent read README.md and wrote one sentence about it in notes.md. It
+    used only its file tools.
+  session_type: basic
+  started: 2026-12-28T09:15:02.114Z
+```
+
+3. Find the conversation that wrote `notes.md`. Then print its documents:
+
+```sh
+grep -l "notes.md" .asm/conversations/ses_*.yml
+cat $(grep -l "notes.md" .asm/conversations/ses_*.yml | head -n 1)
+```
+
+**Check:** `README.md` is in the list `read`, and `notes.md` is in the list `changed`.
+
+4. Find the conversation of a ticket. If you did tutorial 11, the ticket `TUT-4` and its conversation name each other:
+
+```sh
+grep -n -w -B 8 -A 3 "TUT-4" .asm/conversations/index.yml
+lpm comment TUT-4 --list
+```
+
+**Check:** the entry starts at the line `- id:` above the ticket. The comment on the ticket ends with `Conversation: ` and the same id. A ticket can have more than one conversation, because each attempt is a new one.
+
+5. Let an agent do the search. The skill `asm-conversations` tells it how:
+
+```sh
+asm session new planner --prompt "Which earlier conversation created notes.md? Give me its id, and the exact request of the person."
+```
+
+**Check:** the answer has the id of step 3 and the request of step 1. The agent read the full text of the conversation for this. If it did not, ask it to load the skill `asm-conversations` first.
+
+6. To read the full data yourself, write the id in this command:
+
+```text
+opencode session export --standalone <id>
+```
+
+The full text is only on your computer, in the database of OpenCode. A colleague cannot read it, and git ignores the index.
+
+### Select a cheap model for the synopsis
+
+By default, the model of the session writes the synopsis. The key `synopsis_model` selects a different model for all session types of the project.
+
+1. Add this line to `.asm/config.yml`. If the file does not exist, create it:
+
+```yaml
+synopsis_model: anthropic/claude-haiku-5-5
+```
+
+2. Start a session, and look at the first entry of the index:
+
+```sh
+asm session new basic --prompt "Say hello."
+head -n 14 .asm/conversations/index.yml
+```
+
+**Check:** the entry has a synopsis. In a real project, compare some entries before and after the change. The value can also be a name from `.asm/models.yml`, for example `cheap`.
+
+`asm stats` does not contain the cost of a synopsis, because OpenCode does not report it. See [Conversation index](../features/conversations.md) for all rules.
+
+## 19. Give your own agent the skills of asm
+
+Claude Code or a different agent that you start without `asm` can use the same skills. One command installs them in the project. This tutorial uses the conversation of tutorial 18.
+
+1. Install the skills for Claude Code:
+
+```sh
+asm apm install --target claude
+cat apm.yml
+ls .claude/skills
+```
+
+**Check:** `apm.yml` has the path of the package in your copy of `asm`. The project has these skills:
+
+| Skill | Use it to |
+| --- | --- |
+| `asm-conversations` | Find and read an earlier conversation |
+| `asm-set-up-squad` | Create, start, change or correct a squad |
+| `asm-assign-tickets` | Select the member of a squad for a ticket |
+| `asm-review-feature` | Review a finished feature of a squad |
+| `asm-help-developer` | Answer an agent that asked for help |
+
+2. Start Claude Code in this folder, and ask: "Which earlier conversation created notes.md?"
+
+3. Install the skills for a second agent too. The command keeps the first one:
+
+```sh
+asm apm install --target opencode
+cat apm.yml
+```
+
+**Check:** `targets` contains `claude` and `opencode`.
+
+**Try an error.** The command tries the installation first, so a wrong name changes nothing:
+
+```sh
+asm apm install --target no-such-agent || echo "exit code $?"
+```
+
+4. Uninstall the skills:
+
+```sh
+asm apm uninstall
+ls .claude/skills
+```
+
+`apm.yml` and `apm.lock.yaml` stay, because they can contain other packages. In the sample project, delete them.
+
+In your own project, commit `apm.yml` and `apm.lock.yaml`. After each upgrade of `asm`, run `asm apm install` again. A colleague with `asm` in a different folder runs the same command, and `apm.yml` then gets the path of that computer.
+
+## 20. See the cost
 
 ```sh
 asm stats
@@ -775,7 +912,7 @@ asm stats
 
 You see one row for each session type and model. A session type with flavors has its own row, for example `coder+python+release`. `BLOCKS` counts how often a guardrail sent the agent back. Each session is one JSON line in `~/.local/state/agentic-session-manager/sessions.jsonl`, with the tools, the skills and the guardrails that it used.
 
-## 19. Test the tool itself
+## 21. Test the tool itself
 
 These commands need no API key. The tests start the real OpenCode with a fake model and block other network traffic. Run them in the folder of this repository:
 

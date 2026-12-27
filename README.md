@@ -8,6 +8,7 @@ An agent harness normally reads its settings from the project folder, so all age
 - **Guardrails.** An agent cannot finish until its checks pass: tests, coverage, protected files, architecture rules or a command of your own.
 - **Workers.** A worker does the tickets of a [light-plan](https://www.npmjs.com/package/light-plan) board with no person present. It makes one commit for each ticket, and asks for help when it cannot continue.
 - **Squads.** One file defines a team of agents, and one command starts it.
+- **Conversation index.** Each session gets an entry with a synopsis, its tickets and its documents. A person or an agent can look up why something changed.
 - **Records.** See the cost, the tokens and the failures of each session type.
 
 > **Status:** early version, tested on macOS with a scripted model. Read the [limits](docs/limitations.md) before you let an agent work alone.

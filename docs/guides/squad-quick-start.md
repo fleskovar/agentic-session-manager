@@ -16,6 +16,7 @@ You need Node 24 or later, `git`, and:
 | `apm` | See <https://github.com/microsoft/apm> | All |
 | `claude` | See <https://claude.com/claude-code> | The session types that use Claude Opus |
 | `lpm` | `npm install --global light-plan` | Workers and squads |
+| `opencode` | `npm install --global @opencode/cli@2.6.7` | To read the full text of an earlier conversation. The sessions use the OpenCode in `asm` |
 | `gh` | See <https://cli.github.com>. Then run `gh auth login` | Squads |
 
 You do not connect the accounts of the models now. The first start of an agent asks for them.
@@ -81,6 +82,7 @@ The files belong to your project. The tool never replaces them, and a new versio
 | The model of the sub-agents | Change `opencode.agents` in `<name>.session.yml` |
 | The instructions | Change `instructions` in `<name>.session.yml` |
 | The assets of your project that the agent sees | Add `project_assets` to `<name>.session.yml`. See the next table |
+| The model that writes the synopsis of each conversation | Add `synopsis_model` to `.asm/config.yml`, for example a cheap model. See [Find an earlier conversation](#find-an-earlier-conversation) |
 | The test command | Change `run` in `guardrails/tests/guardrail.yml`. All session types with this guardrail use the new command |
 | The hooks | Add or delete an entry in `guardrails` in `<name>.session.yml`. An entry can have [its own options](../features/guardrails/session-options.md). To write a hook of your own, see [tutorial 7](tutorials.md#7-write-a-guardrail-in-typescript) |
 | The settings of one language or domain | Change `flavors` in `<name>.session.yml`. See [Select flavors](#select-flavors) |
@@ -210,6 +212,29 @@ asm session new bug-fixer --guardrails-disable tests   # to find only the cause
 ```
 
 For the second command, also write in your message that you want only the cause. Without `--guardrails-disable`, the guardrail `tests` keeps the agent at work while a test fails.
+
+### Find an earlier conversation
+
+A new session does not remember an earlier one. But at the end of each session, `asm` writes an entry in `.asm/conversations/index.yml`: the id, the title, a synopsis and the tickets. The file `<id>.yml` beside it lists the documents that the agent read and changed.
+
+The agents of the ready-made types have the skill `asm-conversations`, so you can ask them in a new session:
+
+```text
+Look up our earlier conversations. Why did we change src/parser.ts?
+```
+
+You can also search yourself:
+
+```sh
+grep -l "src/parser.ts" .asm/conversations/ses_*.yml        # the conversations that used this file
+grep -w -B 8 -A 3 "APP-4" .asm/conversations/index.yml      # the conversations of a ticket
+```
+
+- Git ignores the index, because the full text of a conversation is only on your computer.
+- The model of the session writes the synopsis. To use a cheap model for it, add this line to `.asm/config.yml`: `synopsis_model: anthropic/claude-haiku-5-5`. This model then gets short parts of each conversation.
+- To give the skill to your own agent, for example Claude Code, run `asm apm install --target claude` in your project.
+
+[Tutorial 18](tutorials.md#18-find-an-earlier-conversation) shows each step.
 
 ### Which files a session uses
 
@@ -387,9 +412,9 @@ It first asks for the accounts that are missing, one time for all agents. Then i
 ```sh
 LPM_USER=RS-1 lpm task next   # the epics that wait for your review
 lpm flag list                 # the tickets that wait for your answer
-lpm comment APP-3 --list      # the history of a ticket
+lpm comment APP-3 --list      # the history of a ticket. Each report of an agent ends with the id of its conversation
 gh pr list                    # the open pull requests
-asm stats                   # cost, tokens and failures for each session type
+asm stats                     # cost, tokens and failures for each session type
 git pull origin main          # your main folder does not follow the merges by itself
 ```
 
@@ -449,6 +474,8 @@ instructions: |
 | A developer gets no ticket | The ticket needs the status `ready`, the correct assignee, no flag, and finished dependencies. |
 | A ticket has the flag `help`, and its comment names `max_turns` | Agents took it 3 times. Write your decision in the ticket. Then run `lpm flag clear <id>` and `lpm move <id> --status ready`. For a feature, use `--status to_review`. |
 | The supervisor gets no review | The feature needs the supervisor as its assignee, and each ticket in it must be done. |
+| The skill `asm-conversations` finds a conversation, but cannot read it | Install `opencode` globally. See [Install the tools](#1-install-the-tools). A conversation of a different computer has no text here |
+| `"asm apm install" failed` at the start of a session | The commands `asm` and `apm` must be in `PATH`. After an update of Node, run `npm link` again in the folder of `asm` |
 | The supervisor cannot push | The command must start with `git push origin feature/`. |
 | The worker stops with exit code 1 | It prints the reason. Frequent causes are a wrong API key and a `setup` command. |
 | Each ticket escalates | Run the command of the guardrail `tests` in the worktree. If it fails there without a change, a file is absent. Add it to `link` or `copy` in `config.yml`. |

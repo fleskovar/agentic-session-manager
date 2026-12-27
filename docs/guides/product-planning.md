@@ -45,13 +45,19 @@ To use a Claude subscription in place of an API key, see [Use a subscription](#u
        explore: { model: search }
    ```
 
-5. In the same file, add this line to `instructions`, with the same indentation as the other lines:
+5. Add this line to `.asm/config.yml`. If the file does not exist, create it. A model writes a short synopsis of the conversation, and without this line, Fable does it at a higher cost:
+
+   ```yaml
+   synopsis_model: search
+   ```
+
+6. Open the session type again, and add this line to `instructions`, with the same indentation as the other lines:
 
    ```yaml
      For a PRD, load the skill prd-development. Write it to docs/product/prd.md.
    ```
 
-6. Check the files:
+7. Check the files:
 
    ```sh
    asm session list
@@ -150,6 +156,8 @@ In a new folder, run `git init` first.
 
 End the session, and start a new one with the command of step 2. A new session does not remember the conversation. It reads the documents, and this shows you if they are complete.
 
+If a document does not give the reason of a decision, the agent can look it up. Write: "Look up our earlier conversations. Why did we decide this?" The agent has a skill for the [conversation index](../features/conversations.md). Then add the reason to the document.
+
 ```text
 Read docs/product/prd.md, GLOSSARY.md and docs/adr. Draft the architecture for the first version.
 
@@ -179,7 +187,7 @@ If the architecture shows that a requirement is wrong, change the PRD first.
 | Compare Fable with a different model | Change `planning` in `.asm/models.yml`, for example to `claude-agent/opus#high`. This model uses your Claude subscription and needs [Claude Code](https://claude.com/claude-code). Then start a new session, and compare the documents and the tokens in `asm stats`. A subscription reports no cost |
 | Build the product | Continue with the [quick start for squads](squad-quick-start.md#3-create-a-squad) |
 
-`asm stats` shows the cost of the sessions that ended. To decrease the cost, end a session after each step and start a new one that reads the documents.
+`asm stats` shows the cost of the sessions that ended, without the cost of the synopses. To decrease the cost, end a session after each step and start a new one that reads the documents.
 
 ## Use a subscription
 
