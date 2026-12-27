@@ -15,14 +15,10 @@ This guide starts a session that questions your idea, writes a PRD (product requ
 ## Before you start
 
 - Install `asm` and `apm`. See [Install the tools](squad-quick-start.md#1-install-the-tools).
-- Select how you pay for Claude Fable 5.2:
+- Create an API key in the [Claude Console](https://platform.claude.com/settings/keys). Your Anthropic account needs credit.
+- Set a spending limit in the Console. Each message of the session costs API money, and `asm` has no cost limit for a session that you start yourself.
 
-| You have | Model in `asm` | You also need |
-| --- | --- | --- |
-| A Claude subscription that includes Fable | `claude-agent/fable` | [Claude Code](https://claude.com/claude-code) |
-| An Anthropic API key | `anthropic/claude-fable-5-2` | Credit in your Anthropic account |
-
-`claude-agent/fable` is the newest Fable that your Claude Code knows. In December 2026, this is Claude Fable 5.2.
+To use a Claude subscription in place of an API key, see [Use a subscription](#use-a-subscription).
 
 ## 1. Create the session type
 
@@ -34,13 +30,6 @@ This guide starts a session that questions your idea, writes a PRD (product requ
    ```
 
 3. Create the file `.asm/models.yml`. It names one model for the conversation, and a cheaper one that searches in files:
-
-   ```yaml
-   planning: claude-agent/fable#high
-   search: claude-agent/haiku
-   ```
-
-   With an API key, write these lines in place of the two above:
 
    ```yaml
    planning: anthropic/claude-fable-5-2#high
@@ -76,7 +65,9 @@ This guide starts a session that questions your idea, writes a PRD (product requ
 asm session new technical-product-manager
 ```
 
-If an account is missing, the login starts immediately. The next start asks nothing.
+At the first start, `asm` asks for the API key. Paste it. OpenCode keeps the key, and the next start asks nothing. If the variable `ANTHROPIC_API_KEY` is set in your terminal, `asm` uses it and does not ask.
+
+If you pasted a wrong key, replace it with `asm login anthropic`.
 
 **Check:** OpenCode opens and shows the model Fable.
 
@@ -175,17 +166,28 @@ If the architecture shows that a requirement is wrong, change the PRD first.
 | --- | --- |
 | Test the largest risk first | "Which assumption can stop this product? Describe the smallest experiment that tests it." |
 | Divide the PRD into stories | "Write the user stories for the first version to `docs/product/stories.md`. Name the requirement of each story." |
-| Compare Fable with a different model | Change `planning` in `.asm/models.yml`, for example to `claude-agent/opus#high`. Then start a new session, and compare the rows of `asm stats` |
+| Compare Fable with a different model | Change `planning` in `.asm/models.yml`, for example to `anthropic/claude-opus-5-6#high`. Then start a new session, and compare the rows of `asm stats` |
 | Build the product | Continue with the [quick start for squads](squad-quick-start.md#3-create-a-squad) |
 
-A subscription can show the cost 0 in `asm stats`. Compare the tokens then.
+`asm stats` shows the cost of the sessions that ended. To decrease the cost, end a session after each step and start a new one that reads the documents.
+
+## Use a subscription
+
+If your Claude subscription includes Fable, write these lines in `.asm/models.yml`. All other steps stay the same:
+
+```yaml
+planning: claude-agent/fable#high
+search: claude-agent/haiku
+```
+
+You also need [Claude Code](https://claude.com/claude-code). `claude-agent/fable` is the newest Fable that your Claude Code knows. In December 2026, this is Claude Fable 5.2. A subscription reports no cost, so compare the tokens in `asm stats`.
 
 ## Solve problems
 
 | Problem | Solution |
 | --- | --- |
 | `"planning" is not an alias` | The file must be `.asm/models.yml`, in the same `.asm` folder as the session type |
-| `does not offer the model` | Your account does not have this model. Use the other line of [Before you start](#before-you-start) |
+| `does not offer the model` | Your account does not have this model, or it has no credit. Look at your account in the Console |
 | The agent writes a document too early | Write: "Stop. Ask your questions first." |
 | The agent asks too many questions | Write: "Accept your recommendations for the small decisions. Ask me only what changes the scope, the cost or the risk." |
 | The answers become worse in a long session | Ask for a summary in `docs`, then start a new session that reads it |
