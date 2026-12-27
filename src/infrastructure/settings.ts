@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { parse } from 'yaml'
 import { z } from 'zod'
+import { ModelAliases } from '../domain/model-aliases.ts'
 import type { ProjectConfig } from '../domain/project.ts'
 import type { SessionOverrides, SessionType } from '../domain/session.ts'
 import { SessionReference } from '../domain/session-reference.ts'
@@ -22,9 +23,13 @@ const permissionRule = z.strictObject({
 /** Settings with their own key in the file of the session type. A second source for them could weaken a rule without a warning. */
 const MANAGED_OPENCODE_KEYS = ['model', 'mcp', 'permissions', 'policies', 'instructions', 'plugins']
 
-/** OpenCode ignores a value with a different form, and the sub-agent then uses the model of the session. */
+const ALIAS = /^[\w-]+$/
+const MODEL = /^[^/\s#]+\/[^\s#]+$/
+const MODEL_WITH_EFFORT = /^[^/\s#]+\/[^\s#]+(#[^\s#]+)?$/
+
+/** `ModelAliases` refuses a name that is not an alias. OpenCode would ignore it, and the sub-agent would use the model of the session. */
 const opencodeAgent = z.looseObject({
-  model: z.string().regex(/^[^/\s#]+\/[^\s#]+(#[^\s#]+)?$/, 'use the form provider/model or provider/model#effort').optional(),
+  model: z.union([z.string().regex(ALIAS), z.string().regex(MODEL_WITH_EFFORT)], 'use an alias, or the form provider/model or provider/model#effort').optional(),
   prompt: z.never('OpenCode 2 ignores this key. Use "system".').optional(),
 })
 
@@ -59,7 +64,7 @@ const sessionLayer = z.strictObject({
 })
 
 const sessionSettings = sessionLayer.extend({
-  model: z.string().regex(/^[^/\s#]+\/[^\s#]+$/, 'use the form provider/model'),
+  model: z.union([z.string().regex(ALIAS), z.string().regex(MODEL)], 'use an alias, or the form provider/model'),
   effort: z.string().optional(),
   project_assets: z.enum(['none', 'instructions', 'all']).default('instructions'),
   /** More OpenCode settings, for example a custom provider. */
@@ -97,6 +102,12 @@ const projectConfig = z.strictObject({
   worktree: worktreeSettings.prefault({}),
 })
 
+/** An alias cannot name a different alias: its value must be a model. */
+const modelsFile = z.record(
+  z.string().regex(ALIAS, 'use only letters, digits, "-" and "_" in an alias'),
+  z.string().regex(MODEL_WITH_EFFORT, 'use the form provider/model or provider/model#effort'),
+)
+
 /** Finds the closest folder, from `start` to the root, that contains session types. */
 export function findProject(start: string): string {
   const project = lookForProject(start)
@@ -128,6 +139,11 @@ export function loadProjectConfig(project: string): ProjectConfig {
   return existsSync(file) ? readYaml(file, projectConfig) : projectConfig.parse({})
 }
 
+export function loadModelAliases(project: string): ModelAliases {
+  const file = join(project, SETTINGS, 'models.yml')
+  return new ModelAliases(existsSync(file) ? readYaml(file, modelsFile) : {})
+}
+
 export function listSessionTypes(project: string): SessionType[] {
   return sessionTypeNames(project).map((name) => loadSessionType(project, name))
 }
@@ -141,12 +157,15 @@ export function loadSessionType(project: string, text: string): SessionType {
     throw new UserError(`The session type "${name}" does not exist. Available: ${names.join(', ') || 'none'}.`)
   }
   const folder = join(project, SESSION_TYPES)
-  return reference.addFlavors({ ...readYaml(join(folder, `${name}${SESSION_FILE_END}`), sessionFile), name, folder, reference })
+  const file = join(folder, `${name}${SESSION_FILE_END}`)
+  const settings = loadModelAliases(project).applyTo(readYaml(file, sessionFile), file)
+  return reference.addFlavors({ ...settings, name, folder, reference })
 }
 
 /** Each key in the overrides file replaces the full value of that key. */
 export function applyOverrides(sessionType: SessionType, file: string): SessionType {
-  return { ...sessionType, ...readYaml(file, sessionOverrides) }
+  const aliases = loadModelAliases(findProject(sessionType.folder))
+  return { ...sessionType, ...aliases.applyTo(readYaml(file, sessionOverrides), file) }
 }
 
 function sessionTypeNames(project: string): string[] {

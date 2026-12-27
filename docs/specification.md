@@ -40,6 +40,7 @@ This document gives the requirements of `asm` and the format of its files. The t
 ```text
 .asm/
 ├─ config.yml                      paths of external tools
+├─ models.yml                      names for models
 ├─ guardrails/<name>/guardrail.yml  and, if necessary, guardrail.ts
 ├─ session_types/<name>.session.yml
 └─ workers/<name>.yml
@@ -122,6 +123,15 @@ agents:
 ```
 
 An agent can also have each key of a worker file, except `identity`. The defaults are `idle_timeout: 8h`, `max_turns: 3` and the provider for `lpm`.
+
+### 4.5 Model aliases
+
+`.asm/models.yml` gives names to models. The names are your choice. Each place that accepts a model also accepts an alias:
+
+```yaml
+high_intelligence: claude-agent/opus#high   # provider/model#effort
+cheap: opencode/deepseek-v4.1-flash         # provider/model
+```
 
 ## 5. Requirements
 
@@ -218,7 +228,14 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 - **Q6.** `asm run <squad>/<agent>` runs one agent in the present folder.
 - **Q7.** A squad has one board. A session type that names a different board stops the command.
 
-### 5.7 Records
+### 5.7 Model aliases
+
+- **M1.** An alias of `.asm/models.yml` can replace a model in a session type, in the model of a sub-agent, in a route and in an overrides file. A change in `models.yml` applies to each session that starts after it.
+- **M2.** An `effort` in the same file as the alias has priority over the effort of the alias. An alias in a route or in an overrides file replaces the effort of the session type too, if the alias has one.
+- **M3.** An unknown alias stops the command before a session starts and before a board changes. The message names the file, the key and the available aliases.
+- **M4.** A value in `models.yml` has the form `provider/model` or `provider/model#effort`. An alias has only letters, digits, "-" and "_", and it cannot name a different alias.
+
+### 5.8 Records
 
 - **R1.** Each session appends one JSON record to a log outside the project folder. The record contains the session type, the model, the duration, the cost, the tokens, the tools, the skills, the sub-agents and the guardrail results.
 - **R2.** `asm stats` prints totals for each session type and model.

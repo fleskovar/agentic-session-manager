@@ -48,6 +48,13 @@ permissions:
 guardrails: [tests]
 ```
 
+To change the model of many session types in one place, give it a name in `.asm/models.yml`, and write the name in `model`:
+
+```yaml
+high_intelligence: anthropic/claude-opus-5-6#high
+cheap: anthropic/claude-haiku-5-5
+```
+
 The [specification](docs/specification.md#4-files) describes all keys. The [guardrail index](docs/guardrails.md) lists the checks that come with the tool.
 
 **Security:** a session type runs commands on your computer. Read a session type from another person before you use it.

@@ -5,7 +5,7 @@ import type { SessionType } from '../../domain/session.ts'
 import type { Squad, SquadAgent } from '../../domain/squad.ts'
 import { UserError } from '../../domain/user-error.ts'
 import type { WorkerConfig } from '../../domain/worker.ts'
-import { boardPath, loadSessionType, readYaml } from '../settings.ts'
+import { boardPath, loadModelAliases, loadSessionType, readYaml } from '../settings.ts'
 import { BoardLocation } from './board-location.ts'
 import { Roster } from './roster.ts'
 import { duration, workerSettings } from './worker-file.ts'
@@ -50,7 +50,10 @@ export class SquadFile {
     if (!names.includes(name)) throw new UserError(`The squad "${name}" does not exist. Available: ${names.sort().join(', ') || 'none. To create one: asm squad new <name>'}.`)
     this.project = project
     this.#file = join(folder, `${name}${SQUAD_FILE_END}`)
-    this.squad = { name, ...readYaml(this.#file, squadSettings) }
+    const { agents, ...settings } = readYaml(this.#file, squadSettings)
+    const aliases = loadModelAliases(project)
+    const withModels = Object.entries(agents).map(([agent, worker]) => [agent, { ...worker, route: aliases.applyToRoutes(worker.route, this.#file) }] as const)
+    this.squad = { name, ...settings, agents: Object.fromEntries(withModels) }
     this.roster = new Roster(new BoardLocation(mainProject, this.squad.board).folder)
     for (const [agent, settings] of Object.entries(this.squad.agents)) this.#check(agent, settings)
   }

@@ -187,6 +187,28 @@ The key `instructions` is a text that the main agent always reads. A session typ
 - A model can come from a different provider. That provider then receives the text of the task and the files that the sub-agent reads.
 - Check the spelling of the name. OpenCode gives no error for a name that no sub-agent has.
 
+### Give names to the models
+
+When many session types use one model, give the model a name. You can then try a different model with one change.
+
+1. Create `.asm/models.yml`:
+
+```yaml
+high_intelligence: anthropic/claude-opus-5-6#high
+cheap: anthropic/claude-haiku-5-5
+```
+
+2. In `architect.session.yml`, write `model: high_intelligence`, and delete the line `effort: high`. For the two sub-agents, write `model: cheap`.
+3. Start the session again with the command of step 2 above.
+4. In `models.yml`, change `high_intelligence` to `anthropic/claude-sonnet-5-6#high`. Start the session one more time.
+5. Compare the two models:
+
+```sh
+asm stats
+```
+
+**Check:** `architect` has one row for each model, with its cost and its failures. See [Model aliases](../features/model-aliases.md) for all places that accept a name.
+
 ## 4. Forbid a command
 
 1. Create `.asm/session_types/careful.session.yml`:

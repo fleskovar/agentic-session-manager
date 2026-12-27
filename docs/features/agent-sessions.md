@@ -21,6 +21,7 @@ A person starts an OpenCode agent with the model, the assets and the permissions
 - `project_assets` selects the project assets that the agent sees: `none`, `instructions` (the default) or `all`.
 - The values `none` and `instructions` also hide the personal skills of the user.
 - `opencode.agents.<name>.model` selects the model of a sub-agent, for example `anthropic/claude-haiku-5-5` or `anthropic/claude-opus-5-6#high`. It has priority over the model in the agent file of a package.
+- `model` and the model of a sub-agent can also be a [model alias](model-aliases.md).
 - A sub-agent without a model uses the model and the effort of the session.
 - If the model of a sub-agent is not available, its task fails and the main agent gets the error. The session continues.
 - Before the start, the tool connects the missing [model accounts](model-accounts.md). Then it offers to install the missing [packages of the guardrails](guardrails/packages.md).
@@ -46,7 +47,7 @@ A person starts an OpenCode agent with the model, the assets and the permissions
 ## Rules
 
 - The session permits only the providers that `<name>.session.yml` names. Without this rule, OpenCode can send the code to a different provider. The agent file of a package cannot add a provider.
-- Refuse a value that OpenCode ignores, for example the model `haiku` without a provider. The sub-agent would use the model of the session without a warning.
+- Refuse a value that OpenCode ignores, for example the model `haiku`, which is not an alias and has no provider. The sub-agent would use the model of the session without a warning.
 - With `project_assets: all`, an agent file of the project keeps its own model. The tool does not change project files.
 - A flavor has no model, no board and no OpenCode settings. Two flavors could contradict each other, and the tool could not select one.
 - Run `apm_commands` after `apm.yml` exists, because these commands change that file and read the target from it. Run them before `apm compile`, or their instructions are absent.

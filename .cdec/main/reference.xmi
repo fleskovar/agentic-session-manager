@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='UTF-8'?>
 <xmi:XMI xmlns:xmi="http://www.omg.org/spec/XMI/20110701" xmlns:uml="http://www.omg.org/spec/UML/20110701" xmlns:cdec="http://code-constraints/ext/1" xmi:version="2.1">
   <uml:Model xmi:id="model-root" name="RootModel" cdec:status="unchanged" cdec:sourceLanguage="typescript" cdec:rootPath="src">
-    <cdec:info kind="snapshot" id="22cdb742de0f" created="2026-12-26T21:42:42+00:00" author="francisco" commit="dbda4df36518e36ffb4bf44ae75a9d8c675e232d" branch="mvp" source="src" dirty="true"/>
+    <cdec:info kind="snapshot" id="dbac6e036ddb" created="2026-12-27T00:12:25+00:00" author="francisco" commit="6184482925e0f12c376fe1f2635f138d82e822d2" branch="main" source="src" dirty="true"/>
     <packagedElement xmi:type="uml:Package" xmi:id="package-7199c7e0b96f9e61" name="application" cdec:qualifiedName="application" cdec:status="unchanged">
       <packagedElement xmi:type="uml:Class" xmi:id="class-a2c1156e73e06f5e" name="AgentPackage" cdec:qualifiedName="application.AgentPackage" cdec:kind="class" cdec:status="unchanged" cdec:file="application/agent-package.ts" cdec:startLine="9" cdec:endLine="53">
         <ownedComment xmi:type="uml:Comment" xmi:id="comment-9ec5444f757866d7">
@@ -150,13 +150,13 @@
         </ownedOperation>
         <ownedOperation xmi:type="uml:Operation" name="install" visibility="public" cdec:status="unchanged">
           <ownedComment xmi:type="uml:Comment" xmi:id="comment-f408ba9e651e8398">
-            <body>The command "agent guardrails install".</body>
+            <body>The command "asm guardrails install".</body>
           </ownedComment>
           <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;void&gt;"/>
         </ownedOperation>
         <ownedOperation xmi:type="uml:Operation" name="prune" visibility="public" cdec:status="unchanged">
           <ownedComment xmi:type="uml:Comment" xmi:id="comment-95c2f30b1ab006f8">
-            <body>The command "agent guardrails prune".</body>
+            <body>The command "asm guardrails prune".</body>
           </ownedComment>
           <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;void&gt;"/>
         </ownedOperation>
@@ -240,7 +240,7 @@
         <ownedAttribute xmi:type="uml:Property" name="person" visibility="public" cdec:type="string" cdec:status="unchanged"/>
         <ownedAttribute xmi:type="uml:Property" name="board" visibility="public" cdec:type="string" cdec:status="unchanged"/>
       </packagedElement>
-      <packagedElement xmi:type="uml:Class" xmi:id="class-0b1bc74ac459ce9d" name="ProjectSetup" cdec:qualifiedName="application.ProjectSetup" cdec:kind="class" cdec:status="unchanged" cdec:file="application/project-setup.ts" cdec:startLine="41" cdec:endLine="166">
+      <packagedElement xmi:type="uml:Class" xmi:id="class-0b1bc74ac459ce9d" name="ProjectSetup" cdec:qualifiedName="application.ProjectSetup" cdec:kind="class" cdec:status="unchanged" cdec:file="application/project-setup.ts" cdec:startLine="41" cdec:endLine="157">
         <ownedComment xmi:type="uml:Comment" xmi:id="comment-84688a7f66137acd">
           <body>Adds session types, workers and squads to a project.</body>
         </ownedComment>
@@ -320,10 +320,6 @@
           </ownedComment>
           <ownedParameter xmi:type="uml:Parameter" name="settings" direction="in" cdec:type="Record&lt;string, unknown&gt;"/>
           <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Record&lt;string, string&gt;"/>
-        </ownedOperation>
-        <ownedOperation xmi:type="uml:Operation" name="#findProject" visibility="private" cdec:status="unchanged">
-          <ownedParameter xmi:type="uml:Parameter" name="folder" direction="in" cdec:type="string"/>
-          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="string"/>
         </ownedOperation>
         <ownedOperation xmi:type="uml:Operation" name="#setTestCommand" visibility="private" cdec:status="unchanged">
           <ownedParameter xmi:type="uml:Parameter" name="command" direction="in" cdec:type="string"/>
@@ -651,9 +647,53 @@
           <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;boolean&gt;"/>
         </ownedOperation>
       </packagedElement>
+      <packagedElement xmi:type="uml:Class" xmi:id="class-10d8f02f5996de95" name="ModelAliases" cdec:qualifiedName="domain.ModelAliases" cdec:kind="class" cdec:status="unchanged" cdec:file="domain/model-aliases.ts" cdec:startLine="7" cdec:endLine="50">
+        <ownedComment xmi:type="uml:Comment" xmi:id="comment-047922b7cab8cd3a">
+          <body>The names that a project gives to its models, from .asm/models.yml.</body>
+        </ownedComment>
+        <ownedAttribute xmi:type="uml:Property" name="#models" visibility="private" cdec:type="Record&lt;string, string&gt;" isReadOnly="true" cdec:status="unchanged"/>
+        <ownedOperation xmi:type="uml:Operation" name="constructor" visibility="public" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="models" direction="in" cdec:type="Record&lt;string, string&gt;"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="applyTo" visibility="public" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-a5bc50b3d6cf3e1d">
+            <body>Replaces each alias in the settings of `file` with its model. An effort in the settings has priority over the effort of the alias.</body>
+          </ownedComment>
+          <ownedParameter xmi:type="uml:Parameter" name="settings" direction="in" cdec:type="Settings"/>
+          <ownedParameter xmi:type="uml:Parameter" name="file" direction="in" cdec:type="string"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Settings"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="applyToRoutes" visibility="public" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="route" direction="in" cdec:type="Route[]"/>
+          <ownedParameter xmi:type="uml:Parameter" name="file" direction="in" cdec:type="string"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Route[]"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="#mainModel" visibility="private" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-a44bcc57ab74e623">
+            <body>The result has only the keys that change. An undefined value would replace the value of the session type.</body>
+          </ownedComment>
+          <ownedParameter xmi:type="uml:Parameter" name="settings" direction="in" cdec:type="SessionOverrides"/>
+          <ownedParameter xmi:type="uml:Parameter" name="file" direction="in" cdec:type="string"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="SessionOverrides"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="#subAgentModels" visibility="private" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="{ opencode }" direction="in" cdec:type="SessionOverrides"/>
+          <ownedParameter xmi:type="uml:Parameter" name="file" direction="in" cdec:type="string"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="SessionOverrides"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="#modelOf" visibility="private" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-7358082a127d49de">
+            <body>A text with "/" is a model, and it stays the same.</body>
+          </ownedComment>
+          <ownedParameter xmi:type="uml:Parameter" name="name" direction="in" cdec:type="string"/>
+          <ownedParameter xmi:type="uml:Parameter" name="key" direction="in" cdec:type="string"/>
+          <ownedParameter xmi:type="uml:Parameter" name="file" direction="in" cdec:type="string"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="string"/>
+        </ownedOperation>
+      </packagedElement>
       <packagedElement xmi:type="uml:Interface" xmi:id="class-ea171f8e699608e6" name="ProjectConfig" cdec:qualifiedName="domain.ProjectConfig" cdec:kind="interface" cdec:status="unchanged" cdec:file="domain/project.ts" cdec:startLine="2" cdec:endLine="5">
         <ownedComment xmi:type="uml:Comment" xmi:id="comment-052af6bcc1973944">
-          <body>The content of .agent_sessions/config.yml.</body>
+          <body>The content of .asm/config.yml.</body>
         </ownedComment>
         <ownedAttribute xmi:type="uml:Property" name="tools" visibility="public" cdec:type="Record&lt;string, string&gt;" cdec:status="unchanged"/>
         <ownedAttribute xmi:type="uml:Property" name="worktree" visibility="public" cdec:type="WorktreeSettings" cdec:status="unchanged"/>
@@ -2122,7 +2162,7 @@
             <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="LoadedBoard"/>
           </ownedOperation>
         </packagedElement>
-        <packagedElement xmi:type="uml:Class" xmi:id="class-63e10ceb796b8597" name="SquadFile" cdec:qualifiedName="infrastructure.tickets.SquadFile" cdec:kind="class" cdec:status="unchanged" cdec:file="infrastructure/tickets/squad-file.ts" cdec:startLine="36" cdec:endLine="103">
+        <packagedElement xmi:type="uml:Class" xmi:id="class-63e10ceb796b8597" name="SquadFile" cdec:qualifiedName="infrastructure.tickets.SquadFile" cdec:kind="class" cdec:status="unchanged" cdec:file="infrastructure/tickets/squad-file.ts" cdec:startLine="36" cdec:endLine="106">
           <ownedComment xmi:type="uml:Comment" xmi:id="comment-4f01e80fb63b89c8">
             <body>A squad file of the project.</body>
           </ownedComment>

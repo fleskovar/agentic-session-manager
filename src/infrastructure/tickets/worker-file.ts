@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path'
 import { z } from 'zod'
 import { UserError } from '../../domain/user-error.ts'
 import type { WorkerConfig } from '../../domain/worker.ts'
-import { boardPath, readYaml, sessionOverrides } from '../settings.ts'
+import { boardPath, loadModelAliases, readYaml, sessionOverrides } from '../settings.ts'
 
 export const WORKERS = '.asm/workers'
 const MILLISECONDS = { s: 1000, m: 60_000, h: 3_600_000 }
@@ -53,5 +53,6 @@ const workerFile = workerSettings.extend({
 export function loadWorker(project: string, nameOrFile: string): WorkerConfig {
   const file = [resolve(nameOrFile), join(project, WORKERS, `${nameOrFile}.yml`)].find(existsSync)
   if (!file) throw new UserError(`The worker "${nameOrFile}" does not exist, as a file or in ${WORKERS}.`)
-  return readYaml(file, workerFile)
+  const worker = readYaml(file, workerFile)
+  return { ...worker, route: loadModelAliases(project).applyToRoutes(worker.route, file) }
 }

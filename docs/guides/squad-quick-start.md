@@ -77,6 +77,7 @@ The files belong to your project. The tool never replaces them, and a new versio
 | To change | Do this |
 | --- | --- |
 | The model | Change `model` and `effort` in `<name>.session.yml`. `npx opencode models`, in the folder of this repository, prints the names |
+| The model of many session types | Give the model a name in `.asm/models.yml`, and write the name in each `model`. See [Model aliases](../features/model-aliases.md) |
 | The model of the sub-agents | Change `opencode.agents` in `<name>.session.yml` |
 | The instructions | Change `instructions` in `<name>.session.yml` |
 | The assets of your project that the agent sees | Add `project_assets` to `<name>.session.yml`. See the next table |
