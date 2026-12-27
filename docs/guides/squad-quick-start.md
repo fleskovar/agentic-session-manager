@@ -352,14 +352,20 @@ lpm move APP-4 --status ready
 
 Do the same for `APP-5`. It starts after `APP-4`, because it depends on it.
 
-The supervisor can also write the tickets with you: `asm session new supervisor --worktree planning`. It selects the assignees with the skill `assign-tickets` of the package [`agent-orchestrator`](https://github.com/fleskovar/agent_assets/tree/main/packages/agent-orchestrator).
+The supervisor can also write the tickets with you: `asm session new supervisor --worktree planning`. It selects the assignees with the skill `asm-assign-tickets`.
 
 Your own agent can use the same skills, and can set up or change the squad for you:
 
 ```sh
-apm marketplace add fleskovar/agent_assets --name agent-assets
-apm install agent-orchestrator@agent-assets --target claude
+asm apm install --target claude
 ```
+
+If your project uses the package `agent-orchestrator`, replace it. Its skills had the names `assign-tickets`, `review-feature` and `set-up-squad`:
+
+1. In `.asm/session_types`, delete the line with `agent-orchestrator` from `apm`.
+2. Add `apm_commands: [asm apm install]` to the same files.
+3. In the `instructions` of the supervisor, write `asm-assign-tickets` and `asm-review-feature`.
+4. If `apm.yml` of the project lists `agent-orchestrator`, run `apm uninstall` with the name in that file.
 
 ## 5. Start the squad
 

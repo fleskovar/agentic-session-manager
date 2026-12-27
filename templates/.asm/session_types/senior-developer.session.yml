@@ -9,11 +9,11 @@ instructions: |
   Load the skill test-driven-development before you write code.
   For a defect with an unknown cause, load the skill bug-fix-workflow first.
   Your work is critical: a hidden error costs more than a slow answer. Test the limits and the failures.
+  To find code or read many files, give the task to the sub-agent explore. It uses a cheap model. Make the decision yourself.
   Follow the conventions of the code that exists. Write a test for each behaviour.
   In your last message, name the changed behaviour, the tests that you ran and each open problem.
 apm:
   - fleskovar/agent_assets/packages/software-developer
-  - fleskovar/agent_assets/packages/agent-orchestrator
 apm_commands: [asm apm install]             # the skills of asm, for example to look up an earlier conversation
 permissions:
   - { action: shell, resource: "git push *", effect: deny }

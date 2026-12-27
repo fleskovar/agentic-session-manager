@@ -4,7 +4,17 @@ An agent in a project that uses `asm` gets skills for the data of `asm`. The too
 
 ## Behavior
 
-- The package is the folder `packages/asm` of the tool. It has one skill now.
+- The package is the folder `packages/asm` of the tool. It has these skills:
+
+  | Skill | Work |
+  | --- | --- |
+  | `asm-conversations` | Finds and reads an earlier conversation |
+  | `asm-set-up-squad` | Creates, starts, changes and repairs a squad |
+  | `asm-assign-tickets` | Selects the member of a squad for a ticket |
+  | `asm-review-feature` | Reviews a finished feature, and publishes it or creates correction tickets |
+  | `asm-help-developer` | Answers a ticket "Help with" of an agent that stopped |
+
+- The package has no instruction that is always active. Each skill says when to use it, so an agent without a squad reads only its description.
 - The skill `asm-conversations` finds an earlier conversation in the [conversation index](conversations.md) by its ticket, its subject or its documents. It then shows the text of the conversation.
 - The script of the skill prints the texts of the person and of the agent, and one line for each tool call. It does not print the results of the tools.
 - The line of a sub-agent has the id of its conversation. The script can read this conversation too.
@@ -26,6 +36,7 @@ An agent in a project that uses `asm` gets skills for the data of `asm`. The too
 - `packages/asm/apm.yml`: the package.
 - `packages/asm/.apm/skills/asm-conversations/SKILL.md`: the skill.
 - `packages/asm/.apm/skills/asm-conversations/scripts/read-conversation.mjs`: prints a conversation.
+- `packages/asm/.apm/skills/asm-set-up-squad`, `asm-assign-tickets`, `asm-review-feature` and `asm-help-developer`: the skills for a squad.
 - Tests: `test/asm-package.test.ts`, `test/skill-package.test.ts`
 
 ## Rules
@@ -35,9 +46,11 @@ An agent in a project that uses `asm` gets skills for the data of `asm`. The too
 - Write the targets in `apm.yml`. Without them, the next `apm install` removes the files of a harness that the file does not name.
 - Start the name of each skill with `asm-`. All packages of a project share one folder for their skills.
 - Use `--standalone` in each `opencode session` command. Without it, OpenCode starts a service that continues in the background.
+- When a command of `asm`, a ready-made session type or the ticket "Help with" changes, change the squad skills in the same commit. A test compares only the names of the commands.
 - When the files of the index change, change the skill in the same commit.
 
 ## Related
 
 - [Conversation index](conversations.md): the data that the skill reads.
+- [Squads](squads.md): the agents that use the squad skills.
 - [Agent sessions](agent-sessions.md): the keys `apm` and `apm_commands`.

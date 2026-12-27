@@ -1,18 +1,23 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { parse } from 'yaml'
 import { startFakeModel, type FakeModel } from './fake-model.ts'
 import { createSessionProject } from './session-project.ts'
-import { createFolder } from './support.ts'
+import { createFolder, runAgent, sessionFile } from './support.ts'
 
-// Requirements K1 and K2 of docs/specification.md, with the real apm and the real OpenCode.
+// Requirements K1, K2 and K7 of docs/specification.md, with the real apm and the real OpenCode.
 
 const PACKAGE = join(import.meta.dirname, '../packages/asm')
 const SCRIPT = join(PACKAGE, '.apm/skills/asm-conversations/scripts/read-conversation.mjs')
 const BIN = join(import.meta.dirname, '../node_modules/.bin')
+const SKILLS = join(PACKAGE, '.apm/skills')
+const SQUAD_SKILLS = ['asm-assign-tickets', 'asm-help-developer', 'asm-review-feature', 'asm-set-up-squad']
+
+const skillText = (name: string) => readFileSync(join(SKILLS, name, 'SKILL.md'), 'utf8')
+const templateText = (name: string) => readFileSync(join(import.meta.dirname, '../templates', sessionFile(name)), 'utf8')
 
 describe('the package of asm', { concurrency: 3 }, () => {
   let model: FakeModel
@@ -39,6 +44,37 @@ describe('the package of asm', { concurrency: 3 }, () => {
     apm('audit')
     apm('uninstall', PACKAGE)
     assert.equal(existsSync(skill), false)
+  })
+
+  test('K1: each skill has the name of its folder, and the name starts with "asm-"', () => {
+    for (const folder of readdirSync(SKILLS)) {
+      const [, header = ''] = skillText(folder).split('---\n')
+      const { name, description } = parse(header) as { name: string; description: string }
+      assert.equal(name, folder)
+      assert.match(name, /^asm-/)
+      assert.match(description, /\bUse (it )?when\b/, name)
+    }
+  })
+
+  test('K7: a project gets the skills for a squad', () => {
+    const project = createFolder({})
+    execFileSync('apm', ['install', PACKAGE, '--target', 'claude'], { cwd: project, stdio: 'pipe' })
+    assert.deepEqual(readdirSync(join(project, '.claude/skills')).sort(), ['asm-conversations', ...SQUAD_SKILLS].sort())
+  })
+
+  test('K7: the types of a squad name skills of this package, and need no other package for them', () => {
+    const named = (text: string) => text.match(/\basm-[a-z]+(-[a-z]+)*\b/g) ?? []
+    assert.deepEqual(named(templateText('supervisor')).sort(), ['asm-assign-tickets', 'asm-review-feature'])
+    const texts = [templateText('supervisor'), templateText('senior-developer'), ...readdirSync(SKILLS).map(skillText)]
+    for (const name of texts.flatMap(named)) assert.ok(existsSync(join(SKILLS, name)), name)
+    for (const text of texts) assert.doesNotMatch(text, /agent-orchestrator/)
+  })
+
+  test('K7: each asm command in the skills is in the help text of asm', async () => {
+    const { stdout } = await runAgent(createFolder({}), ['--help'])
+    const commands = SQUAD_SKILLS.flatMap((name) => skillText(name).match(/(?<=^|`)asm [a-z]+( (new|up|list|add|install)\b)?/gm) ?? [])
+    assert.ok(commands.includes('asm squad new') && commands.includes('asm squad up') && commands.includes('asm login'), commands.join())
+    for (const command of commands) assert.ok(stdout.includes(`  ${command} `) || stdout.includes(`  ${command}\n`), command)
   })
 
   test('K1: a session type gives the skill to its agent', async () => {

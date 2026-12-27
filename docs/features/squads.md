@@ -39,6 +39,7 @@ A person defines a team of agents in one file and starts them all with one comma
 
 ## Related
 
+- [Skills for agents](agent-skills.md): the skills with which the supervisor and the senior developer do their work.
 - [Project setup](project-setup.md): `asm squad new` writes the file.
 - [Worker](worker.md): what each agent does with a ticket.
 - [Worktrees](worktrees.md): the folder of each agent.
