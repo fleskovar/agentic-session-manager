@@ -61,13 +61,23 @@ To use a Claude subscription in place of an API key, see [Use a subscription](#u
 
 ## 2. Start the session
 
+Connect your API key one time. Paste the key when OpenCode asks for it:
+
+```sh
+asm login anthropic
+```
+
+Then start the session:
+
 ```sh
 asm session new technical-product-manager
 ```
 
-At the first start, `asm` asks for the API key. Paste it. OpenCode keeps the key, and the next start asks nothing. If the variable `ANTHROPIC_API_KEY` is set in your terminal, `asm` uses it and does not ask.
+If you pasted a wrong key, run `asm login anthropic` again.
 
-If you pasted a wrong key, replace it with `asm login anthropic`.
+**Do not set the variable `ANTHROPIC_API_KEY`.** Claude Code uses this variable before your Claude subscription, so your other work with Claude Code can cost API money.
+
+**Protect the key.** OpenCode stores it in `~/.local/share/opencode/opencode.db`, for all your projects. The key is not encrypted. Only your user account can open the file, but each program that you start can read it, and an agent with shell access can too. Use a separate key for `asm`, so that you can delete it in the Console without an effect on other tools.
 
 **Check:** OpenCode opens and shows the model Fable.
 
@@ -166,7 +176,7 @@ If the architecture shows that a requirement is wrong, change the PRD first.
 | --- | --- |
 | Test the largest risk first | "Which assumption can stop this product? Describe the smallest experiment that tests it." |
 | Divide the PRD into stories | "Write the user stories for the first version to `docs/product/stories.md`. Name the requirement of each story." |
-| Compare Fable with a different model | Change `planning` in `.asm/models.yml`, for example to `anthropic/claude-opus-5-6#high`. Then start a new session, and compare the rows of `asm stats` |
+| Compare Fable with a different model | Change `planning` in `.asm/models.yml`, for example to `claude-agent/opus#high`. This model uses your Claude subscription and needs [Claude Code](https://claude.com/claude-code). Then start a new session, and compare the documents and the tokens in `asm stats`. A subscription reports no cost |
 | Build the product | Continue with the [quick start for squads](squad-quick-start.md#3-create-a-squad) |
 
 `asm stats` shows the cost of the sessions that ended. To decrease the cost, end a session after each step and start a new one that reads the documents.
