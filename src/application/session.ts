@@ -2,6 +2,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
+import type { Declaration } from '../domain/declaration.ts'
 import type { EngineOutcome, GuardrailFailure, GuardrailSettings } from '../domain/guardrail.ts'
 import { SessionModels, type AgentSettings } from '../domain/session-models.ts'
 import type { PermissionRule, SessionResult, SessionType } from '../domain/session.ts'
@@ -16,6 +17,7 @@ import { saveRecord } from '../infrastructure/records.ts'
 import { BoardIssues } from '../infrastructure/tickets/board-issues.ts'
 import { AgentPackage } from './agent-package.ts'
 import { GuardrailEngine, readOutcome } from './guardrail-engine.ts'
+import { TicketDeclaration } from './ticket-declaration.ts'
 
 /** OpenCode gets this time to stop its processes before the tool kills it. */
 const STOP_TIME_MS = 10_000
@@ -32,9 +34,7 @@ export interface SessionOptions {
   /** With a prompt, the agent does one task with no person present. Without it, OpenCode opens its interface. */
   prompt?: string
   keepFolder: boolean
-  /** Adds a tool that lets the agent give the task to a different agent or person. */
-  canAskForHelp?: boolean
-  /** The id of the ticket, for the record of the session and for the index. */
+  /** The id of the ticket. The agent must then declare a result with a tool. */
   ticket?: string
   /** Stops OpenCode when it aborts. */
   signal?: AbortSignal
@@ -48,25 +48,28 @@ export interface PluginSettings {
   project: string
   /** The model that writes the synopsis of each conversation. */
   synopsisModel: string
+  /** Adds the tools that declare the result of a ticket. */
+  hasTicket: boolean
 }
 
-export async function runSession({ project, sessionType, guardrails, tools, index, prompt, keepFolder, canAskForHelp = false, ticket, signal }: SessionOptions): Promise<SessionResult> {
+export async function runSession({ project, sessionType, guardrails, tools, index, prompt, keepFolder, ticket, signal }: SessionOptions): Promise<SessionResult> {
   const folder = mkdtempSync(join(tmpdir(), `asm-session-${sessionType.name}-`))
   const start = new Date()
   try {
     const configFolder = createConfigFolder(folder, project, sessionType)
     runSetupCommands(sessionType.setup, project)
     const engineFolder = join(folder, 'guardrails')
-    await startGuardrails(engineFolder, { project, canAskForHelp, tools, guardrails })
-    writePlugins(configFolder, { engineFolder, project, synopsisModel: sessionType.synopsisModel ?? new SessionModels(sessionType).reference() }, sessionType)
+    await startGuardrails(engineFolder, { project, tools, guardrails })
+    writePlugins(configFolder, { engineFolder, project, synopsisModel: sessionType.synopsisModel ?? new SessionModels(sessionType).reference(), hasTicket: ticket !== undefined }, sessionType)
     await prepareDatabase(OpenCode.path, OpenCode.version)
     const exitCode = await startOpenCode({ project, sessionType, prompt, configFolder, signal })
     const outcome = readOutcome(engineFolder)
-    const failures = guardrailFailures(outcome, guardrails, { exitCode, isUnattended: prompt !== undefined })
+    const declaration = TicketDeclaration.read(folder)
+    const failures = guardrailFailures(outcome, guardrails, { exitCode, isUnattended: prompt !== undefined, declaration })
     const activity = readActivity(folder)
     const conversations = new ConversationLog(folder, project).conversations()
     try {
-      saveRecord({ start, project, sessionType, ticket, exitCode, failures: failures.map(({ name }) => name), outcome, activity })
+      saveRecord({ start, project, sessionType, ticket, exitCode, failures: failures.map(({ name }) => name), outcome, declaration, activity })
     } catch (error) {
       // The result of the agent is more important than its record.
       console.error(`Warning: cannot save the record of the session. ${error instanceof Error ? error.message : error}`)
@@ -78,7 +81,7 @@ export async function runSession({ project, sessionType, guardrails, tools, inde
     } catch (error) {
       console.error(`Warning: cannot add the session to the index of the conversations. ${error instanceof Error ? error.message : error}`)
     }
-    return { exitCode, failures, helpRequest: outcome.helpRequest, report: activity.report, cost: totalUsage(activity, 'cost'), conversations: conversations.map(({ id }) => id) }
+    return { exitCode, failures, declaration, report: activity.report, cost: totalUsage(activity, 'cost'), conversations: conversations.map(({ id }) => id) }
   } finally {
     if (keepFolder) console.error(`Session folder: ${folder}`)
     else rmSync(folder, { recursive: true, force: true })
@@ -204,11 +207,13 @@ function writePlugins(configFolder: string, settings: PluginSettings, sessionTyp
 interface EndOfSession {
   exitCode: number
   isUnattended: boolean
+  declaration?: Declaration
 }
 
-function guardrailFailures({ checked, failures }: EngineOutcome, guardrails: GuardrailSettings[], { exitCode, isUnattended }: EndOfSession): GuardrailFailure[] {
+function guardrailFailures({ checked, failures }: EngineOutcome, guardrails: GuardrailSettings[], { exitCode, isUnattended, declaration }: EndOfSession): GuardrailFailure[] {
   const hasStopGuardrail = guardrails.some(({ hooks }) => hooks.includes('stop'))
-  if (!hasStopGuardrail) return []
+  // The work is not complete after a request for help, so no guardrail checks it.
+  if (!hasStopGuardrail || declaration?.kind === 'help') return []
   // The hook that starts these guardrails is experimental. If it does not run, the work is not verified.
   if (isUnattended && exitCode === 0 && !checked) return [{ name: 'agentic-session-manager', reason: 'The session ended, but the guardrails did not check the result.' }]
   return failures

@@ -2,7 +2,8 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { setTimeout as sleep } from 'node:timers/promises'
 
-type ChatRequest = { model: string; messages: { role: string; content: unknown }[]; tools?: { function: { name: string } }[] }
+type ChatMessage = { role: string; content: unknown; tool_calls?: { function: { name: string } }[] }
+type ChatRequest = { model: string; messages: ChatMessage[]; tools?: { function: { name: string } }[] }
 
 export type FakeModel = {
   url: string
@@ -22,7 +23,10 @@ export type FakeModel = {
  * An OpenAI-compatible server that records what the agent sent. It answers "done", but a prompt "RUN <command>" gets
  * one call of the shell tool first. A prompt "HELP <reason>" gets one call of the tool ask_for_help. A prompt
  * "DELEGATE <agent> <task>" gives the task to a sub-agent. A prompt "WRITE <path>" or "READ <path>" gets one call of
- * the tool write or read. A prompt "EXECUTE <code>" gets one call of the tool execute, which can call MCP servers. The synopsis of a conversation is "Synopsis by <model>". The server refuses the synopsis of a
+ * the tool write or read. In the session of a ticket, it calls complete_ticket before it answers "done". A prompt
+ * "QUESTION <text>" gets the text as the answer each time. A prompt "QUESTION-ONCE <text>" gets it one time, and
+ * then one call of complete_ticket with an assumption. A prompt "INCOMPLETE <text>" gets a call of complete_ticket without
+ * the assumptions. A prompt "EXECUTE <code>" gets one call of the tool execute, which can call MCP servers. The synopsis of a conversation is "Synopsis by <model>". The server refuses the synopsis of a
  * conversation that contains REFUSE-SYNOPSIS. The title of a conversation that contains SLOW-TITLE takes 2 seconds.
  */
 export async function startFakeModel(): Promise<FakeModel> {
@@ -45,9 +49,9 @@ export async function startFakeModel(): Promise<FakeModel> {
     if (!isSynopsis && !chat.tools?.length && body.includes('SLOW-TITLE')) await sleep(2000)
     response.writeHead(200, { 'content-type': 'text/event-stream' })
     const last = chat.messages.at(-1)
-    const [, action, value] = (last?.role === 'user' && /(RUN|EXECUTE|WRITE|READ|HELP|DELEGATE) ([^"\\]+)/.exec(JSON.stringify(last.content))) || []
-    const call = toolCall(action, value)
-    const delta = chat.tools?.length && value ? { tool_calls: [{ index: 0, id: 'call', type: 'function', function: call }] } : { content: isSynopsis ? `Synopsis by\n${chat.model}` : 'done' }
+    const [, action, value] = (last?.role === 'user' && /(RUN|EXECUTE|WRITE|READ|HELP|DELEGATE|INCOMPLETE) ([^"\\]+)/.exec(JSON.stringify(last.content))) || []
+    const answer = nextAnswer(chat, action, value)
+    const delta = typeof answer === 'string' ? { content: isSynopsis ? `Synopsis by\n${chat.model}` : answer } : { tool_calls: [{ index: 0, id: 'call', type: 'function', function: answer }] }
     response.write(chunk({ delta: { role: 'assistant', ...delta }, finish_reason: null }))
     response.write(chunk({ delta: {}, finish_reason: 'tool_calls' in delta ? 'tool_calls' : 'stop' }, { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 }))
     response.end('data: [DONE]\n\n')
@@ -72,13 +76,31 @@ export async function startFakeModel(): Promise<FakeModel> {
   return { url: `http://127.0.0.1:${port}/v1`, requests, synopsisRequests, sentText, delegatedRequest, toolResult, close: () => server.close() }
 }
 
-function toolCall(action = '', value = ''): { name: string; arguments: string } {
+type ToolCall = { name: string; arguments: string }
+
+const DECLARATIONS = ['complete_ticket', 'ask_for_help']
+
+/** A text, or one call of a tool. */
+function nextAnswer({ messages, tools = [] }: ChatRequest, action?: string, value?: string): string | ToolCall {
+  if (tools.length === 0) return 'done'
+  const texts = messages.filter(({ role }) => role === 'user').map(({ content }) => JSON.stringify(content))
+  const [, once, question] = /QUESTION(-ONCE)? ([^"\\]+)/.exec(texts.join('\n')) ?? []
+  const hasAnswered = messages.some(({ role, content }) => role === 'assistant' && question !== undefined && JSON.stringify(content)?.includes(question))
+  if (question && !(once && hasAnswered)) return question
+  if (value) return toolCall(action, value)
+  const lastCall = messages.at(-1)?.role === 'tool' ? messages.findLast(({ tool_calls }) => tool_calls)?.tool_calls?.at(-1)?.function.name : undefined
+  if (!tools.some(({ function: { name } }) => name === 'complete_ticket') || DECLARATIONS.includes(lastCall ?? '')) return 'done'
+  return { name: 'complete_ticket', arguments: JSON.stringify({ report: 'done', assumptions: question ? [`Answer to: ${question}`] : [] }) }
+}
+
+function toolCall(action = '', value = ''): ToolCall {
   const [agent, ...task] = value.split(' ')
   switch (action) {
     case 'RUN': return { name: 'shell', arguments: JSON.stringify({ command: value, description: 'Test' }) }
     case 'EXECUTE': return { name: 'execute', arguments: JSON.stringify({ code: value }) }
     case 'WRITE': return { name: 'write', arguments: JSON.stringify({ path: value, content: 'text' }) }
     case 'READ': return { name: 'read', arguments: JSON.stringify({ path: value }) }
+    case 'INCOMPLETE': return { name: 'complete_ticket', arguments: JSON.stringify({ report: value }) }
     case 'DELEGATE': return { name: 'subagent', arguments: JSON.stringify({ agent, prompt: task.join(' '), description: 'Test' }) }
     default: return { name: 'ask_for_help', arguments: JSON.stringify({ reason: value }) }
   }

@@ -27,8 +27,8 @@ if (operation !== 'next') {
 }
 `
 
-/** `run` is a shell command, and `help` is a request for help. */
-type TestTicket = { id: string; run?: string; help?: string; metadata?: Record<string, unknown>; turns?: number }
+/** `run` is a shell command, `help` is a request for help, and `prompt` is a full prompt for the scripted model. */
+type TestTicket = { id: string; run?: string; help?: string; prompt?: string; metadata?: Record<string, unknown>; turns?: number }
 type WorkerSetup = { tickets: TestTicket[]; worker?: string; settings?: string; files?: Record<string, string>; modelName?: string }
 
 let model: FakeModel
@@ -41,7 +41,7 @@ function createWorker({ tickets, worker = '', settings, files, modelName }: Work
   const board = join(base.temporary, 'board')
   execFileSync('mkdir', ['-p', board])
   writeFileSync(join(board, 'provider.cjs'), PROVIDER)
-  writeFileSync(join(board, 'tickets.json'), JSON.stringify(tickets.map(({ id, run, help, metadata, turns }) => ({ id, title: `Title of ${id}`, prompt: help ? `HELP ${help}` : `RUN ${run}`, metadata, turns }))))
+  writeFileSync(join(board, 'tickets.json'), JSON.stringify(tickets.map(({ id, run, help, prompt, metadata, turns }) => ({ id, title: `Title of ${id}`, prompt: prompt ?? (help ? `HELP ${help}` : `RUN ${run}`), metadata, turns }))))
   const workers = join(project, '.asm/workers')
   execFileSync('mkdir', ['-p', workers])
   writeFileSync(join(workers, 'night.yml'), `session_type: dev
@@ -306,14 +306,14 @@ describe('worker', { concurrency: 4 }, () => {
     assert.deepEqual(calls().map(({ operation, ticket, action, conversations }) => [operation, ticket, action, conversations]), [['fail', 'T-1', 'retry', []]])
   })
 
-  // Each ticket needs two answers of the model, so it costs 0.04 USD. The title of the session uses a model without a price.
+  // Each ticket needs three answers of the model, so it costs 0.06 USD. The title of the session uses a model without a price.
   const PRICED = { modelName: 'fake/priced', settings: 'opencode_agents: { title: { model: fake/fake } }\n' }
   const COST_LIMITS = [
-    { limit: '0.08', name: 'reach', done: ['T-1', 'T-2'] },
-    { limit: '0.09', name: 'do not reach', done: ['T-1', 'T-2', 'T-3'] },
+    { limit: '0.12', name: 'reach', done: ['T-1', 'T-2'] },
+    { limit: '0.13', name: 'do not reach', done: ['T-1', 'T-2', 'T-3'] },
   ]
   for (const { limit, name, done } of COST_LIMITS) {
-    test(`two tickets of 0.04 USD ${name} max_cost: ${limit}`, async () => {
+    test(`two tickets of 0.06 USD ${name} max_cost: ${limit}`, async () => {
       const { start, calls } = createWorker({ ...PRICED, worker: `max_cost: ${limit}\n`, tickets: ['T-1', 'T-2', 'T-3'].map((id) => ({ id, run: 'true' })) })
       const { code, stderr } = await start()
 
@@ -393,4 +393,62 @@ describe('worker', { concurrency: 4 }, () => {
     assert.deepEqual(calls().map(({ operation, action, message, escalate }) => [operation, action, message, escalate.to]), [['fail', 'escalate', 'The agent asked for help: Which database?', 'Ana']])
   })
 
+  test('W18: an agent that ends with a question gets 3 reminders, and then the ticket fails', async () => {
+    const { start, calls, subjects } = createWorker({ worker: 'escalate: { to: Ana, kind: person }\n', tickets: [{ id: 'T-1', prompt: 'QUESTION Design Alpha or Beta?' }] })
+    const { code, stderr } = await start()
+
+    assert.equal(code, 0, stderr)
+    assert.equal(model.requests.filter(({ messages }) => JSON.stringify(messages).includes('Design Alpha or Beta?')).length, 4)
+    assert.deepEqual(calls().map(({ operation, action, report, escalate }) => [operation, action, report, escalate.to]), [['fail', 'escalate', 'Design Alpha or Beta?', 'Ana']])
+    assert.match(calls()[0]?.message, /did not declare a result/)
+    assert.deepEqual(subjects(), ['start'])
+  })
+
+  test('W18, W19: after a reminder, the agent declares its result, and the report has the assumptions', async () => {
+    const { start, calls } = createWorker({ tickets: [{ id: 'T-1', prompt: 'QUESTION-ONCE Design Gamma or Delta?' }] })
+    const { code, stderr } = await start()
+
+    assert.equal(code, 0, stderr)
+    assert.deepEqual(calls().map(({ operation, report }) => [operation, report]), [['complete', 'done\n\nAssumptions:\n\n- Answer to: Design Gamma or Delta?\n\nNo file changed.']])
+  })
+
+  test('W18: after a guardrail blocks, the agent must declare the result again', async () => {
+    // The check fails one time, because it makes the file that it needs.
+    const { start, calls } = createWorker({
+      settings: 'guardrails: [check]\n',
+      files: { '.asm/guardrails/check/guardrail.yml': 'use: command\nmax_blocks: 3\noptions: { run: "test -e checked.txt || { touch checked.txt; exit 1; }" }\n' },
+      tickets: [{ id: 'T-1', run: 'echo declared-twice' }],
+    })
+    const { code, stderr } = await start()
+
+    assert.equal(code, 0, stderr)
+    assert.deepEqual(calls().map(({ operation }) => operation), ['complete'])
+    const last = model.requests.findLast(({ messages }) => JSON.stringify(messages).includes('declared-twice'))
+    assert.equal(JSON.stringify(last).match(/"name":"complete_ticket","arguments"/g)?.length, 2)
+  })
+
+  test('W18: a call of complete_ticket without the assumptions is not a result, and the agent gets the reason', async () => {
+    const { start, calls } = createWorker({ tickets: [{ id: 'T-1', prompt: 'INCOMPLETE declaration' }] })
+    const { code, stderr } = await start()
+    assert.equal(code, 0, stderr)
+    assert.deepEqual(calls().map(({ operation }) => operation), ['complete'])
+    const request = model.requests.findLast(({ messages }) => JSON.stringify(messages).includes('INCOMPLETE declaration'))
+    assert.match(JSON.stringify(request?.messages.find(({ role }) => role === 'tool')?.content), /assumptions/)
+  })
+
+  test('W20: the agent of a worker does not have the tool question', async () => {
+    const { start } = createWorker({ tickets: [{ id: 'T-1', run: 'echo no-question-tool' }] })
+    await start()
+    const request = model.requests.find(({ messages }) => JSON.stringify(messages).includes('no-question-tool'))
+    const names = request?.tools?.map(({ function: { name } }) => name) ?? []
+    assert.ok(names.includes('complete_ticket'))
+    assert.ok(!names.includes('question'))
+  })
+
+  test('W21: a sub-agent cannot declare the result of the ticket', async () => {
+    const { start, calls } = createWorker({ tickets: [{ id: 'T-1', prompt: 'DELEGATE general HELP from-the-sub-agent' }] })
+    const { code, stderr } = await start()
+    assert.equal(code, 0, stderr)
+    assert.deepEqual(calls().map(({ operation }) => operation), ['complete'])
+  })
 })

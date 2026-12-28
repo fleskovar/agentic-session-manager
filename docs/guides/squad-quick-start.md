@@ -454,7 +454,7 @@ instructions: |
 
 - **The rules are not a sandbox.** An agent runs shell commands with your rights. The rules prevent mistakes, not an attack. Protect the branch `main` on GitHub.
 - **`max_cost` is not exact.** The worker reads the cost between two tickets, and a restart starts at 0 again. A subscription reports no cost. Also set a limit at your model provider.
-- **A review without a result closes the feature.** The guardrail `published` finds a merge that the supervisor forgot. It does not find a supervisor that did not look at the commits.
+- **A review that declares no problem closes the feature.** The guardrail `published` finds a merge that the supervisor forgot. It does not find a supervisor that did not look at the commits.
 - **Unity tests are slow and need the Unity CLI.** When the editor has the project open, the tests also need the package `com.unity.pipeline`. Each worktree imports the project again.
 - **A squad needs the project in the root folder of its repository.** In a subfolder, the developers do not get the merged work, and the supervisor does not start.
 - **A stopped process.** If a worker process is killed, its ticket stays `in_progress` or `in_review`. Run `lpm move <id> --status ready`, or `--status to_review` for a review.
@@ -472,6 +472,7 @@ instructions: |
 | `The key "board" names ...` | The folder has no board. Write the folder that contains `.lpm`. |
 | `The project folder has uncommitted changes` | The worktree is not clean. Run `git -C ../<project>-worktrees/<worker> status`. |
 | A developer gets no ticket | The ticket needs the status `ready`, the correct assignee, no flag, and finished dependencies. |
+| A comment says that the agent did not declare a result | The agent stopped without a report, for example with a question. The comment has its last message. Answer in a comment, or make the ticket more exact. |
 | A ticket has the flag `help`, and its comment names `max_turns` | Agents took it 3 times. Write your decision in the ticket. Then run `lpm flag clear <id>` and `lpm move <id> --status ready`. For a feature, use `--status to_review`. |
 | The supervisor gets no review | The feature needs the supervisor as its assignee, and each ticket in it must be done. |
 | The skill `asm-conversations` finds a conversation, but cannot read it | Install `opencode` globally. See [Install the tools](#1-install-the-tools). A conversation of a different computer has no text here |

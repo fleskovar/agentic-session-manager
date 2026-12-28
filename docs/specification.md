@@ -198,7 +198,7 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 - **W1.** `asm session new <name> --worker <file>` starts a worker. `asm run <file>` does the same with the session type in the file.
 - **W2.** The worker calls the provider with one of the operations `next`, `complete` or `fail`. The input is one JSON object on stdin. The output is one JSON object on stdout.
 - **W3.** `next` claims a ticket and returns `id`, `title`, `prompt` and `metadata`, or returns `{"ticket": null}`.
-- **W4.** The worker calls `complete` only after all `stop` guardrails allow.
+- **W4.** The worker calls `complete` only after the agent declares the result and all `stop` guardrails allow.
 - **W5.** Each ticket gets a new session.
 - **W6.** The worker does not start in a folder that has uncommitted changes. The message suggests `--worktree`.
 - **W7.** On failure, the worker commits the changes to `agent/<ticket>-attempt-<n>`, restores the start state, and calls `fail` with the reason and the branch.
@@ -212,6 +212,10 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 - **W15.** The `lpm` provider gives a finished feature or epic to its assignee as a review. When the review adds a ticket, the feature stays open, and the review starts again after that ticket.
 - **W16.** With `max_turns`, a ticket that agents took more often starts no session and waits for a person. The count starts again after a person clears the flag.
 - **W17.** With `max_cost`, the worker stops after the ticket that reaches this cost. A session without a cost gives a warning.
+- **W18.** The agent of a worker declares the result with the tool `complete_ticket` or `ask_for_help`. An agent that stops without a result gets a reminder, 3 times at most. Then the worker escalates the ticket. When a `stop` guardrail blocks, the agent must declare the result again.
+- **W19.** The report of a completed ticket contains the assumptions of the agent. It also says when no file changed.
+- **W20.** The agent of a worker does not have the tool `question`, because nobody can answer.
+- **W21.** Only the main agent can declare the result. A sub-agent gets an error.
 
 ### 5.4 Worktrees
 

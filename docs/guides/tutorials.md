@@ -517,7 +517,7 @@ git log --oneline -2
 lpm comment TUT-4 --list
 ```
 
-**Check:** the newest commit is `TUT-4: Add a license file`, and the comment contains the report of the agent, the commit and the id of the conversation. The worker stopped after 10 seconds without a ticket.
+**Check:** the newest commit is `TUT-4: Add a license file`, and the comment contains the report of the agent, its assumptions, the commit and the id of the conversation. The agent closed the ticket with the tool `complete_ticket`. The worker stopped after 10 seconds without a ticket.
 
 **Try the protection.** Run `echo draft > draft.txt`, then `asm run junior`. The worker refuses to start and names the file. Delete `draft.txt`.
 

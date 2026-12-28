@@ -23,7 +23,7 @@ Your folder is a git worktree with the newest `main`. The comments of the child 
 3. `gh pr create --head feature/<id> --base main --title "<id>: <title>" --body "<what changed, and how you checked it>"`
 4. `gh pr merge feature/<id> --merge`. Do not use `--squash`, because the branch of the developer must stay a part of `main`.
 
-If a command fails, call `ask_for_help` with its output. Your last message is the result of the review.
+If a command fails, call `ask_for_help` with its output.
 
 ## 3. Request a correction
 
@@ -34,11 +34,14 @@ Do not push. Create one ticket for each problem:
 3. `lpm set <new id> --body-file <file>`
 4. `lpm move <new id> --status ready --assignee <agent>`. Your ticket names this agent after "Done by", for example `python-developer-1`. Do not use a role, because the correction needs the branch of that agent.
 5. After the last ticket, run `git reset --hard origin/main`.
+6. Call `complete_ticket`, and name the new tickets in the report. The feature stays open, because it has open tickets.
 
 You get the review again after the corrections. If the same problem comes back, change the assignee. See the skill `asm-assign-tickets`.
 
 ## 4. Decide the next work
 
 After a merge, search the board for the next feature. Create a ticket for each necessary item that is absent, with the status `backlog`. A person decides if it starts.
+
+Then call `complete_ticket`. Its report is the result of the review.
 
 Call `ask_for_help` when a requirement is not clear, or when a change is a risk for data or security.

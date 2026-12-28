@@ -9,12 +9,11 @@ A person starts a worker, and the worker does the tickets of a queue with no per
 - The command `agent` of the earlier version in `provider` stops the start. The message gives the new command, `asm`.
 - The worker does not start when the project folder has uncommitted changes. It ignores `.lpm`.
 - The worker checks the [model accounts](model-accounts.md) before it asks for a ticket, also those of each `route`. Then it checks the [packages of the guardrails](guardrails/packages.md) in the same way.
-- Each ticket gets a new session. The worker commits only after all `stop` guardrails allow.
+- Each ticket gets a new session. The worker commits only after the agent [declares its result](#result-of-a-ticket) and all `stop` guardrails allow.
 - The `setup` commands run before the worker reads the start commit. They can thus update the branch.
 - A worker session denies `git commit` and `git push`. A rule of the session type that starts with `git push` has priority, for example `{ action: shell, resource: "git push origin feature/*", effect: allow }`. A rule for all commands does not.
 - The commit of a ticket keeps a merge that the agent made. A merge that still has conflicts escalates the ticket.
-- The agent can call `ask_for_help` with a reason. The `stop` guardrails do not run then.
-- These results start an escalation: a failed guardrail, `ask_for_help`, `ticket_timeout` and a failed commit.
+- These results start an escalation: a failed guardrail, `ask_for_help`, no declared result, `ticket_timeout` and a failed commit.
 - The worker saves unfinished changes in the local branch `agent/<ticket>-attempt-<n>`. Then it restores the start state.
 - A session error, for example a model provider that is not available, returns the ticket and stops the worker with exit code 1.
 - Ctrl+C saves the changes and returns the ticket. `idle_timeout` stops the worker with exit code 0.
@@ -24,14 +23,29 @@ A person starts a worker, and the worker does the tickets of a queue with no per
 - A route cannot change the board.
 - `route` changes session settings for tickets with matching metadata, for example `when: { type: bug }`. Each key in `set` replaces the full value, so `set: { opencode: ... }` must repeat the other OpenCode settings.
 
+## Result of a ticket
+
+A ticket closes only after its agent declares the result. An answer in the chat, for example a question, does not close it.
+
+| The agent | Result |
+| --- | --- |
+| Calls `complete_ticket` with a report and its assumptions | The `stop` guardrails run. When they allow, the ticket closes with a comment |
+| Calls `ask_for_help` with a reason | The `stop` guardrails do not run. `escalate` applies |
+| Stops without one of these calls | It gets a reminder, 3 times at most. Then `escalate` applies, and the comment has its last message |
+
+- The comment contains the report, the assumptions, the commit and the conversation. When no file changed, it says so.
+- When a `stop` guardrail blocks, the agent continues and must declare the result again.
+- Only the main agent can declare the result. A sub-agent gets an error.
+- The agent does not have the tool `question` of OpenCode, because nobody can answer.
+
 ## Reviews
 
 `lpm` offers a feature or an epic as a review when all its tickets are done. Only the worker of its assignee gets it, also with `include_unassigned: true`. When the assignee is a role, a worker whose agent covers the role gets it.
 
 | The agent | Result |
 | --- | --- |
-| Finishes, and adds no ticket | The feature is done |
-| Adds a correction ticket to the feature, and finishes | The feature stays open. The same agent gets the review again after the correction |
+| Calls `complete_ticket`, and adds no ticket | The feature is done |
+| Adds a correction ticket to the feature, and calls `complete_ticket` | The feature stays open. The same agent gets the review again after the correction |
 | Fails, or calls `ask_for_help` | `escalate` applies. The next agent gets a review, not a normal ticket |
 
 The [squad guide](../guides/squad-quick-start.md) uses reviews for pull requests.
@@ -65,14 +79,17 @@ Both settings are optional. Without them, the worker has no limit.
 ## Code
 
 - `src/application/worker.ts`, `runWorker`: the loop and the result of each ticket.
+- `src/application/ticket-declaration.ts`, `TicketDeclaration`: the declared result and the reminders. `src/entry/plugin.ts` adds the two tools.
 - `src/infrastructure/repository.ts`, `Repository`: commit, save and restore.
 - `src/infrastructure/tickets/provider.ts`, `Provider`: the JSON contract with a provider command.
 - `src/infrastructure/tickets/worker-file.ts`, `loadWorker`: the worker file.
 - `src/infrastructure/tickets/lpm.ts`, `runLpmProvider`: the operations `next`, `complete` and `fail` on a light-plan board.
-- Tests: `test/worker.test.ts`, `test/lpm-provider.test.ts`, `test/rename.test.ts`
+- Tests: `test/worker.test.ts`, `test/ticket-declaration.test.ts`, `test/lpm-provider.test.ts`, `test/rename.test.ts`
 
 ## Rules
 
+- The declared result is not a guardrail, because a person can disable a guardrail. Then a question of the agent could close its ticket.
+- A declared result does not prove that the work is good. A model can declare unfinished work. Use guardrails to check the work.
 - The worker saves changes before it restores the folder. It does not use `git reset --hard` or `git clean`.
 - The worker protects `.asm/`, except the [conversation index](conversations.md). Without this rule, the agent could change the checks of its own work.
 - A push must be a deliberate decision. Thus only a rule that names `git push` allows it.

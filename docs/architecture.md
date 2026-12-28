@@ -73,7 +73,7 @@ The code is TypeScript that Node runs directly, without a build step.
 | 10 | `writePlugins` | A file of two lines that loads our plugin, and one line for each plugin of the session type |
 | 11 | `prepareDatabase` | The OpenCode database exists (only the first time) |
 | 12 | `startOpenCode` | The agent works |
-| 13 | `readOutcome`, `readActivity`, `saveRecord`, `ConversationIndex.save` | Result, report, one line in the log and one entry in the conversation index |
+| 13 | `readOutcome`, `TicketDeclaration.read`, `readActivity`, `saveRecord`, `ConversationIndex.save` | Result, report, one line in the log and one entry in the conversation index |
 | 14 | `finally` | The tool deletes the temporary folder |
 
 The temporary folder looks like this. Use `--keep` to see a real one:
@@ -83,6 +83,7 @@ asm-session-developer-a1b2c3/
 ├─ apm.yml, apm.lock.yaml       input and output of apm
 ├─ AGENTS.md                    instructions from the packages
 ├─ session-instructions.md      the text of "instructions" in the session type
+├─ declaration.json             the declared result of a ticket (written by the plugin, only in a worker)
 ├─ activity.json                usage, tools, last message (written by the plugin)
 ├─ conversations.json           titles, synopses and documents (written by the plugin)
 ├─ .opencode/                   the only configuration folder that OpenCode reads
@@ -214,16 +215,16 @@ For C#, `CSharpTests` writes all files to a git tree with a separate index. The 
 ask the provider for a ticket (next)
   none      -> wait, or exit after idle_timeout
   a ticket  -> run one new session with the text of the ticket
-                 all guardrails allow -> git commit -> provider "complete"
-                 failed               -> save in a branch -> clean folder -> provider "fail"
+                 declared, guardrails allow -> git commit -> provider "complete"
+                 failed                     -> save in a branch -> clean folder -> provider "fail"
 ```
 
 `findFailure` makes the decision from the session result. It returns nothing, `Escalate` or `Retry`:
 
 | Result of the session | The worker |
 | --- | --- |
-| All guardrails allow | Commits and completes the ticket |
-| Failed guardrail, timeout, or `ask_for_help` | Escalates the ticket and continues with the next one |
+| `complete_ticket`, and all guardrails allow | Commits and completes the ticket |
+| Failed guardrail, timeout, `ask_for_help`, or no declared result | Escalates the ticket and continues with the next one |
 | OpenCode error, for example no connection to the model | Returns the ticket and stops. The next ticket would have the same problem |
 | Ctrl+C | Returns the ticket and stops |
 | More turns than `max_turns` | Starts no session. The ticket waits for a person |

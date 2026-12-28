@@ -100,8 +100,6 @@ export interface GuardrailSettings {
 
 export interface EngineSettings {
   project: string
-  /** With this setting, the agent can end the session with a request for help. */
-  canAskForHelp: boolean
   tools: Record<string, string>
   guardrails: GuardrailSettings[]
 }
@@ -161,8 +159,6 @@ export interface EngineOutcome {
   checked: boolean
   failures: GuardrailFailure[]
   counts: Record<string, VerdictCounts>
-  /** The reason why the agent cannot do the task. */
-  helpRequest?: string
 }
 
 /** How often a guardrail gave each verdict. */

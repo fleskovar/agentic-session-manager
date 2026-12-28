@@ -1,3 +1,4 @@
+import type { Declaration } from './declaration.ts'
 import type { GuardrailFailure, GuardrailReference } from './guardrail.ts'
 import type { SessionReference } from './session-reference.ts'
 
@@ -57,8 +58,8 @@ export interface SessionResult {
   exitCode: number
   /** The guardrails that blocked the last result of the agent. */
   failures: GuardrailFailure[]
-  /** The reason why the agent asked for help. */
-  helpRequest?: string
+  /** The result that the agent declared for its ticket. Without a ticket, no agent declares a result. */
+  declaration?: Declaration
   /** The last message of the agent. */
   report: string
   /** In US dollars. It is 0 when OpenCode has no price for the model. */

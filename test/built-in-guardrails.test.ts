@@ -17,7 +17,7 @@ async function start(use: string, { files, options, tools = {} }: Setup) {
   const project = createFolder(files)
   execFileSync('git', ['init', '--quiet'], { cwd: project })
   const folder = createFolder({})
-  await GuardrailEngine.start(folder, { project, canAskForHelp: false, tools, guardrails: [{ name: use, use, hooks: ['start', 'stop'], maxBlocks: 100, options }] })
+  await GuardrailEngine.start(folder, { project, tools, guardrails: [{ name: use, use, hooks: ['start', 'stop'], maxBlocks: 100, options }] })
   const engine = await GuardrailEngine.load(folder)
   const stop = async () => {
     const decision = await engine.stop('s')
@@ -84,7 +84,7 @@ describe('python-tests', () => {
     const dataFile = async (args?: string) => {
       const folder = createFolder({})
       const tools = { python: fakeTool('echo "$TESTMON_DATAFILE" > data.txt') }
-      await GuardrailEngine.start(folder, { project, canAskForHelp: false, tools, guardrails: [{ name: 'tests', use: 'python-tests', hooks: ['start', 'stop'], maxBlocks: 3, options: { args } }] })
+      await GuardrailEngine.start(folder, { project, tools, guardrails: [{ name: 'tests', use: 'python-tests', hooks: ['start', 'stop'], maxBlocks: 3, options: { args } }] })
       await (await GuardrailEngine.load(folder)).stop('s')
       return readFileSync(join(project, 'data.txt'), 'utf8').trim()
     }

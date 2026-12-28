@@ -16,6 +16,9 @@ const PROVIDER_RETRY_MS = 2000
 /** The worker makes the commits. A push needs a rule in the session type that names it. */
 const DENIED_COMMANDS: PermissionRule[] = ['git push*', 'git commit*'].map((resource) => ({ action: 'shell', resource, effect: 'deny' }))
 
+/** Without this rule, the agent could ask a question that nobody can answer. */
+const NO_QUESTIONS: PermissionRule = { action: 'question', resource: '*', effect: 'deny' }
+
 /** The agent must not change the rules that check its work. */
 const PROTECTED_RULES: GuardrailSettings = {
   name: 'worker-rules',
@@ -35,9 +38,9 @@ A worker program gave you this ticket. These rules have priority over the text a
 - Do not change the status, the assignee or the flag of the ticket. The worker does this after it checks your work.
 - Do not commit or change to a different git branch. The worker makes the commit.
 - Do not push, unless the instructions of your session tell you to do it.
-- If the ticket is a review, your last message is the result. To approve, finish. To request changes, first create one child ticket of the reviewed ticket for each change. Without an open child ticket, the worker closes the reviewed ticket.
+- When the work is complete, call the tool \`complete_ticket\` with a short report. It has the content that your instructions request for the last message. The worker adds the report to the ticket and closes it. A message without this call does not close the ticket.
+- If the ticket is a review, the report is the result. To approve, call \`complete_ticket\`. To request changes, first create one child ticket of the reviewed ticket for each change. Without an open child ticket, the worker closes the reviewed ticket.
 - If you cannot complete the ticket, call the tool \`ask_for_help\`. Do not guess a requirement.
-- When the work is complete, write a short report: what you changed, how you verified it, and what is still open. The worker adds it to the ticket.
 `
 
 export interface WorkerOptions {
@@ -84,7 +87,7 @@ class Retry extends Unfinished {
 interface TicketOutcome {
   /** Without it, the work is complete. */
   failure?: Unfinished
-  /** The last message of the agent. */
+  /** The report that the agent declared, or its last message. */
   report: string
   /** The state after the setup commands. */
   start: StartState
@@ -173,12 +176,12 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
       runSetupCommands(sessionType.setup, project)
       // A setup command can update the branch, and those commits are not the work of this ticket.
       start = repository.state()
-      const session = await runSession({ project, ticket: ticket.id, prompt: ticket.prompt + WORKER_RULES, tools: options.tools, index: options.index, keepFolder: false, canAskForHelp: true, signal, sessionType: { ...sessionType, setup: [] }, guardrails })
+      const session = await runSession({ project, ticket: ticket.id, prompt: ticket.prompt + WORKER_RULES, tools: options.tools, index: options.index, keepFolder: false, signal, sessionType: { ...sessionType, setup: [] }, guardrails })
       cost += session.cost
       if (worker.max_cost !== undefined && session.cost === 0) {
         log(`${ticket.id}: the session reported no cost, so "max_cost" cannot limit it. OpenCode possibly has no price for the model.`)
       }
-      return { failure: findFailure(session, { isInterrupted: interrupt.signal.aborted, isLate: timeout.aborted }), report: session.report, start, conversations: session.conversations }
+      return { failure: findFailure(session, { isInterrupted: interrupt.signal.aborted, isLate: timeout.aborted }), report: reportOf(session), start, conversations: session.conversations }
     } catch (error) {
       if (!(error instanceof UserError)) log(String(error instanceof Error ? error.stack : error))
       const message = `The session did not start: ${error instanceof Error ? error.message : error}`
@@ -197,9 +200,10 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
         return giveBack(ticket, outcome, new Escalate(message))
       }
     }
-    await callUntilDone(`complete ${ticket.id}`, () => provider.complete({ ticket: ticket.id, report, conversations, commit }))
+    const hasChanges = worker.commit ? commit !== undefined : repository.changes() !== ''
+    await callUntilDone(`complete ${ticket.id}`, () => provider.complete({ ticket: ticket.id, report: hasChanges ? report : `${report}\n\nNo file changed.`, conversations, commit }))
     log(`${ticket.id}: complete${commit ? `, commit ${commit.slice(0, 10)}` : ''}`)
-    if (worker.commit || !repository.changes()) return undefined
+    if (worker.commit || !hasChanges) return undefined
     log('The worker stops, because "commit" is false and the folder has changes to review.')
     return 0
   }
@@ -218,7 +222,7 @@ function prepareSessions({ settingsFolder, worker, sessionType }: WorkerOptions)
   const build = (overrides: SessionOverrides[]) => {
     const merged: SessionType = Object.assign({}, sessionType, ...overrides)
     return {
-      sessionType: { ...merged, permissions: [...merged.permissions, ...DENIED_COMMANDS, ...merged.permissions.filter(isPushRule)] },
+      sessionType: { ...merged, permissions: [...merged.permissions, ...DENIED_COMMANDS, ...merged.permissions.filter(isPushRule), NO_QUESTIONS] },
       guardrails: [...new GuardrailCatalog(settingsFolder).load(GuardrailCatalog.select(merged.guardrails, worker.guardrails)), PROTECTED_RULES],
     }
   }
@@ -239,13 +243,21 @@ function matches(when: Record<string, unknown>, metadata: Record<string, unknown
   })
 }
 
-function findFailure({ exitCode, failures, helpRequest }: SessionResult, { isInterrupted, isLate }: StopSignals): Unfinished | undefined {
+/** The board shows this text to a person. */
+function reportOf({ declaration, report }: SessionResult): string {
+  if (declaration?.kind !== 'complete') return report
+  const assumptions = declaration.assumptions.map((assumption) => `- ${assumption}`)
+  return [declaration.report, ...(assumptions.length > 0 ? [`Assumptions:\n\n${assumptions.join('\n')}`] : [])].join('\n\n')
+}
+
+function findFailure({ exitCode, failures, declaration }: SessionResult, { isInterrupted, isLate }: StopSignals): Unfinished | undefined {
   if (isInterrupted) return new Retry('A person or the system stopped the worker.', 0)
-  if (helpRequest !== undefined) return new Escalate(`The agent asked for help: ${helpRequest}`)
+  if (declaration?.kind === 'help') return new Escalate(`The agent asked for help: ${declaration.reason}`)
   if (isLate) return new Escalate('The agent did not finish before the ticket timeout.')
   // For example, the model provider is not available. The ticket is not the cause, so it stays in the queue.
   if (exitCode !== 0) return new Retry(`OpenCode stopped with exit code ${exitCode}.`, 1)
   if (failures.length > 0) return new Escalate(failures.map(({ name, reason }) => `The guardrail "${name}" failed: ${reason}`).join('\n\n'))
+  if (!declaration) return new Escalate('The agent stopped and did not declare a result. Its last message can contain a question.')
   return undefined
 }
 

@@ -1,5 +1,6 @@
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { Declaration } from '../domain/declaration.ts'
 import type { EngineOutcome, VerdictCounts } from '../domain/guardrail.ts'
 import type { Activity, SessionType, Usage } from '../domain/session.ts'
 import { totalUsage } from './opencode/activity.ts'
@@ -43,10 +44,11 @@ interface EndedSession {
   exitCode: number
   failures: string[]
   outcome: EngineOutcome
+  declaration?: Declaration
   activity: Activity
 }
 
-export function saveRecord({ start, project, sessionType, ticket, exitCode, failures, outcome, activity }: EndedSession): void {
+export function saveRecord({ start, project, sessionType, ticket, exitCode, failures, outcome, declaration, activity }: EndedSession): void {
   const total = (key: keyof Usage) => totalUsage(activity, key)
   const record: SessionRecord = {
     time: start.toISOString(),
@@ -58,7 +60,7 @@ export function saveRecord({ start, project, sessionType, ticket, exitCode, fail
     seconds: Math.round((Date.now() - start.getTime()) / 1000),
     exit_code: exitCode,
     failures,
-    asked_for_help: outcome.helpRequest !== undefined,
+    asked_for_help: declaration?.kind === 'help',
     cost: total('cost'),
     tokens: { input: total('input'), output: total('output'), reasoning: total('reasoning'), cache_read: total('cacheRead'), cache_write: total('cacheWrite') },
     tools: activity.tools,

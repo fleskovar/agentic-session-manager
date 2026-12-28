@@ -44,18 +44,14 @@ export class GuardrailEngine {
     this.#guardrails = guardrails
   }
 
-  get canAskForHelp(): boolean {
-    return this.#settings.canAskForHelp
-  }
-
-  /** The work is not complete, so the stop guardrails do not check it. */
-  requestHelp(reason: string): void {
-    this.#saveOutcome({ checked: true, helpRequest: reason })
+  /** True while the agent writes its last report, after too many blocks. */
+  isReporting(session: string): boolean {
+    return this.#reportingSessions.has(session)
   }
 
   /** A block tells the agent to continue, with the reason as its next message. */
   async stop(session: string): Promise<GuardrailResult> {
-    if (this.#outcome.helpRequest || this.#reportingSessions.delete(session)) return ALLOW
+    if (this.#reportingSessions.delete(session)) return ALLOW
 
     const failures = await this.#run(new StopEvent())
     const failed = new Set(failures.map(({ name }) => name))
