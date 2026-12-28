@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path'
 import { z } from 'zod'
 import { UserError } from '../../domain/user-error.ts'
 import type { WorkerConfig } from '../../domain/worker.ts'
-import { boardPath, loadModelAliases, readYaml, sessionOverrides } from '../settings.ts'
+import { boardPath, controlSettings, loadModelAliases, readYaml, sessionOverrides } from '../settings.ts'
 
 export const WORKERS = '.asm/workers'
 const MILLISECONDS = { s: 1000, m: 60_000, h: 3_600_000 }
@@ -23,7 +23,7 @@ const escalation = z.strictObject({
 const providerCommand = z.array(z.string()).min(1).refine(([program]) => program !== 'agent', 'the command "agent" is now "asm". Write [asm, provider, lpm].')
 
 /** The keys of a worker file that an agent of a squad also has. */
-export const workerSettings = z.strictObject({
+export const workerSettings = controlSettings.extend({
   session_type: z.string(),
   provider: z.strictObject({ command: providerCommand, options: z.record(z.string(), z.unknown()).default({}) }),
   poll_interval: duration.prefault('30s'),

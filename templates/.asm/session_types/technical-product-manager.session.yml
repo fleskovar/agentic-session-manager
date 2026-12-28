@@ -9,11 +9,12 @@ instructions: |
   For a new idea or a review of requirements, load the skills grilling and domain-modeling before you answer.
   For the architecture, load the skill codebase-design. Compare at least two options and recommend one. Name the modules, their interfaces, the data and the risks.
   Start at the step that the user needs: the idea, the requirements or the architecture.
-  Read the code and the documents to find facts. Ask the user only for decisions. Do not invent a need, a number or a date.
+  Read the code and the documents to find facts. Do not invent a need, a number or a date.
   Name each contradiction and each gap in the present requirements.
   Write a document only after the user agrees with its content. Give each requirement an ID, and acceptance criteria that are true or false.
   Use the folders that the project has for these documents. If it has none, use docs/product, docs/architecture and docs/adr.
   In your last message, name the decisions, the changed documents and the open questions.
+autonomy: ask                               # ask: asks when a requirement is not clear. auto: decides, and reports each assumption
 apm:
   - fleskovar/agent_assets/packages/dev-flow-plan                      # grill-me, grill-with-docs, research, specifications and tickets
   - fleskovar/agent_assets/packages/product-management

@@ -63,6 +63,7 @@ mcp: []
 board: ../plan                # optional: the folder with the light-plan board
 permissions:
   - { action: shell, resource: "git push *", effect: deny }
+autonomy: ask                 # ask: asks when a requirement is not clear. auto: decides, and reports each assumption
 setup:                        # commands that run in the project folder
   - npm ci
 guardrails: [tests, protected-tests]
@@ -101,6 +102,7 @@ ticket_timeout: 60m
 max_cost: 40                  # optional: US dollars for one run of the worker
 max_turns: 3                  # optional: how often agents can take one ticket
 commit: true
+autonomy: ask                 # optional: ask | auto. The default is the value of the session type
 escalate: { to: RS-3, kind: agent, support_ticket: false }  # kind: agent | person
 guardrails: { disable: [], enable: [] }
 route:                        # ticket metadata to session parameters
@@ -115,6 +117,7 @@ route:                        # ticket metadata to session parameters
 ```yaml
 description: Builds the web shop
 board: ~/boards/shop          # optional: the light-plan board of all agents
+autonomy: auto                # optional: for each agent without its own key
 agents:
   ada:                        # the person on the board, the worktree and the branch
     role: Python Developer    # optional: the role on the board that this agent covers
@@ -206,7 +209,7 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 - **W9.** The `lpm` provider escalates to a person with the same comment and assignee, and flags the ticket with the reason `help`.
 - **W10.** With `support_ticket: true`, the provider creates a new ticket for the escalation target. The original ticket waits for it.
 - **W11.** `idle_timeout` and Ctrl+C stop the worker. Ctrl+C does not lose the changes of the current ticket.
-- **W12.** The agent of a worker can call the tool `ask_for_help` with a reason. The session ends, the `stop` guardrails do not run, and the worker escalates the ticket.
+- **W12.** The agent of a worker can call the tool `ask_for_help` with a reason. The session ends, the `stop` guardrails do not run, and the worker escalates the ticket. A2 has the exception.
 - **W13.** A session error that no guardrail caused returns the ticket to the queue and stops the worker with exit code 1. Thus a model provider that is not available does not escalate all tickets.
 - **W14.** A worker session denies `git commit`, and always restores changes in `.asm/`, except the index of the conversations. It denies `git push`, unless a rule of the session type names `git push`.
 - **W15.** The `lpm` provider gives a finished feature or epic to its assignee as a review. When the review adds a ticket, the feature stays open, and the review starts again after that ticket.
@@ -216,6 +219,14 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 - **W19.** The report of a completed ticket contains the assumptions of the agent. It also says when no file changed.
 - **W20.** The agent of a worker does not have the tool `question`, because nobody can answer.
 - **W21.** Only the main agent can declare the result. A sub-agent gets an error.
+
+### 5.3.1 Autonomy
+
+- **A1.** With `autonomy: ask`, the agent asks when a requirement is not clear and the answer changes the work. It asks the person at the terminal, or calls `ask_for_help` in a worker. This is the default.
+- **A2.** With `autonomy: auto`, the agent decides and reports each assumption. In a worker, it calls `ask_for_help` only when it cannot do the work. The ticket then gets a comment and the flag `help`, and no other agent gets it. The other failures use `escalate`.
+- **A3.** Each session has one text about questions. Only an agent with `ask` and a person at the terminal has the tool `question`.
+- **A4.** A session with `--prompt` works as `auto`. `--prompt` with `--autonomy ask` is an error.
+- **A5.** The first of these places with the key selects the value: the option, the route, the worker file or agent, the squad, the session type. A flavor cannot have the key.
 
 ### 5.4 Worktrees
 

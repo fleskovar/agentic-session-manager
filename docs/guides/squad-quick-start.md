@@ -442,6 +442,14 @@ instructions: |
 
 **One more agent.** Add it to the squad file, and add its flavors to the senior developer, for example `session_type: senior-developer+python+csharp`. The next `asm squad up` adds the agent to the board. A project can have several squad files. Give each agent a different name in all of them.
 
+**Agents that decide alone.** Agents ask by default: a developer asks its helper, and the supervisor asks you. For a squad that works when you are not there, add one line to the squad file, beside `agents`:
+
+```yaml
+autonomy: auto
+```
+
+Each agent then decides when a requirement is not clear, and its comment on the ticket lists the assumptions. If an agent cannot do a ticket, the ticket waits for you with the flag `help`, and the agent takes the next ticket. To let one agent ask, for example the supervisor, write `autonomy: ask` in its entry. In a session type, the same key applies to sessions that you start yourself. `--autonomy auto` changes one session.
+
 **A worker without a squad.** `asm worker new <name>` creates a worker file with comments to fill in. `asm worker new <name> --interactive` asks you the questions.
 
 **A session type of your own.** Copy a file in `.asm/session_types`, for example to `reviewer.session.yml`, and change it. The text before `.session.yml` is the name of the type. Keep the order of the keys and the form of `instructions`, so that you can compare the files.

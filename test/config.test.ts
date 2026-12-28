@@ -115,6 +115,13 @@ test('the agent keys of OpenCode 1 are invalid and name the new key', () => {
   assert.throws(() => load('{ agents: { explore: { prompt: Search } } }'), /opencode\.agents\.explore\.prompt: .*"system"/)
 })
 
+test('A5: the autonomy of a session type is ask or auto, and the default is ask', () => {
+  const load = (text: string) => loadSessionType(createFolder({ [sessionFile('reviewer')]: MODEL + text }), 'reviewer').autonomy
+  assert.equal(load(''), 'ask')
+  assert.equal(load('autonomy: auto\n'), 'auto')
+  assert.throws(() => load('autonomy: high\n'), /autonomy.*"ask"\|"auto"/s)
+})
+
 describe('flavors', () => {
   const FLAVORS = `description: Writes code
 ${MODEL}instructions: |
@@ -191,6 +198,11 @@ flavors:
   test('a flavor cannot select a model, and the message names the flavor and the key', () => {
     const folder = createFolder({ [sessionFile('developer')]: `${MODEL}flavors: { python: { ${MODEL.trim()} } }\n` })
     assert.throws(() => loadSessionType(folder, 'developer'), /flavors\.python: .*model/)
+  })
+
+  test('A5: a flavor cannot select the autonomy', () => {
+    const folder = createFolder({ [sessionFile('developer')]: `${MODEL}flavors: { python: { autonomy: auto } }\n` })
+    assert.throws(() => loadSessionType(folder, 'developer'), /flavors\.python: .*autonomy/)
   })
 
   test('the name of a flavor cannot contain the separator or a path', () => {

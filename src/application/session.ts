@@ -2,8 +2,10 @@ import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
+import type { Audience } from '../domain/control.ts'
 import type { Declaration } from '../domain/declaration.ts'
 import type { EngineOutcome, GuardrailFailure, GuardrailSettings } from '../domain/guardrail.ts'
+import { SessionControl } from '../domain/session-control.ts'
 import { SessionModels, type AgentSettings } from '../domain/session-models.ts'
 import type { PermissionRule, SessionResult, SessionType } from '../domain/session.ts'
 import { UserError } from '../domain/user-error.ts'
@@ -52,11 +54,14 @@ export interface PluginSettings {
   hasTicket: boolean
 }
 
-export async function runSession({ project, sessionType, guardrails, tools, index, prompt, keepFolder, ticket, signal }: SessionOptions): Promise<SessionResult> {
+export async function runSession({ project, sessionType: selectedType, guardrails, tools, index, prompt, keepFolder, ticket, signal }: SessionOptions): Promise<SessionResult> {
+  const control = new SessionControl(selectedType, audienceOf({ prompt, ticket }))
+  // The last rule that matches decides, so these rules come after those of the session type.
+  const sessionType = { ...selectedType, permissions: [...selectedType.permissions, ...control.permissions()] }
   const folder = mkdtempSync(join(tmpdir(), `asm-session-${sessionType.name}-`))
   const start = new Date()
   try {
-    const configFolder = createConfigFolder(folder, project, sessionType)
+    const configFolder = createConfigFolder(folder, project, sessionType, control)
     runSetupCommands(sessionType.setup, project)
     const engineFolder = join(folder, 'guardrails')
     await startGuardrails(engineFolder, { project, tools, guardrails })
@@ -88,8 +93,13 @@ export async function runSession({ project, sessionType, guardrails, tools, inde
   }
 }
 
+function audienceOf({ prompt, ticket }: Pick<SessionOptions, 'prompt' | 'ticket'>): Audience {
+  if (ticket !== undefined) return 'ticket'
+  return prompt === undefined ? 'person' : 'nobody'
+}
+
 /** Installs the agent package and writes the OpenCode configuration. Returns the folder that OpenCode reads. */
-function createConfigFolder(folder: string, project: string, sessionType: SessionType): string {
+function createConfigFolder(folder: string, project: string, sessionType: SessionType, control: SessionControl): string {
   const configFolder = join(folder, '.opencode')
   mkdirSync(configFolder)
   new AgentPackage(folder, sessionType).install()
@@ -102,7 +112,9 @@ function createConfigFolder(folder: string, project: string, sessionType: Sessio
 
   const ownInstructions = join(folder, 'session-instructions.md')
   if (sessionType.instructions) writeFileSync(ownInstructions, sessionType.instructions)
-  const instructions = [join(folder, 'AGENTS.md'), ...projectInstructions(project, sessionType), ownInstructions].filter(existsSync)
+  const controlInstructions = join(folder, 'session-control.md')
+  writeFileSync(controlInstructions, control.instructions())
+  const instructions = [join(folder, 'AGENTS.md'), ...projectInstructions(project, sessionType), ownInstructions, controlInstructions].filter(existsSync)
   const config = openCodeConfig(sessionType, { skillIds: fileNames(skills), instructions, mcpServers: installedMcpServers(folder) })
   writeFileSync(join(configFolder, 'opencode.json'), JSON.stringify(config, null, 2))
   return configFolder

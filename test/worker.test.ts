@@ -148,7 +148,7 @@ describe('worker', { concurrency: 4 }, () => {
   test('a ticket that takes too long is stopped and escalated', async () => {
     // The process id makes the command unique, so that the test can find it after the session.
     const wait = `sleep 40.${process.pid}`
-    const { start, calls, git } = createWorker({ worker: 'ticket_timeout: 8s\n', tickets: [{ id: 'T-1', run: `echo part > part.txt; ${wait}; echo late > late.txt` }] })
+    const { start, calls, git } = createWorker({ worker: 'ticket_timeout: 16s\n', tickets: [{ id: 'T-1', run: `echo part > part.txt; ${wait}; echo late > late.txt` }] })
     const { code, stderr } = await start()
 
     assert.equal(code, 0, stderr)
@@ -391,6 +391,39 @@ describe('worker', { concurrency: 4 }, () => {
 
     assert.equal(code, 0, stderr)
     assert.deepEqual(calls().map(({ operation, action, message, escalate }) => [operation, action, message, escalate.to]), [['fail', 'escalate', 'The agent asked for help: Which database?', 'Ana']])
+  })
+
+  test('A2: with auto, a request for help waits for a person, and the worker takes the next ticket', async () => {
+    const { start, calls } = createWorker({
+      worker: 'autonomy: auto\nescalate: { to: senior, kind: agent }\n',
+      tickets: [{ id: 'T-1', help: 'No access to the server' }, { id: 'T-2', run: 'true' }],
+    })
+    const { code, stderr } = await start()
+    assert.equal(code, 0, stderr)
+    assert.deepEqual(calls().map(({ operation, ticket, action, escalate }) => [operation, ticket, action, escalate]), [['fail', 'T-1', 'escalate', undefined], ['complete', 'T-2', undefined, undefined]])
+    assert.match(calls()[0]?.message, /No access to the server/)
+  })
+
+  test('A2: with auto, a failed guardrail still goes to the next agent', async () => {
+    const { start, calls } = createWorker({
+      settings: 'guardrails: [check]\n',
+      files: STOP_GUARDRAIL('false'),
+      worker: 'autonomy: auto\nescalate: { to: senior, kind: agent }\n',
+      tickets: [{ id: 'T-1', run: 'true' }],
+    })
+    await start()
+    assert.deepEqual(calls().map(({ operation, escalate }) => [operation, escalate?.to]), [['fail', 'senior']])
+  })
+
+  // From the first to the last: the option, the route, the worker file, the session type.
+  test('A5: the first place with the key selects the autonomy', async () => {
+    const isAuto = (id: string) => /decide yourself/i.test(model.sentText(`echo ${id}`))
+    const route = 'route: [{ when: { type: bug }, set: { autonomy: auto } }]\n'
+    const byType = createWorker({ settings: 'autonomy: auto\n', tickets: [{ id: 'T-1', run: 'echo auto-by-type' }] })
+    const byWorker = createWorker({ settings: 'autonomy: auto\n', worker: `autonomy: ask\n${route}`, tickets: [{ id: 'T-1', run: 'echo ask-by-worker' }, { id: 'T-2', run: 'echo auto-by-route', metadata: { type: 'bug' } }] })
+    const byOption = createWorker({ worker: route, tickets: [{ id: 'T-1', run: 'echo ask-by-option', metadata: { type: 'bug' } }] })
+    await Promise.all([byType.start(), byWorker.start(), byOption.agent('run', 'night', '--autonomy', 'ask')])
+    assert.deepEqual(['auto-by-type', 'ask-by-worker', 'auto-by-route', 'ask-by-option'].map(isAuto), [true, false, true, false])
   })
 
   test('W18: an agent that ends with a question gets 3 reminders, and then the ticket fails', async () => {

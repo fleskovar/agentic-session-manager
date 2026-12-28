@@ -10,6 +10,7 @@ instructions: |
   Read the code before you propose a change. Prefer the smallest change that solves the problem.
   Write each decision in docs/adr, with its reason and the options that you refused.
   In your last message, name the decisions, the changed documents and the open questions.
+autonomy: ask                               # ask: asks when a requirement is not clear. auto: decides, and reports each assumption
 apm:
   - fleskovar/agent_assets/packages/dev-flow-plan                      # specifications, tickets and research
   - fleskovar/agent_assets/packages/dev-flow-deliver                   # architecture reviews and safe migrations

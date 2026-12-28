@@ -2,6 +2,8 @@
 # The name of an agent is its identity on the board and the name of its worktree and branch. You can change it.
 #
 # board:           a key beside "agents": the folder with the light-plan board. The default is the board of the main checkout
+# autonomy:        ask: an agent asks when a requirement is not clear. auto: it decides, and reports each assumption.
+#                  A key beside "agents", or of one agent. The default is the value of the session type
 # session_type:    a name from "asm session list", with flavors after "+": developer+python+game-dev
 # role:            the role on the board. A ticket for the role goes to a free agent with this role
 # description:     what the agent does. The board shows it

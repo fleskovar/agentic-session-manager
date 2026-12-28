@@ -23,7 +23,7 @@ import { prepareDatabase } from '../infrastructure/opencode/database.ts'
 import { ModelAccount } from '../infrastructure/opencode/model-account.ts'
 import { OpenCode } from '../infrastructure/opencode/open-code.ts'
 import { readRecords, recordsFile, statisticsTable } from '../infrastructure/records.ts'
-import { applyOverrides, findProject, listSessionTypes, loadProjectConfig, loadSessionType, lookForProject } from '../infrastructure/settings.ts'
+import { applyOverrides, findProject, listSessionTypes, loadProjectConfig, loadSessionType, lookForProject, parseControl } from '../infrastructure/settings.ts'
 import { Templates } from '../infrastructure/templates.ts'
 import { BoardLocation } from '../infrastructure/tickets/board-location.ts'
 import { runLpmProvider } from '../infrastructure/tickets/lpm.ts'
@@ -70,6 +70,8 @@ Options
   -of, --overrides-file <path>   Replace settings of the session type for this session
   --guardrails-disable <names>   Do not run these guardrails in this session
   --guardrails-enable <names>    Also run these guardrails in this session
+  --autonomy <ask|auto>          "ask": the agent asks when a requirement is not clear. "auto": it decides, and reports
+                                 each assumption. The option has priority over the keys in the files
   --keep                         Keep the session folder and print its path
   --person <id>                  The person on the board who decides for the squad. The default is "Human Supervisor"
   --board <path>                 The light-plan board of a new squad, for its squad file. A relative path starts from the
@@ -90,6 +92,7 @@ async function main(argv: string[]): Promise<number> {
     return 0
   }
   if (values.board !== undefined && !(group === 'squad' && command === 'new')) throw new UserError('Use --board only with "asm squad new". For other commands, write the key "board" in the file, or set LPM_BOARD_PATH.')
+  if (values.autonomy !== undefined && !(group === 'run' || (group === 'session' && command === 'new'))) throw new UserError('Use --autonomy only with "asm session new" and "asm run". For a squad, write the key "autonomy" in the squad file.')
   const isInteractive = Boolean(process.stdin.isTTY) && !values.yes
   const terminal = new Terminal(process.stdin, process.stderr, isInteractive)
   const testCommand = values['test-command']
@@ -198,6 +201,8 @@ async function main(argv: string[]): Promise<number> {
   if (group === 'run' && command) return startWorker(command, values, terminal)
   if (group === 'session' && command === 'new') {
     if (values.worker) return startWorker(values.worker, values, terminal, name)
+    const control = parseControl({ autonomy: values.autonomy })
+    if (values.prompt !== undefined && control.autonomy === 'ask') throw new UserError('--autonomy ask is not possible with --prompt, because nobody can answer the agent. Start the session without --prompt, or use --autonomy auto.')
     const setup = new ProjectSetup(process.cwd(), interviewer)
     const sessionType = name ?? await terminal.choose('Session type', selectableNames(setup.project))
     await setup.addSessionType(sessionType)
@@ -213,7 +218,7 @@ async function main(argv: string[]): Promise<number> {
     await new GuardrailPackages(guardrails, config, workspace, terminal).prepare()
     const result = await runSession({
       project: workspace,
-      sessionType: changedType,
+      sessionType: { ...changedType, autonomy: control.autonomy ?? changedType.autonomy },
       guardrails,
       tools: config.tools,
       index: conversationIndex(project),
@@ -229,6 +234,7 @@ type Values = ReturnType<typeof parseArguments>['values']
 
 async function startWorker(nameOrFile: string, values: Values, person: Person, sessionTypeName?: string): Promise<number> {
   if (values.prompt !== undefined || values.keep) throw new UserError('A worker does not support --prompt or --keep.')
+  const control = parseControl({ autonomy: values.autonomy })
   const { project, workspace } = findFolders(values)
   const worker = loadSquadWorker(project, nameOrFile) ?? loadWorker(project, nameOrFile)
   const guardrails = {
@@ -250,6 +256,7 @@ async function startWorker(nameOrFile: string, values: Values, person: Person, s
     boardFolder,
     worker: changedWorker,
     sessionType,
+    control,
     tools: config.tools,
     index: conversationIndex(project),
   })
@@ -306,6 +313,7 @@ function parseArguments(argv: string[]) {
         'overrides-file': { type: 'string' },
         'guardrails-disable': { type: 'string', multiple: true, default: [] },
         'guardrails-enable': { type: 'string', multiple: true, default: [] },
+        autonomy: { type: 'string' },
         keep: { type: 'boolean', default: false },
         worktree: { type: 'string' },
         'no-link': { type: 'boolean', default: false },

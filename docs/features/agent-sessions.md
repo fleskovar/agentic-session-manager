@@ -25,6 +25,7 @@ A person starts an OpenCode agent with the model, the assets and the permissions
 - A sub-agent without a model uses the model and the effort of the session.
 - If the model of a sub-agent is not available, its task fails and the main agent gets the error. The session continues.
 - Before the start, the tool connects the missing [model accounts](model-accounts.md). Then it offers to install the missing [packages of the guardrails](guardrails/packages.md).
+- `autonomy` selects if the agent asks or decides when a requirement is not clear. See [Autonomy](autonomy.md).
 - `setup` commands run in the project folder before the agent. A command that fails stops the start.
 - `--overrides-file` replaces the full value of each key that the file contains, after the flavors.
 - The tool deletes the session folder at the end. `--keep` keeps it.

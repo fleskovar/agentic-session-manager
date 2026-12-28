@@ -5,7 +5,7 @@ import type { SessionType } from '../../domain/session.ts'
 import type { Squad, SquadAgent } from '../../domain/squad.ts'
 import { UserError } from '../../domain/user-error.ts'
 import type { WorkerConfig } from '../../domain/worker.ts'
-import { boardPath, loadModelAliases, loadSessionType, readYaml } from '../settings.ts'
+import { boardPath, controlSettings, loadModelAliases, loadSessionType, readYaml } from '../settings.ts'
 import { BoardLocation } from './board-location.ts'
 import { Roster } from './roster.ts'
 import { duration, workerSettings } from './worker-file.ts'
@@ -26,7 +26,7 @@ const squadAgent = workerSettings.extend({
   max_turns: workerSettings.shape.max_turns.default(3),
 })
 
-const squadSettings = z.strictObject({
+const squadSettings = controlSettings.extend({
   description: z.string().default(''),
   board: boardPath.optional(),
   agents: z.record(agentName, squadAgent).refine((agents) => Object.keys(agents).length > 0, 'write at least one agent'),
@@ -64,6 +64,7 @@ export class SquadFile {
     const isAgent = escalate !== undefined && Object.hasOwn(this.squad.agents, escalate)
     return {
       ...settings,
+      autonomy: settings.autonomy ?? this.squad.autonomy,
       board: this.squad.board,
       identity: this.roster.idOf(agent),
       escalate: escalate === undefined ? undefined : { to: this.roster.idOf(escalate), kind: isAgent ? 'agent' : 'person', support_ticket: isAgent },

@@ -69,6 +69,18 @@ describe('squad file', () => {
     })
   })
 
+  test('A5: the autonomy of an agent has priority over the autonomy of the squad', () => {
+    const load = (text: string) => {
+      const squad = loadSquad(createProject(text))
+      new SquadRunner(squad).join()
+      return ['ada', 'grace'].map((agent) => squad.worker(agent).autonomy)
+    }
+    const agents = 'agents:\n  ada: { session_type: dev, autonomy: ask }\n  grace: { session_type: dev }\n'
+    assert.deepEqual(load(`autonomy: auto\n${agents}`), ['ask', 'auto'])
+    // Without the key, the session type decides.
+    assert.deepEqual(load(agents), ['ask', undefined])
+  })
+
   test('the squad joins the board with its roles, and a second time changes nothing', () => {
     const project = createProject(TWO_AGENTS)
     const join = () => {

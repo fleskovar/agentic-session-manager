@@ -1,3 +1,4 @@
+import type { ControlSettings } from './control.ts'
 import type { GuardrailChanges } from './guardrail.ts'
 import type { SessionOverrides } from './session.ts'
 
@@ -12,7 +13,7 @@ export interface WorkerBasics {
 }
 
 /** What a worker does, and its limits. A worker file and an agent of a squad have these keys. The times are in milliseconds. */
-export interface WorkerSettings {
+export interface WorkerSettings extends ControlSettings {
   session_type: string
   /** In US dollars, for all sessions of one run of the worker. */
   max_cost?: number

@@ -44,4 +44,4 @@ After a merge, search the board for the next feature. Create a ticket for each n
 
 Then call `complete_ticket`. Its report is the result of the review.
 
-Call `ask_for_help` when a requirement is not clear, or when a change is a risk for data or security.
+Do not publish a change that is a risk for data or security. Call `ask_for_help`, and describe the risk.

@@ -6,9 +6,11 @@ A person defines a team of agents in one file and starts them all with one comma
 
 - `.asm/squads/<name>.squad.yml` has the key `agents`. Each entry has the name of an agent, its `session_type` with flavors, and optionally `role`, `description`, `escalate` and the settings of a [worker](worker.md).
 - `board`, beside `agents`, names the light-plan board of the squad. The roles, the tickets and the `lpm` commands of all agents then use this board. A session type that names a different board stops the command.
+- `autonomy`, beside `agents`, applies to each agent without its own key. See [Autonomy](autonomy.md).
 - `asm squad up` first connects the missing [model accounts](model-accounts.md) of all agents. Then it asks one time for the missing [packages of the guardrails](guardrails/packages.md) of all agents.
 - `asm squad up <name>` adds the agents and their roles to the board. Then it starts one worker for each agent, in the worktree with the name of the agent. `asm squad up <name> <agent>...` starts only these agents.
 - A ticket or a review with a role as its assignee goes to a free agent with the role. A ticket with an agent as its assignee goes only to that agent.
+- With `autonomy: auto`, a request for help goes to a person and not to the agent in `escalate`.
 - `escalate` with an agent creates a help ticket for that agent. `escalate` with a person gives the ticket to the person with the flag `help`.
 - Each agent is an independent process with its own OpenCode. An agent has no terminal, so the command does the logins and the installations for it.
 - Each line of the output starts with the name of the agent.

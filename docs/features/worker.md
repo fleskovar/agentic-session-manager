@@ -30,7 +30,7 @@ A ticket closes only after its agent declares the result. An answer in the chat,
 | The agent | Result |
 | --- | --- |
 | Calls `complete_ticket` with a report and its assumptions | The `stop` guardrails run. When they allow, the ticket closes with a comment |
-| Calls `ask_for_help` with a reason | The `stop` guardrails do not run. `escalate` applies |
+| Calls `ask_for_help` with a reason | The `stop` guardrails do not run. `escalate` applies. With [`autonomy: auto`](autonomy.md), the ticket waits for a person |
 | Stops without one of these calls | It gets a reminder, 3 times at most. Then `escalate` applies, and the comment has its last message |
 
 - The comment contains the report, the assumptions, the commit and the conversation. When no file changed, it says so.
@@ -46,7 +46,7 @@ A ticket closes only after its agent declares the result. An answer in the chat,
 | --- | --- |
 | Calls `complete_ticket`, and adds no ticket | The feature is done |
 | Adds a correction ticket to the feature, and calls `complete_ticket` | The feature stays open. The same agent gets the review again after the correction |
-| Fails, or calls `ask_for_help` | `escalate` applies. The next agent gets a review, not a normal ticket |
+| Fails, or calls `ask_for_help` | `escalate` applies, but not for a request for help with `autonomy: auto`. The next agent gets a review, not a normal ticket |
 
 The [squad guide](../guides/squad-quick-start.md) uses reviews for pull requests.
 

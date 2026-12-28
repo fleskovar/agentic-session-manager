@@ -72,6 +72,32 @@ describe('asm session new', { concurrency: 4 }, () => {
     for (const visible of ['INLINE-FIRST-LINE', 'INLINE-SECOND-LINE', 'SESSION-INSTRUCTION']) assert.ok(sentText('prompt-inline').includes(visible), `${visible} is absent`)
   })
 
+  test('A4: a session with --prompt works as auto, also when its type has the value ask', async () => {
+    const { run, sentText } = createProject('autonomy: ask\n')
+    const result = await run('prompt-autonomy')
+    assert.equal(result.code, 0, result.stderr)
+    assert.match(sentText('prompt-autonomy'), /decide yourself/i)
+    const request = model.requests.find(({ messages }) => JSON.stringify(messages).includes('prompt-autonomy'))
+    assert.ok(!request?.tools?.some(({ function: { name } }) => name === 'question'))
+  })
+
+  test('A4: --prompt with --autonomy ask is an error that gives the reason', async () => {
+    const { run } = createProject()
+    const { code, stderr } = await run('prompt-ask', '--autonomy', 'ask')
+    assert.equal(code, 1)
+    assert.match(stderr, /--autonomy ask.*--prompt.*nobody/s)
+  })
+
+  test('A5: an unknown value of --autonomy names the valid values, and other commands refuse the option', async () => {
+    const { run, agent } = createProject()
+    const value = await run('prompt-value', '--autonomy', 'high')
+    assert.equal(value.code, 1)
+    assert.match(value.stderr, /autonomy.*"ask"\|"auto"/s)
+    const command = await agent('session', 'list', '--autonomy', 'auto')
+    assert.equal(command.code, 1)
+    assert.match(command.stderr, /--autonomy only with/)
+  })
+
   test('a session gets the instructions, the packages and the guardrails of its flavors, and stats show the flavors', async () => {
     const { project, agent, sentText } = createSessionProject(model, {
       settings: `instructions: BASE-TEXT
@@ -290,6 +316,6 @@ permissions: [{ action: shell, resource: "git push *", effect: deny }]
     assert.ok(existsSync(join(folder, '.opencode/skills/session-skill/SKILL.md')))
     const config = JSON.parse(readFileSync(join(folder, '.opencode/opencode.json'), 'utf8'))
     assert.deepEqual(config.mcp.servers['demo-mcp'].command, ['echo', 'hi'])
-    assert.deepEqual(config.permissions, [{ action: 'shell', resource: 'git push *', effect: 'deny' }])
+    assert.deepEqual(config.permissions, [{ action: 'shell', resource: 'git push *', effect: 'deny' }, { action: 'question', resource: '*', effect: 'deny' }])
   })
 })

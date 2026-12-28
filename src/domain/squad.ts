@@ -1,7 +1,8 @@
+import type { ControlSettings } from './control.ts'
 import type { WorkerSettings } from './worker.ts'
 
-/** The content of a file <name>.squad.yml. */
-export interface Squad {
+/** The content of a file <name>.squad.yml. An agent without a control setting uses the one of the squad. */
+export interface Squad extends ControlSettings {
   readonly name: string
   description: string
   /** The board of all agents of the squad. */

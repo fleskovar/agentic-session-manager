@@ -569,6 +569,8 @@ cat prices.txt
 
 The junior agent reads all comments, so it knows the price now.
 
+**Let the agent decide.** Add the line `autonomy: auto` to `.asm/workers/junior.yml` and commit it. Then the agent does not ask when a requirement is not clear. It decides, and the comment on the ticket lists its assumptions. It asks for help only when it cannot do the work. The ticket then waits for you, and the senior agent does not get it. `asm run junior --autonomy ask` changes this for one run.
+
 ## 13. Work in a git worktree
 
 A worktree is a second folder of the same repository with its own branch. Two agents can then work at the same time.

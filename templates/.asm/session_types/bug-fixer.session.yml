@@ -11,6 +11,7 @@ instructions: |
   The cause can be outside the code, for example in the configuration, the data, a dependency or the environment. Examine them too.
   Do not correct a symptom.
   In your last message, name the cause, its proof, the correction and each open problem.
+autonomy: ask                               # ask: asks when a requirement is not clear. auto: decides, and reports each assumption
 apm:
   - fleskovar/agent_assets/packages/software-developer                 # contains bug-fix-workflow and root-cause-analysis
 apm_commands: [asm apm install]             # the skills of asm, for example to look up an earlier conversation

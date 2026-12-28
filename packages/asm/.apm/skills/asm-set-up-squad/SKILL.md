@@ -90,6 +90,7 @@ Stop the squad, change the file, commit it and push it to `main`. Then run `asm 
 | One more language | Add the agent, and add its flavor to the senior developer: `session_type: senior-developer+python+csharp` |
 | Different names or roles | Change them in the squad file. Then delete the old members with `lpm rm <id>` |
 | A different helper | Change `escalate`. It names an agent, or a person on the board |
+| Agents that decide alone | Write `autonomy: auto` beside `agents`, or in the entry of one agent. A ticket that an agent cannot do then waits for a person, and not for the helper |
 | A different board | Write its folder in the key `board`, beside `agents`. For a path that is different on each computer, set the variable `LPM_BOARD_PATH` |
 | A different model | Change `model` and `effort` in the session type. For a cheaper agent, decrease `effort` first, and compare the results with `asm stats` |
 | The package of a tool, for example `cdec` | Add its command to `apm_commands` in the session type: `apm_commands: [asm apm install, cdec apm install]` |

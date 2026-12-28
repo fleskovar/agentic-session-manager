@@ -50,7 +50,7 @@ export function createPlugin({ engineFolder, project, synopsisModel, hasTicket }
           })
           tools.add({
             name: 'ask_for_help',
-            description: 'Stop the work on this task and give it to a more senior agent or person. Use it only when you cannot complete the task, for example because a requirement is not clear or an access is missing. After the call, stop.',
+            description: 'Declare that you cannot complete this ticket. The section "Questions and decisions" of your instructions says when to call it. After the call, stop.',
             input: { type: 'object', properties: { reason: { type: 'string', description: 'What stops you, what you tried, and what would let the work continue.' } }, required: ['reason'] },
             options: { codemode: false },
             execute: async (input, { sessionID }) => {

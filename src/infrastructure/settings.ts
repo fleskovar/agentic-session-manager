@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { parse } from 'yaml'
 import { z } from 'zod'
+import { AUTONOMIES, type ControlSettings } from '../domain/control.ts'
 import { ModelAliases } from '../domain/model-aliases.ts'
 import type { ProjectConfig } from '../domain/project.ts'
 import type { SessionOverrides, SessionType } from '../domain/session.ts'
@@ -51,6 +52,11 @@ const guardrailUse = z.strictObject({
   options: z.record(z.string(), z.unknown()).default({}),
 }).transform(({ name, ...entry }) => ({ ...entry, name: name ?? entry.use }))
 
+const autonomy = z.enum(AUTONOMIES)
+
+/** The keys of a worker file, of a squad and of its agents. Without a key, the session type decides. */
+export const controlSettings = z.strictObject({ autonomy: autonomy.optional() })
+
 export const boardPath = z.string().min(1)
 
 /** The keys that a flavor can have. */
@@ -69,6 +75,7 @@ const sessionSettings = sessionLayer.extend({
   model: z.union([z.string().regex(ALIAS), z.string().regex(MODEL)], 'use an alias, or the form provider/model'),
   effort: z.string().optional(),
   project_assets: z.enum(['none', 'instructions', 'all']).default('instructions'),
+  autonomy: autonomy.default('ask'),
   /** More OpenCode settings, for example a custom provider. */
   opencode: opencodeSettings.default({}),
   board: boardPath.optional(),
@@ -169,6 +176,13 @@ export function loadSessionType(project: string, text: string): SessionType {
 export function applyOverrides(sessionType: SessionType, file: string): SessionType {
   const aliases = loadModelAliases(findProject(sessionType.folder))
   return { ...sessionType, ...aliases.applyTo(readYaml(file, sessionOverrides), file) }
+}
+
+/** Checks the options of the command line that have the name of a control setting. */
+export function parseControl(options: Record<string, unknown>): ControlSettings {
+  const result = controlSettings.safeParse(options)
+  if (!result.success) throw new UserError(`An option is not valid:\n${result.error.issues.map(describeIssue).join('\n')}`)
+  return result.data
 }
 
 function sessionTypeNames(project: string): string[] {

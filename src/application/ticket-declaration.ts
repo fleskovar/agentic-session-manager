@@ -5,7 +5,7 @@ import { ALLOW, block, type GuardrailResult } from '../domain/guardrail.ts'
 
 const FILE = 'declaration.json'
 const MAX_REMINDERS = 3
-const REMINDER = 'You stopped, but you did not declare a result for this ticket. If the work is complete, call `complete_ticket`. If you cannot complete it, call `ask_for_help`. If you have work to do, continue.'
+const REMINDER = 'You stopped, but you did not declare a result for this ticket. Nobody answers your messages. If the work is complete, call `complete_ticket`. If you cannot complete it, call `ask_for_help`. If you have work to do, continue.'
 
 interface DeclarationState {
   declaration?: Declaration

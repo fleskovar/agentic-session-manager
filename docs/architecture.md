@@ -83,6 +83,7 @@ asm-session-developer-a1b2c3/
 ├─ apm.yml, apm.lock.yaml       input and output of apm
 ├─ AGENTS.md                    instructions from the packages
 ├─ session-instructions.md      the text of "instructions" in the session type
+├─ session-control.md           the rules about questions, from "autonomy"
 ├─ declaration.json             the declared result of a ticket (written by the plugin, only in a worker)
 ├─ activity.json                usage, tools, last message (written by the plugin)
 ├─ conversations.json           titles, synopses and documents (written by the plugin)
@@ -219,12 +220,13 @@ ask the provider for a ticket (next)
                  failed                     -> save in a branch -> clean folder -> provider "fail"
 ```
 
-`findFailure` makes the decision from the session result. It returns nothing, `Escalate` or `Retry`:
+`findFailure` makes the decision from the session result. It returns nothing, `Escalate`, `WaitForPerson` or `Retry`:
 
 | Result of the session | The worker |
 | --- | --- |
 | `complete_ticket`, and all guardrails allow | Commits and completes the ticket |
 | Failed guardrail, timeout, `ask_for_help`, or no declared result | Escalates the ticket and continues with the next one |
+| `ask_for_help` with `autonomy: auto` | Gives the ticket the flag `help` for a person, and continues with the next one |
 | OpenCode error, for example no connection to the model | Returns the ticket and stops. The next ticket would have the same problem |
 | Ctrl+C | Returns the ticket and stops |
 | More turns than `max_turns` | Starts no session. The ticket waits for a person |

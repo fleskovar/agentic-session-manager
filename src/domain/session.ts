@@ -1,3 +1,4 @@
+import type { Autonomy } from './control.ts'
 import type { Declaration } from './declaration.ts'
 import type { GuardrailFailure, GuardrailReference } from './guardrail.ts'
 import type { SessionReference } from './session-reference.ts'
@@ -21,6 +22,7 @@ export interface SessionSettings extends SessionLayer {
   model: string
   effort?: string
   project_assets: ProjectAssets
+  autonomy: Autonomy
   opencode: Record<string, unknown>
   /** The light-plan board: the folder that contains .lpm. A relative path starts from the project folder of the main checkout. */
   board?: string

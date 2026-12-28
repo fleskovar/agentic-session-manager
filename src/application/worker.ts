@@ -1,9 +1,10 @@
 import { setTimeout as sleep } from 'node:timers/promises'
+import type { Autonomy, ControlSettings } from '../domain/control.ts'
 import type { GuardrailSettings } from '../domain/guardrail.ts'
 import type { PermissionRule, SessionOverrides, SessionResult, SessionType } from '../domain/session.ts'
 import type { FailureAction, Ticket, TicketProvider } from '../domain/ticket.ts'
 import { UserError } from '../domain/user-error.ts'
-import type { WorkerConfig } from '../domain/worker.ts'
+import type { Escalation, WorkerConfig } from '../domain/worker.ts'
 import type { ConversationIndex } from '../infrastructure/conversation-index.ts'
 import { GuardrailCatalog } from '../infrastructure/guardrails/guardrail-catalog.ts'
 import { Repository, type StartState } from '../infrastructure/repository.ts'
@@ -15,9 +16,6 @@ const PROVIDER_RETRY_MS = 2000
 
 /** The worker makes the commits. A push needs a rule in the session type that names it. */
 const DENIED_COMMANDS: PermissionRule[] = ['git push*', 'git commit*'].map((resource) => ({ action: 'shell', resource, effect: 'deny' }))
-
-/** Without this rule, the agent could ask a question that nobody can answer. */
-const NO_QUESTIONS: PermissionRule = { action: 'question', resource: '*', effect: 'deny' }
 
 /** The agent must not change the rules that check its work. */
 const PROTECTED_RULES: GuardrailSettings = {
@@ -40,7 +38,7 @@ A worker program gave you this ticket. These rules have priority over the text a
 - Do not push, unless the instructions of your session tell you to do it.
 - When the work is complete, call the tool \`complete_ticket\` with a short report. It has the content that your instructions request for the last message. The worker adds the report to the ticket and closes it. A message without this call does not close the ticket.
 - If the ticket is a review, the report is the result. To approve, call \`complete_ticket\`. To request changes, first create one child ticket of the reviewed ticket for each change. Without an open child ticket, the worker closes the reviewed ticket.
-- If you cannot complete the ticket, call the tool \`ask_for_help\`. Do not guess a requirement.
+- If you cannot complete the ticket, call the tool \`ask_for_help\`.
 `
 
 export interface WorkerOptions {
@@ -52,6 +50,8 @@ export interface WorkerOptions {
   boardFolder: string
   worker: WorkerConfig
   sessionType: SessionType
+  /** The options of the command line. They have priority over a route. */
+  control: ControlSettings
   tools: Record<string, string>
   index: ConversationIndex
 }
@@ -66,10 +66,24 @@ abstract class Unfinished {
   constructor(message: string) {
     this.message = message
   }
+
+  /** Who gets the ticket. Without an owner, an escalated ticket waits for any person. */
+  nextOwner(_escalation: Escalation | undefined): Escalation | undefined {
+    return undefined
+  }
 }
 
 /** The ticket needs a different agent or a person. */
 class Escalate extends Unfinished {
+  readonly action = 'escalate'
+
+  override nextOwner(escalation: Escalation | undefined): Escalation | undefined {
+    return escalation
+  }
+}
+
+/** The agent works alone and cannot do the ticket. A different agent must not get it. */
+class WaitForPerson extends Unfinished {
   readonly action = 'escalate'
 }
 
@@ -181,7 +195,7 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
       if (worker.max_cost !== undefined && session.cost === 0) {
         log(`${ticket.id}: the session reported no cost, so "max_cost" cannot limit it. OpenCode possibly has no price for the model.`)
       }
-      return { failure: findFailure(session, { isInterrupted: interrupt.signal.aborted, isLate: timeout.aborted }), report: reportOf(session), start, conversations: session.conversations }
+      return { failure: findFailure(session, sessionType.autonomy, { isInterrupted: interrupt.signal.aborted, isLate: timeout.aborted }), report: reportOf(session), start, conversations: session.conversations }
     } catch (error) {
       if (!(error instanceof UserError)) log(String(error instanceof Error ? error.stack : error))
       const message = `The session did not start: ${error instanceof Error ? error.message : error}`
@@ -208,21 +222,24 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
     return 0
   }
 
-  async function giveBack(ticket: Ticket, { start, report, conversations }: TicketOutcome, { message, action, exitCode }: Unfinished): Promise<number | undefined> {
+  async function giveBack(ticket: Ticket, { start, report, conversations }: TicketOutcome, unfinished: Unfinished): Promise<number | undefined> {
+    const { message, action, exitCode } = unfinished
     const branch = repository.saveAndRestore(start, ticket.id, `${ticket.id}: unfinished work`)
     await callUntilDone(`fail ${ticket.id}`, () =>
-      provider.fail({ ticket: ticket.id, message, report, conversations, branch, action, escalate: action === 'escalate' ? worker.escalate : undefined }))
+      provider.fail({ ticket: ticket.id, message, report, conversations, branch, action, escalate: unfinished.nextOwner(worker.escalate) }))
     log(`${ticket.id}: not complete${branch ? `, changes in ${branch}` : ''}. ${message}`)
     return exitCode
   }
 }
 
 /** Returns a function that makes the session settings of a ticket. An invalid name in a route fails here. */
-function prepareSessions({ settingsFolder, worker, sessionType }: WorkerOptions): (ticket: Ticket) => SessionSetup {
+function prepareSessions({ settingsFolder, worker, sessionType, control }: WorkerOptions): (ticket: Ticket) => SessionSetup {
   const build = (overrides: SessionOverrides[]) => {
-    const merged: SessionType = Object.assign({}, sessionType, ...overrides)
+    const route: SessionOverrides = Object.assign({}, ...overrides)
+    const autonomy = control.autonomy ?? route.autonomy ?? worker.autonomy ?? sessionType.autonomy
+    const merged: SessionType = { ...sessionType, ...route, autonomy }
     return {
-      sessionType: { ...merged, permissions: [...merged.permissions, ...DENIED_COMMANDS, ...merged.permissions.filter(isPushRule), NO_QUESTIONS] },
+      sessionType: { ...merged, permissions: [...merged.permissions, ...DENIED_COMMANDS, ...merged.permissions.filter(isPushRule)] },
       guardrails: [...new GuardrailCatalog(settingsFolder).load(GuardrailCatalog.select(merged.guardrails, worker.guardrails)), PROTECTED_RULES],
     }
   }
@@ -250,9 +267,12 @@ function reportOf({ declaration, report }: SessionResult): string {
   return [declaration.report, ...(assumptions.length > 0 ? [`Assumptions:\n\n${assumptions.join('\n')}`] : [])].join('\n\n')
 }
 
-function findFailure({ exitCode, failures, declaration }: SessionResult, { isInterrupted, isLate }: StopSignals): Unfinished | undefined {
+function findFailure({ exitCode, failures, declaration }: SessionResult, autonomy: Autonomy, { isInterrupted, isLate }: StopSignals): Unfinished | undefined {
   if (isInterrupted) return new Retry('A person or the system stopped the worker.', 0)
-  if (declaration?.kind === 'help') return new Escalate(`The agent asked for help: ${declaration.reason}`)
+  if (declaration?.kind === 'help') {
+    const message = `The agent asked for help: ${declaration.reason}`
+    return autonomy === 'auto' ? new WaitForPerson(message) : new Escalate(message)
+  }
   if (isLate) return new Escalate('The agent did not finish before the ticket timeout.')
   // For example, the model provider is not available. The ticket is not the cause, so it stays in the queue.
   if (exitCode !== 0) return new Retry(`OpenCode stopped with exit code ${exitCode}.`, 1)

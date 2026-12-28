@@ -10,6 +10,7 @@ instructions: |
   Follow the conventions of the code that exists. Write a test for each behaviour.
   Do not add a package without a reason in the task.
   In your last message, name the changed behaviour, the tests that you ran and each open problem.
+autonomy: ask                               # ask: asks when a requirement is not clear. auto: decides, and reports each assumption
 apm:
   - fleskovar/agent_assets/packages/software-developer
 apm_commands: [asm apm install]             # the skills of asm, for example to look up an earlier conversation
