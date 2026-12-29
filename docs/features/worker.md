@@ -40,23 +40,26 @@ A ticket closes only after its agent declares the result. An answer in the chat,
 - Only the main agent can declare the result. A sub-agent gets an error.
 - The agent does not have the tool `question` of OpenCode, because nobody can answer.
 
-## Conditions of a ticket
+## Conditions and actions of a ticket
 
-A ticket on a light-plan board can have conditions, for example a file that must change or a command that must pass. Three ready-made guardrails check them. `asm` does not read the conditions. It only runs the commands in the files `guardrail.yml`.
+A ticket on a light-plan board can have conditions, for example a file that must change or a command that must pass. It can also have actions: a prompt or a command that fires one time, for example when the ticket is in progress. Four ready-made guardrails use them. `asm` does not read them. It only runs the commands in the files `guardrail.yml`.
 
 | Guardrail | Hook | Work |
 | --- | --- | --- |
 | `ticket-start` | `start` | Records the start of the work. Conditions such as "this file changes" compare with it. Each attempt has a new start |
+| `ticket-actions` | `stop`, priority 5 | Fires the due actions with `lpm actions run`. The agent gets each prompt and the output of each command, and continues. Then all guardrails run again, because an action can change files |
 | `ticket-done` | `stop`, priority 10 | Checks the conditions with `lpm task done`. When they pass, `lpm` closes the ticket. When one fails, the agent gets the report and continues |
 | `review-done` | `stop`, priority 10 | Does the same for a feature in review. A feature with a correction ticket stays open |
 
-- `developer`, `senior-developer`, `bug-fixer` and `software-architect` use the first two. `supervisor` uses `review-done`.
+- `developer`, `senior-developer`, `bug-fixer` and `software-architect` use the first three. `supervisor` uses `ticket-actions` and `review-done`.
 - Because of the [priority](guardrails/session-options.md#priority), a ticket closes only after all other guardrails pass.
 - The commands of the conditions run without an approval by a person. `lpm conditions approve` in the two files does this. Remove that line to approve them yourself.
-- The agent cannot run `lpm task done` or change conditions. The `permissions` of the session types deny it.
+- The command of an action needs the approval of a person, because it can do more than a check, for example deploy. Without it, the command does not run, and the ticket goes to a person. A command that somebody adds with `lpm actions add` is approved on that computer.
+- An action that failed does not fire again. The agent gets its output one time.
+- The agent cannot run `lpm task done`, change conditions, or change and approve actions. The `permissions` of the session types deny it.
 - `lpm` 0.1.16 or later has conditions. An earlier version closes the ticket without a check.
 - Without a ticket or a board, the guardrails do nothing.
-- A project that copied its session types earlier does not get these guardrails. Copy the three folders from `templates/.asm/guardrails`, and add the names to `guardrails`.
+- A project that copied its session types earlier does not get these guardrails. Copy the four folders from `templates/.asm/guardrails`, and add the names to `guardrails`.
 
 ## Reviews
 
@@ -118,7 +121,7 @@ Both settings are optional. Without them, the worker has no limit.
 - A review goes only to its assignee, because a finished review approves the work of other agents.
 - A ticket stays in progress when the worker process is killed. A person must return it to the queue.
 - `ticket-done` closes the ticket before the commit. If the commit then fails, the ticket is done, and the worker stops with an error. A person must correct it.
-- Board actions that `lpm` fires do not run at the time of a change by the provider. Actions on the status `done` run when `ticket-done` closes the ticket.
+- Board actions that `lpm` fires do not run at the time of a change by the provider. Actions on the status `done` with the mode `auto` run when `ticket-done` closes the ticket. The agent does not get their prompts, because its work is complete.
 - `asm` contains no code for conditions. A different tool can use the same hooks and `ASM_TICKET`.
 
 ## Related

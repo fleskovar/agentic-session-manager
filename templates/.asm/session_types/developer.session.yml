@@ -22,10 +22,11 @@ permissions:
   - { action: shell, resource: "lpm task done*", effect: deny }
   - { action: shell, resource: "lpm conditions *", effect: deny }
   - { action: shell, resource: "lpm conditions check*", effect: allow }
+  - { action: shell, resource: "lpm actions *", effect: deny }          # the guardrail ticket-actions runs them
 setup:
   # In a worktree, get the merged work of the other developers.
   - if [ -f .git ]; then git fetch --quiet origin && git merge --quiet --ff-only origin/main || true; fi
-guardrails: [ticket-start, tests, ticket-done]
+guardrails: [ticket-start, tests, ticket-actions, ticket-done]
 flavors:                                      # select them after the name, for example developer+csharp+game-dev
   python:
     description: Python code

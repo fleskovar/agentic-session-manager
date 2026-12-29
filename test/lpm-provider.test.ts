@@ -1,7 +1,7 @@
 import { findIssue, listComments, loadBoard, findBoardPaths } from 'light-plan'
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { cpSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { parse } from 'yaml'
@@ -374,11 +374,11 @@ describe('guardrails that close a ticket', { concurrency: 4 }, () => {
   function createProject(tests: string, body = 'Do the work.', settings = '') {
     const readyMade = (name: string) => ({ [`.asm/guardrails/${name}/guardrail.yml`]: readFileSync(join(ROOT, `templates/.asm/guardrails/${name}/guardrail.yml`), 'utf8') })
     const worktree = createSessionProject(model, {
-      settings: `guardrails: [ticket-done, ticket-start, { use: command, name: tests, options: { run: ${JSON.stringify(tests)} } }]\n${settings}`,
+      settings: `guardrails: [ticket-done, ticket-actions, ticket-start, { use: command, name: tests, options: { run: ${JSON.stringify(tests)} } }]\n${settings}`,
       files: {
         '.gitignore': '.lpm\n',
         'docs/guide.md': 'text\n',
-        ...readyMade('ticket-start'), ...readyMade('ticket-done'), ...readyMade('review-done'),
+        ...readyMade('ticket-start'), ...readyMade('ticket-actions'), ...readyMade('ticket-done'), ...readyMade('review-done'),
         ...worker('junior', 'RS-1', '{ to: RS-3, kind: person }'),
         ...worker('senior', 'RS-2', '{ to: RS-3, kind: person }', 'guardrails: { disable: [ticket-start, ticket-done], enable: [review-done] }\n'),
       },
@@ -439,8 +439,52 @@ describe('guardrails that close a ticket', { concurrency: 4 }, () => {
     assert.deepEqual([issue('T-3').status, issue('T-3').flag, issue('T-3').assignee], ['in_progress', null, 'RS-2'])
   })
 
-  // The agent must not close its own ticket or change its conditions.
-  for (const [command, isDenied] of [['lpm task done T-4', true], ['lpm conditions rm T-4 note', true], ['lpm conditions check T-4', false]] as const) {
+  // W24
+  test('the agent does the prompt of an action one time, before the ticket closes', async () => {
+    const { work, issue, lpm, git } = createProject('true')
+    lpm('actions', 'add', 'T-4', 'note', '--status', 'in_progress', '--prompt', 'WRITE action-note.txt')
+    await work('junior')
+    assert.equal(issue('T-4').status, 'done')
+    assert.match(git('ls-files'), /^action-note\.txt$/m)
+    assert.equal(lpm('actions', 'show', 'T-4').match(/note  delivered$/gm)?.length, 1)
+  })
+
+  test('the agent gets the output of an action whose command fails', async () => {
+    const { work, issue, lpm, git } = createProject('true')
+    lpm('actions', 'add', 'T-4', 'broken', '--status', 'in_progress', '--run', "printf 'WRI%s correction.txt' TE; exit 3")
+    await work('junior')
+    assert.equal(issue('T-4').status, 'done')
+    assert.match(git('ls-files'), /^correction\.txt$/m)
+  })
+
+  test('an action does not fire while another guardrail fails', async () => {
+    const { work, issue, lpm } = createProject('exit 1')
+    lpm('actions', 'add', 'T-4', 'announce', '--status', 'in_progress', '--prompt', 'Announce the result.')
+    await work('junior')
+    assert.equal(issue('T-4').flag, 'help')
+    assert.doesNotMatch(lpm('actions', 'show', 'T-4'), /delivered/)
+  })
+
+  test('the other guardrails check the files that the command of an action changed', async () => {
+    const { work, issue, lpm } = createProject('! test -f generated.txt')
+    lpm('actions', 'add', 'T-4', 'generate', '--status', 'in_progress', '--run', 'touch generated.txt')
+    await work('junior')
+    assert.deepEqual([issue('T-4').status, issue('T-4').flag], ['in_progress', 'help'])
+  })
+
+  test('an action whose command nobody approved does not run, and the ticket goes to a person', async () => {
+    const { project, work, issue, comments, lpm } = createProject('true')
+    lpm('actions', 'add', 'T-4', 'deploy', '--status', 'in_progress', '--run', 'touch approved.txt')
+    const file = join(project, '.lpm', readdirSync(join(project, '.lpm'), { recursive: true, encoding: 'utf8' }).find((path) => path.endsWith('T-4/_actions.md'))!)
+    writeFileSync(file, readFileSync(file, 'utf8').replace('approved.txt', 'changed.txt'))
+    await work('junior')
+    assert.equal(existsSync(join(project, 'changed.txt')), false)
+    assert.deepEqual([issue('T-4').status, issue('T-4').flag], ['in_progress', 'help'])
+    assert.match(comments('T-4').join('\n'), /ticket-actions[^]*needs approval/)
+  })
+
+  // The agent must not close its own ticket, change its conditions or approve the command of an action.
+  for (const [command, isDenied] of [['lpm task done T-4', true], ['lpm conditions rm T-4 note', true], ['lpm actions approve T-4', true], ['lpm conditions check T-4', false]] as const) {
     test(`the permissions of the ready-made type developer ${isDenied ? 'deny' : 'allow'} "${command}"`, async () => {
       const { permissions } = parse(readFileSync(join(ROOT, 'templates/.asm/session_types/developer.session.yml'), 'utf8')) as { permissions: object[] }
       const { work } = createProject('true', `RUN ${command}`, `permissions: ${JSON.stringify(permissions)}\n`)

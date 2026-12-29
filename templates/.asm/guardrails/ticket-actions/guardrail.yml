@@ -1,0 +1,12 @@
+description: The agent did what each due action of the ticket asks
+# An action fires one time. After it fires, all guardrails run again, because its command can change files.
+# lpm does not run a command that no person approved. The ticket then goes to a person.
+use: command
+priority: 5                 # after the other checks pass, and before the ticket closes
+options:
+  run: |
+    if [ -z "$ASM_TICKET" ] || [ -z "$LPM_BOARD_PATH" ]; then exit 0; fi
+    report=$(lpm actions run "$ASM_TICKET" --quiet 2>&1) && [ -z "$report" ] && exit 0
+    echo "These actions of the ticket fired. Do what each prompt asks, and correct each failure. A fired action does not fire again."
+    echo "$report"
+    exit 1

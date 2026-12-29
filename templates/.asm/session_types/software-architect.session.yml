@@ -24,8 +24,9 @@ permissions:
   - { action: shell, resource: "lpm task done*", effect: deny }
   - { action: shell, resource: "lpm conditions *", effect: deny }
   - { action: shell, resource: "lpm conditions check*", effect: allow }
+  - { action: shell, resource: "lpm actions *", effect: deny }          # the guardrail ticket-actions runs them
 setup: []
-guardrails: [ticket-start, ticket-done]       # this type writes no code, so it runs no tests
+guardrails: [ticket-start, ticket-actions, ticket-done]   # this type writes no code, so it runs no tests
 flavors:                                      # select them after the name, for example software-architect+csharp+game-dev
   python:
     description: Python systems

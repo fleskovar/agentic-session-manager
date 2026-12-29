@@ -223,6 +223,7 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 - **W21.** Only the main agent can declare the result. A sub-agent gets an error.
 - **W22.** The `lpm` commands of an agent have the identity of its worker file or of its squad file.
 - **W23.** The `setup` commands and the guardrails of a worker get the id of the ticket in `ASM_TICKET`. The ready-made guardrails `ticket-start`, `ticket-done` and `review-done` use it. They record the start of the work, check the conditions of the ticket with `lpm`, and close it after all other guardrails pass. They do nothing in a session without a ticket or without a board.
+- **W24.** The ready-made guardrail `ticket-actions` runs the due actions of the ticket with `lpm`, after the other checks pass and before the ticket closes. The agent gets each prompt and the output of each command, and all guardrails run again. An action whose command nobody approved does not run, and the ticket goes to a person.
 
 ### 5.3.1 Autonomy
 

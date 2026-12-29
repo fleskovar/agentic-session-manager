@@ -20,4 +20,4 @@ setup:
   - test -f .git || { echo "Start the supervisor with --worktree supervisor."; exit 1; }
   - git fetch --quiet origin
   - git reset --quiet --hard origin/main
-guardrails: [read-only, published, review-done]
+guardrails: [read-only, published, ticket-actions, review-done]
