@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { execFileSync, spawn } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -9,13 +9,13 @@ import { parse } from 'yaml'
 import { ConversationLog } from '../src/infrastructure/opencode/conversation-log.ts'
 import { SynopsisWriter, type TextRequest } from '../src/infrastructure/opencode/synopsis-writer.ts'
 import { startFakeModel, type FakeModel } from './fake-model.ts'
+import { initBoard, NO_LPM, runLpm } from './lpm-board.ts'
 import { createSessionProject } from './session-project.ts'
 import { createFolder } from './support.ts'
 
 // Requirements C1 to C8 of docs/specification.md.
 
 const CLI = join(import.meta.dirname, '../src/entry/cli.ts')
-const LPM = join(import.meta.dirname, '../node_modules/.bin/lpm')
 
 describe('the log of the conversations', () => {
   function createLog() {
@@ -116,11 +116,9 @@ describe('the index of the conversations', { concurrency: 4 }, () => {
   }
 
   /** The board has the program T-1. */
-  function addBoard({ project, env }: { project: string; env: Record<string, string> }): void {
-    Object.assign(env, { LPM_HOME: createFolder({}) })
-    const lpm = (...args: string[]) => execFileSync(LPM, args, { cwd: project, env: { ...process.env, ...env }, stdio: 'ignore' })
-    lpm('init', '--template', 'scrum', '--prefix', 'T', '--local', '--no-omni', '--no-git')
-    lpm('new', 'program', 'Program')
+  function addBoard(project: string): void {
+    initBoard(project)
+    runLpm(project, 'new', 'program', 'Program')
   }
 
   test('C1, C2, C5: a session adds its conversation, and git sees no change', async () => {
@@ -180,17 +178,17 @@ describe('the index of the conversations', { concurrency: 4 }, () => {
     assert.deepEqual([entries().length, entries()[0]?.title, entries()[0]?.synopsis], [1, 'done', undefined])
   })
 
-  test('C7: an entry has the issues that the commands of lpm name and create, and no other text', async () => {
+  test('C7: an entry has the issues that the commands of lpm name and create, and no other text', { skip: NO_LPM }, async () => {
     const base = createProject()
-    addBoard(base)
-    const result = await base.run(`RUN ${LPM} new epic UTF-8 --parent t-1`)
+    addBoard(base.project)
+    const result = await base.run(`RUN lpm new epic UTF-8 --parent t-1`)
     assert.equal(result.code, 0, result.stderr)
     assert.deepEqual(base.entries()[0]?.issues, ['T-1', 'T-2'])
   })
 
-  test('C7: an entry has the issues that the MCP server light-plan gets and creates', async () => {
-    const base = createProject({}, `mcp: [{ name: light-plan, registry: false, transport: stdio, command: ${LPM}, args: [mcp] }]\n`)
-    addBoard(base)
+  test('C7: an entry has the issues that the MCP server light-plan gets and creates', { skip: NO_LPM }, async () => {
+    const base = createProject({}, `mcp: [{ name: light-plan, registry: false, transport: stdio, command: lpm, args: [mcp] }]\n`)
+    addBoard(base.project)
     const result = await base.run("EXECUTE return await tools['light-plan'].create_document({ type: 'epic', title: 'Epic', parent: 'T-1' })")
     assert.equal(result.code, 0, result.stderr)
     assert.deepEqual(base.entries()[0]?.issues, ['T-1', 'T-2'])

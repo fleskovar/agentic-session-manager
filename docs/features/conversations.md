@@ -26,6 +26,7 @@ A person or an agent finds an earlier conversation of the project by its title, 
 - A session that a person stops before the first answer has an entry with no synopsis.
 - A session in a worktree writes to the index of the main checkout.
 - Git ignores the folder, because the text of a conversation is only on this computer.
+- If the tool cannot read the board, for example because `lpm` is missing, it prints a warning. The entry then has only the ticket of the worker.
 - If the tool cannot write the index, it prints a warning. The result of the session does not change.
 - To read the full text of a conversation, use `opencode session export --standalone <id>`.
 

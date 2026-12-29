@@ -19,7 +19,6 @@
   },
   "dependencies": {
     "@opencode/cli": "2.6.7",
-    "light-plan": "0.1.15",
     "yaml": "2.9.1",
     "zod": "4.6.7"
   },

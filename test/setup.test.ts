@@ -16,6 +16,7 @@ import { SquadFile } from '../src/infrastructure/tickets/squad-file.ts'
 import { loadWorker } from '../src/infrastructure/tickets/worker-file.ts'
 import { TestCommandFinder } from '../src/infrastructure/test-command-finder.ts'
 import { startFakeModel, type FakeModel } from './fake-model.ts'
+import { initBoard, NO_LPM, runLpm } from './lpm-board.ts'
 import { createSessionProject } from './session-project.ts'
 import { createFolder, runAgent, sessionFile } from './support.ts'
 
@@ -24,14 +25,11 @@ const READY_MADE = [
   'bug-fixer', 'developer', 'product-manager', 'senior-developer', 'software-architect', 'supervisor', 'technical-product-manager',
 ]
 
-const LPM_HOME = createFolder({})
-
 /** A project with a board that has these people: RS-1, RS-2 and so on. */
 function createBoard(...people: string[]): string {
   const project = createFolder({ 'package.json': '{"scripts":{"test":"true"}}' })
-  const lpm = (...args: string[]) => execFileSync(join(import.meta.dirname, '../node_modules/.bin/lpm'), args, { cwd: project, env: { ...process.env, LPM_HOME }, stdio: ['ignore', 'ignore', 'pipe'] })
-  lpm('init', '--template', 'scrum', '--prefix', 'T', '--local', '--no-omni', '--no-git')
-  for (const name of people) lpm('new', 'person', name)
+  initBoard(project)
+  for (const name of people) runLpm(project, 'new', 'person', name)
   return project
 }
 
@@ -274,7 +272,7 @@ describe('worker files', { concurrency: 4 }, () => {
     assert.ok(!existsSync(join(project, 'outside.yml')))
   })
 
-  test('the interactive mode needs a terminal', async () => {
+  test('the interactive mode needs a terminal', { skip: NO_LPM }, async () => {
     const { code, stderr } = await runAgent(createBoard('Bot'), ['worker', 'new', 'nightly', '-i'])
     assert.equal(code, 1)
     assert.match(stderr, /terminal/)
@@ -322,7 +320,7 @@ describe('worker files', { concurrency: 4 }, () => {
     assert.match(readFileSync(join(project, '.asm/workers/senior.yml'), 'utf8'), /^identity: RS-2 +# the id/m)
   })
 
-  test('the roster has the ids and the names of the board, and adds only a person that it does not have', () => {
+  test('the roster has the ids and the names of the board, and adds only a person that it does not have', { skip: NO_LPM }, () => {
     const roster = new Roster(createBoard('Ana', 'Bot'))
     assert.deepEqual(roster.members(), [{ id: 'RS-1', name: 'Ana' }, { id: 'RS-2', name: 'Bot' }])
     assert.deepEqual(roster.findOrAdd('Bot', 'code'), { id: 'RS-2', name: 'Bot' })
@@ -331,9 +329,8 @@ describe('worker files', { concurrency: 4 }, () => {
   })
 })
 
-describe('squad new', { concurrency: 4 }, () => {
+describe('squad new', { concurrency: 4, skip: NO_LPM }, () => {
   const settingsFiles = (project: string) => Object.fromEntries(globSync('.asm/**/*.yml', { cwd: project }).sort().map((file) => [file, readFileSync(join(project, file), 'utf8')]))
-  const env = { LPM_HOME }
 
   const agentsOf = (project: string, squad = 'shop') => {
     const file = new SquadFile(project, squad, project)
@@ -343,7 +340,7 @@ describe('squad new', { concurrency: 4 }, () => {
 
   test('squad new creates the squad file, the session types, the guardrails and the members of the board, and no worker file', async () => {
     const project = createBoard()
-    const { code, stdout, stderr } = await runAgent(project, ['squad', 'new', 'shop', 'developer+python', 'developer+csharp'], env)
+    const { code, stdout, stderr } = await runAgent(project, ['squad', 'new', 'shop', 'developer+python', 'developer+csharp'])
     assert.equal(code, 0, stderr)
     assert.deepEqual(agentsOf(project), {
       'python-developer': ['Python Developer', 'developer+python', 'senior-developer', true, 10, 60],
@@ -361,7 +358,7 @@ describe('squad new', { concurrency: 4 }, () => {
 
   test('the squad file explains each key that it uses', async () => {
     const project = createBoard()
-    await runAgent(project, ['squad', 'new', 'shop', 'developer+python'], env)
+    await runAgent(project, ['squad', 'new', 'shop', 'developer+python'])
     const text = readFileSync(join(project, '.asm/squads/shop.squad.yml'), 'utf8')
     const { agents } = parse(text) as { agents: Record<string, object> }
     for (const key of new Set(Object.values(agents).flatMap((agent) => Object.keys(agent)))) assert.match(text, new RegExp(`^# ${key}: `, 'm'))
@@ -370,9 +367,9 @@ describe('squad new', { concurrency: 4 }, () => {
 
   test('squad new stops when the squad exists, and changes nothing', async () => {
     const project = createBoard('Ana')
-    await runAgent(project, ['squad', 'new', 'shop', 'developer'], env)
+    await runAgent(project, ['squad', 'new', 'shop', 'developer'])
     const before = [settingsFiles(project), new Roster(project).members()]
-    const { code, stderr } = await runAgent(project, ['squad', 'new', 'shop', 'developer+python'], env)
+    const { code, stderr } = await runAgent(project, ['squad', 'new', 'shop', 'developer+python'])
     assert.equal(code, 1)
     assert.match(stderr, /shop\.squad\.yml/)
     assert.deepEqual([settingsFiles(project), new Roster(project).members()], before)
@@ -380,7 +377,7 @@ describe('squad new', { concurrency: 4 }, () => {
 
   test('developers with the same flavors get a number and share one role', async () => {
     const project = createBoard()
-    const { code, stderr } = await runAgent(project, ['squad', 'new', 'shop', 'developer+csharp+game-dev', 'developer', 'developer+csharp+game-dev'], env)
+    const { code, stderr } = await runAgent(project, ['squad', 'new', 'shop', 'developer+csharp+game-dev', 'developer', 'developer+csharp+game-dev'])
     assert.equal(code, 0, stderr)
     const agents = agentsOf(project)
     for (const name of ['csharp-game-dev-developer-1', 'csharp-game-dev-developer-2']) assert.deepEqual(agents[name]?.slice(0, 2), ['C# Game Dev Developer', 'developer+csharp+game-dev'])
@@ -396,26 +393,26 @@ describe('squad new', { concurrency: 4 }, () => {
       mkdirSync(dirname(file), { recursive: true })
       writeFileSync(file, type(flavors))
     }
-    const { code, stderr } = await runAgent(project, ['squad', 'new', 'shop', 'developer+ada', 'developer+rust'], env)
+    const { code, stderr } = await runAgent(project, ['squad', 'new', 'shop', 'developer+ada', 'developer+rust'])
     assert.equal(code, 0, stderr)
     assert.equal(agentsOf(project)['senior-developer']?.[1], 'senior-developer+rust')
   })
 
   test('--board writes the key in the squad file and adds the members to that board', async () => {
     const [project, other] = [createBoard('Ana'), createBoard()]
-    const { code, stderr } = await runAgent(project, ['squad', 'new', 'shop', 'developer', '--board', other], env)
+    const { code, stderr } = await runAgent(project, ['squad', 'new', 'shop', 'developer', '--board', other])
     assert.equal(code, 0, stderr)
     assert.equal((parse(readFileSync(join(project, '.asm/squads/shop.squad.yml'), 'utf8')) as { board?: string }).board, other)
     assert.deepEqual(new Roster(project).members().map(({ name }) => name), ['Ana'])
     assert.ok(new Roster(other).members().some(({ name }) => name === 'developer'))
-    const wrong = await runAgent(project, ['run', 'shop/developer', '--board', other], env)
+    const wrong = await runAgent(project, ['run', 'shop/developer', '--board', other])
     assert.equal(wrong.code, 1)
     assert.match(wrong.stderr, /--board.*squad new/)
   })
 
   test('--person selects the person who decides', async () => {
     const project = createBoard('Ana')
-    const { code, stderr } = await runAgent(project, ['squad', 'new', 'shop', 'developer', '--person', 'RS-1'], env)
+    const { code, stderr } = await runAgent(project, ['squad', 'new', 'shop', 'developer', '--person', 'RS-1'])
     assert.equal(code, 0, stderr)
     assert.equal(agentsOf(project).supervisor?.[2], 'Ana')
     assert.ok(!new Roster(project).members().some(({ name }) => name === 'Human Supervisor'))
@@ -423,7 +420,7 @@ describe('squad new', { concurrency: 4 }, () => {
 
   test('without a board, squad new writes no file and names the command that creates one', async () => {
     const project = createFolder({ 'package.json': '{"scripts":{"test":"true"}}' })
-    const { code, stderr } = await runAgent(project, ['squad', 'new', 'shop', 'developer'], env)
+    const { code, stderr } = await runAgent(project, ['squad', 'new', 'shop', 'developer'])
     assert.equal(code, 1)
     assert.match(stderr, /lpm init/)
     assert.ok(!existsSync(join(project, '.asm')))
@@ -432,7 +429,7 @@ describe('squad new', { concurrency: 4 }, () => {
   test('a wrong developer or person stops the command before it changes the project or the board', async () => {
     const project = createBoard('Ana')
     for (const [args, message] of [[['developer', 'pyton'], /"pyton" does not exist/], [['developer', 'developer+pyton'], /no flavor "pyton"/], [['supervisor+python'], /supervisor/], [['supervisor'], /supervisor/], [['developer', '--person', 'RS-9'], /RS-9/], [[], /developer, developer\+python/]] as [string[], RegExp][]) {
-      const { code, stderr } = await runAgent(project, ['squad', 'new', 'shop', ...args], env)
+      const { code, stderr } = await runAgent(project, ['squad', 'new', 'shop', ...args])
       assert.equal(code, 1)
       assert.match(stderr, message)
     }
@@ -443,7 +440,7 @@ describe('squad new', { concurrency: 4 }, () => {
   test('squad new without a valid name explains the form of the command', async () => {
     const project = createBoard()
     for (const args of [[], ['developer+python'], ['../shop', 'developer']]) {
-      const { code, stderr } = await runAgent(project, ['squad', 'new', ...args], env)
+      const { code, stderr } = await runAgent(project, ['squad', 'new', ...args])
       assert.equal(code, 1)
       assert.match(stderr, /asm squad new <name>/)
     }
@@ -457,7 +454,7 @@ describe('squad new', { concurrency: 4 }, () => {
       execFileSync('mkdir', ['-p', join(project, '.venv/bin')])
       writeFileSync(join(project, file), text)
     }
-    await runAgent(project, ['squad', 'new', 'shop', 'developer'], env)
+    await runAgent(project, ['squad', 'new', 'shop', 'developer'])
     assert.deepEqual(loadProjectConfig(project).worktree.link, ['.venv'])
   })
 })

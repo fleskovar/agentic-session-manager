@@ -6,6 +6,7 @@ import { after, before, describe, test } from 'node:test'
 import { parse, stringify } from 'yaml'
 import { Templates } from '../src/infrastructure/templates.ts'
 import { startFakeModel, type FakeModel } from './fake-model.ts'
+import { initBoard, NO_LPM } from './lpm-board.ts'
 import { createSessionProject } from './session-project.ts'
 import { createFolder, runAgent, sessionFile } from './support.ts'
 
@@ -14,7 +15,6 @@ import { createFolder, runAgent, sessionFile } from './support.ts'
 const ROOT = join(import.meta.dirname, '..')
 const PACKAGE = join(ROOT, 'packages/asm')
 const CLI = join(ROOT, 'src/entry/cli.ts')
-const LPM = join(ROOT, 'node_modules/.bin/lpm')
 const SKILL = 'skills/asm-conversations/SKILL.md'
 
 type Manifest = { targets?: string[]; dependencies: { apm: string[] } }
@@ -105,17 +105,17 @@ describe('asm apm', { concurrency: 4 }, () => {
     ['technical-product-manager', true, false, false],
     ['supervisor', true, true, false],
   ] as const) {
-    test(`K8: ${name} ${hasBoard ? 'with' : 'without'} a board and ${hasLpm ? 'with' : 'without'} lpm gets the skill for conditions${getsPlanner ? ' and the planner package' : ''}`, async () => {
+    test(`K8: ${name} ${hasBoard ? 'with' : 'without'} a board and ${hasLpm ? 'with' : 'without'} lpm gets the skill for conditions${getsPlanner ? ' and the planner package' : ''}`, { skip: NO_LPM }, async () => {
       const bin = createFolder({ asm: `#!/bin/sh\nexec "${process.execPath}" "${CLI}" "$@"\n` })
       chmodSync(join(bin, 'asm'), 0o755)
       symlinkSync(process.execPath, join(bin, 'node'))
-      symlinkSync(execFileSync('which', ['apm'], { encoding: 'utf8' }).trim(), join(bin, 'apm'))
-      if (hasLpm) symlinkSync(LPM, join(bin, 'lpm'))
+      const programs = hasLpm ? ['apm', 'lpm'] : ['apm']
+      for (const program of programs) symlinkSync(execFileSync('which', [program], { encoding: 'utf8' }).trim(), join(bin, program))
       const base = createSessionProject(model)
       const { opencode } = parse(readFileSync(join(base.project, sessionFile('dev')), 'utf8')) as { opencode: object }
       writeFileSync(join(base.project, 'fake.yml'), stringify({ model: 'fake/fake', effort: 'high', apm: [], opencode, setup: [], guardrails: [] }))
-      const env = { ...base.env, LPM_HOME: createFolder({}), LPM_BOARD_PATH: '', PATH: `${bin}:/usr/bin:/bin` }
-      if (hasBoard) execFileSync(LPM, ['init', '--template', 'scrum', '--prefix', 'T', '--local', '--no-git'], { cwd: base.project, env: { ...process.env, ...env, PATH: process.env.PATH }, stdio: 'pipe' })
+      const env = { ...base.env, PATH: `${bin}:/usr/bin:/bin` }
+      if (hasBoard) initBoard(base.project)
       const prompt = `prompt-${name}-${hasBoard}-${hasLpm}`
       const result = await runAgent(base.project, ['session', 'new', name, '--prompt', prompt, '-of', 'fake.yml'], env)
       assert.equal(result.code, 0, result.stderr)

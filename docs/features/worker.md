@@ -15,6 +15,8 @@ A person starts a worker, and the worker does the tickets of a queue with no per
 - The commit of a ticket keeps a merge that the agent made. A merge that still has conflicts escalates the ticket.
 - These results start an escalation: a failed guardrail, `ask_for_help`, no declared result, `ticket_timeout` and a failed commit.
 - The worker saves unfinished changes in the local branch `agent/<ticket>-attempt-<n>`. Then it restores the start state.
+- `lpm` is necessary only for the provider `asm provider lpm`. Each program that obeys the [contract of a provider](../architecture.md#the-provider-contract) can replace it in `provider`.
+- When the first call of the provider fails, for example because `lpm` is missing, the worker stops with exit code 1. When a later call for a ticket fails, the worker tries again after `poll_interval`.
 - A session error, for example a model provider that is not available, returns the ticket and stops the worker with exit code 1.
 - Ctrl+C saves the changes and returns the ticket. `idle_timeout` stops the worker with exit code 0.
 - `max_turns` and `max_cost` limit a worker. See [Limits](#limits).
@@ -53,11 +55,12 @@ A ticket on a light-plan board can have conditions, for example a file that must
 
 - `developer`, `senior-developer`, `bug-fixer` and `software-architect` use the first three. `supervisor` uses `ticket-actions` and `review-done`.
 - Because of the [priority](guardrails/session-options.md#priority), a ticket closes only after all other guardrails pass.
-- The commands of the conditions run without an approval by a person. `lpm conditions approve` in the two files does this. Remove that line to approve them yourself.
+- The commands of the conditions run without an approval by a person. The provider approves them when it takes the ticket, and the two files approve them again with `lpm conditions approve`.
 - The command of an action needs the approval of a person, because it can do more than a check, for example deploy. Without it, the command does not run, and the ticket goes to a person. A command that somebody adds with `lpm actions add` is approved on that computer.
 - An action that failed does not fire again. The agent gets its output one time.
 - The agent cannot run `lpm task done`, change conditions, or change and approve actions. The `permissions` of the session types deny it.
 - `lpm` 0.1.16 or later has conditions. An earlier version closes the ticket without a check.
+- Without the guardrail `ticket-done`, the provider closes the ticket after the commit. A condition that fails then stops the worker with exit code 1.
 - Without a ticket or a board, the guardrails do nothing.
 - A project that copied its session types earlier does not get these guardrails. Copy the four folders from `templates/.asm/guardrails`, and add the names to `guardrails`.
 
@@ -107,7 +110,8 @@ Both settings are optional. Without them, the worker has no limit.
 - `src/infrastructure/tickets/provider.ts`, `Provider`: the JSON contract with a provider command.
 - `src/infrastructure/tickets/worker-file.ts`, `loadWorker`: the worker file.
 - `src/infrastructure/tickets/lpm.ts`, `runLpmProvider`: the operations `next`, `complete` and `fail` on a light-plan board.
-- Tests: `test/worker.test.ts`, `test/ticket-declaration.test.ts`, `test/lpm-provider.test.ts`, `test/rename.test.ts`
+- `src/infrastructure/tickets/lpm-program.ts`, `Lpm`: starts the program `lpm`. No other class starts it.
+- Tests: `test/worker.test.ts`, `test/ticket-declaration.test.ts`, `test/lpm-provider.test.ts`, `test/without-lpm.test.ts`, `test/rename.test.ts`
 
 ## Rules
 
@@ -121,8 +125,9 @@ Both settings are optional. Without them, the worker has no limit.
 - A review goes only to its assignee, because a finished review approves the work of other agents.
 - A ticket stays in progress when the worker process is killed. A person must return it to the queue.
 - `ticket-done` closes the ticket before the commit. If the commit then fails, the ticket is done, and the worker stops with an error. A person must correct it.
-- Board actions that `lpm` fires do not run at the time of a change by the provider. Actions on the status `done` with the mode `auto` run when `ticket-done` closes the ticket. The agent does not get their prompts, because its work is complete.
-- `asm` contains no code for conditions. A different tool can use the same hooks and `ASM_TICKET`.
+- The provider fires no board action, because nobody would read its prompt. Actions on the status `done` with the mode `auto` run when `ticket-done` closes the ticket. The agent does not get their prompts, because its work is complete.
+- `asm` does not read or check conditions. A different tool can use the same hooks and `ASM_TICKET`.
+- Do not add `light-plan` to `package.json`. A person can use a different work queue, and `asm` must then work without `lpm`.
 
 ## Related
 

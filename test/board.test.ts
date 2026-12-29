@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { join, relative } from 'node:path'
 import { describe, test } from 'node:test'
@@ -7,14 +6,12 @@ import { loadSessionType } from '../src/infrastructure/settings.ts'
 import { BoardIssues } from '../src/infrastructure/tickets/board-issues.ts'
 import { BoardLocation } from '../src/infrastructure/tickets/board-location.ts'
 import { loadWorker } from '../src/infrastructure/tickets/worker-file.ts'
+import { initBoard, NO_LPM, runLpm } from './lpm-board.ts'
 import { createFolder, sessionFile } from './support.ts'
-
-const LPM = join(import.meta.dirname, '../node_modules/.bin/lpm')
-const LPM_HOME = createFolder({})
 
 function createBoard(): string {
   const folder = createFolder({})
-  execFileSync(LPM, ['init', '--template', 'scrum', '--prefix', 'T', '--local', '--no-omni', '--no-git'], { cwd: folder, env: { ...process.env, LPM_HOME }, stdio: 'ignore' })
+  initBoard(folder)
   return folder
 }
 
@@ -32,11 +29,10 @@ function withVariable(value: string | undefined, action: () => void): string | u
 }
 
 describe('board issues', () => {
-  test('C7: only the ids of issues stay, each one time and as the board writes it', () => {
+  test('C7: only the ids of issues stay, each one time and as the board writes it', { skip: NO_LPM }, () => {
     const board = createBoard()
-    const lpm = (...args: string[]) => execFileSync(LPM, args, { cwd: board, env: { ...process.env, LPM_HOME }, stdio: 'ignore' })
-    lpm('new', 'program', 'Program')
-    lpm('new', 'person', 'Ana')
+    runLpm(board, 'new', 'program', 'Program')
+    runLpm(board, 'new', 'person', 'Ana')
     withVariable(join(board, '.lpm'), () => assert.deepEqual(new BoardIssues().existing(['UTF-8', 't-1', 'T-1', 'T-2', 'RS-1']), ['T-1']))
   })
 
@@ -49,7 +45,7 @@ describe('board issues', () => {
   })
 })
 
-describe('board location', () => {
+describe('board location', { skip: NO_LPM }, () => {
   const [project, other, third] = [createBoard(), createBoard(), createBoard()]
 
   test('the path of the file comes first, then LPM_BOARD_PATH, then the board of the project', () => {

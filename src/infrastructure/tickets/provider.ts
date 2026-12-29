@@ -5,7 +5,8 @@ import type { Completion, Failure, Ticket, TicketProvider } from '../../domain/t
 import type { WorkerConfig } from '../../domain/worker.ts'
 
 const CLI = join(import.meta.dirname, '../../entry/cli.ts')
-const TIMEOUT_MS = 120_000
+/** lpm measures the numbers in the conditions of a ticket when the ticket starts, for example the number of tests. */
+const TIMEOUT_MS = 10 * 60_000
 
 const ticket = z.object({
   id: z.string().min(1),

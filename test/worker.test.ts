@@ -179,6 +179,22 @@ describe('worker', { concurrency: 4 }, () => {
     assert.deepEqual(calls().map(({ ticket, action, message }) => [ticket, action, /exit code 7/.test(message)]), [['T-1', 'retry', true]])
   })
 
+  test('W25: a provider that fails on its first call stops the worker', async () => {
+    const { start, board } = createWorker({ tickets: [{ id: 'T-1', run: 'true' }] })
+    writeFileSync(join(board, 'broken-next'), '')
+    const { code, stderr } = await start()
+    assert.equal(code, 1)
+    assert.match(stderr, /cannot get its first ticket.*exit code 3/)
+  })
+
+  test('W25: a provider that fails on a later call for a ticket does not stop the worker', async () => {
+    const { start, calls } = createWorker({ tickets: [{ id: 'T-1', run: 'touch $TMPDIR/board/broken-next' }] })
+    const { code, stderr } = await start()
+    assert.equal(code, 0, stderr)
+    assert.deepEqual(calls().map(({ operation, ticket }) => [operation, ticket]), [['complete', 'T-1']])
+    assert.match(stderr, /Cannot get a ticket. The worker tries again/)
+  })
+
   test('a provider that cannot record the result stops the worker, and the commit stays', async () => {
     const { start, board, subjects } = createWorker({ tickets: [{ id: 'T-1', run: 'echo one > one.txt' }, { id: 'T-2', run: 'true' }] })
     writeFileSync(join(board, 'broken-complete'), '')

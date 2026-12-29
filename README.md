@@ -6,7 +6,7 @@ An agent harness normally reads its settings from the project folder, so all age
 
 - **Session types.** A YAML file defines the model, the instructions, the packages and the permissions of an agent. Flavors adapt it to a language or a domain.
 - **Guardrails.** An agent cannot finish until its checks pass: tests, coverage, protected files, architecture rules or a command of your own.
-- **Workers.** A worker does the tickets of a [light-plan](https://www.npmjs.com/package/light-plan) board with no person present. It makes one commit for each ticket, and asks for help when it cannot continue.
+- **Workers.** A worker does the tickets of a work queue with no person present. It makes one commit for each ticket, and asks for help when it cannot continue. `asm` has a provider for [light-plan](https://www.npmjs.com/package/light-plan) boards, and a command of your own can connect a different queue.
 - **Squads.** One file defines a team of agents, and one command starts it.
 - **Conversation index.** Each session gets an entry with a synopsis, its tickets and its documents. A person or an agent can look up why something changed.
 - **Records.** See the cost, the tokens and the failures of each session type.
@@ -21,6 +21,8 @@ You need Node 24 or later and [`apm`](https://github.com/microsoft/apm). In a co
 npm install
 npm link
 ```
+
+A worker for a light-plan board also needs `lpm`: `npm install --global light-plan`. `asm` works without it.
 
 You also need an account for each model that you use. The ready-made session types use OpenCode, a Claude subscription and an Anthropic API key. The first start of an agent asks for each missing account.
 

@@ -24,6 +24,7 @@ This document gives the requirements of `asm` and the format of its files. The t
 | Topic | Decision |
 | --- | --- |
 | Scope | Interactive sessions, guardrails, and a worker with an `lpm` provider. |
+| Work queue | `lpm` is an optional program in the `PATH`. It is not a package of the tool. A different provider command replaces it. |
 | Harness | OpenCode V2, through its CLI, at a pinned version. The two modes start OpenCode in the same way. |
 | Language | TypeScript on Node. |
 | Guardrail logic | TypeScript functions with no OpenCode types, and a `command` guardrail that needs only YAML. |
@@ -224,6 +225,8 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 - **W22.** The `lpm` commands of an agent have the identity of its worker file or of its squad file.
 - **W23.** The `setup` commands and the guardrails of a worker get the id of the ticket in `ASM_TICKET`. The ready-made guardrails `ticket-start`, `ticket-done` and `review-done` use it. They record the start of the work, check the conditions of the ticket with `lpm`, and close it after all other guardrails pass. They do nothing in a session without a ticket or without a board.
 - **W24.** The ready-made guardrail `ticket-actions` runs the due actions of the ticket with `lpm`, after the other checks pass and before the ticket closes. The agent gets each prompt and the output of each command, and all guardrails run again. An action whose command nobody approved does not run, and the ticket goes to a person.
+- **W25.** When the first call of the provider fails, the worker stops with exit code 1. When a later call of `next` fails, the worker tries again.
+- **W26.** The `lpm` provider approves the commands of the conditions of a ticket before it takes the ticket. It fires no action.
 
 ### 5.3.1 Autonomy
 
@@ -290,6 +293,11 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 
 - **R1.** Each session appends one JSON record to a log outside the project folder. The record contains the session type, the model, the duration, the cost, the tokens, the tools, the skills, the sub-agents and the guardrail results.
 - **R2.** `asm stats` prints totals for each session type and model.
+
+### 5.11 Work without `lpm`
+
+- **N1.** On a computer without `lpm`, all commands that need no board work: `asm session`, `asm stats` and `asm run` with a different provider command. The `lpm` provider stops, and its message names the command that installs `lpm`.
+- **N2.** On a computer without `lpm`, a project with a board can start a session. The index of the conversations then names only the ticket of the worker, and the tool prints a warning.
 
 ## 6. Security
 

@@ -8,6 +8,7 @@ The tests run the real OpenCode, `apm`, `git` and `lpm`. A small local server ta
 
 | Area | Tested with | Not tested |
 | --- | --- | --- |
+| `lpm` | The version in the `PATH`. Without it, the tests that need a board do not run | A board with thousands of tickets |
 | Models | A scripted model | How well a real model follows the reasons of a guardrail |
 | Model accounts | The login prompt of OpenCode with a false key, and a stand-in for `claude` | The login pages of OpenCode and Claude in the browser |
 | Packages of the guardrails | A real environment with pip and `pytest-testmon` | uv, Poetry, and npm with a real registry |

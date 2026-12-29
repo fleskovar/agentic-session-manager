@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeEach, describe, test } from 'node:test'
@@ -9,10 +8,10 @@ import type { Person } from '../src/domain/interviewer.ts'
 import { SessionModels } from '../src/domain/session-models.ts'
 import { loadSessionType } from '../src/infrastructure/settings.ts'
 import { SquadFile } from '../src/infrastructure/tickets/squad-file.ts'
+import { initBoard, NO_LPM } from './lpm-board.ts'
 import { createFolder, runAgent, sessionFile } from './support.ts'
 
 const PATH = process.env.PATH
-const LPM = join(import.meta.dirname, '../node_modules/.bin/lpm')
 const LOCAL_PROVIDER = 'opencode: { providers: { local: { name: Local } }, agents: { explore: { model: local/small#high } } }'
 /** Stops a session after the check of the accounts and before OpenCode starts, so no test calls a provider. */
 const STOP = 'setup: ["echo key=[$ANTHROPIC_API_KEY]; exit 7"]'
@@ -171,14 +170,14 @@ describe('accounts with a person at the terminal', () => {
     await assert.rejects(access('model: anthropic/no-such-model', no).prepare(), /asm login anthropic/)
   })
 
-  test('a squad asks each question one time, and it changes nothing before all accounts are ready', async () => {
+  test('a squad asks each question one time, and it changes nothing before all accounts are ready', { skip: NO_LPM }, async () => {
     process.env.ANTHROPIC_API_KEY = 'fake'
     writeFileSync(join(home.home, 'refuse'), '')
     const project = createProject('model: anthropic/no-such-model', {
       [sessionFile('senior')]: 'model: claude-agent/opus\n',
       '.asm/squads/shop.squad.yml': 'agents: { ada: { session_type: dev }, bob: { session_type: dev }, sue: { session_type: senior } }\n',
     })
-    execFileSync(LPM, ['init', '--template', 'scrum', '--prefix', 'T', '--local', '--no-omni', '--no-git'], { cwd: project, env: { ...process.env, LPM_HOME: home.home }, stdio: 'ignore' })
+    initBoard(project)
     const person = createPerson(true)
     const squad = new SquadFile(project, 'shop', project)
     await assert.rejects(new SquadRunner(squad).start(['ada', 'bob', 'sue'], person), /"claude-agent" did not succeed/)

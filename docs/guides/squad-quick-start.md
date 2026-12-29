@@ -15,7 +15,7 @@ You need Node 24 or later, `git`, and:
 | `asm` | In the folder of this repository: `npm install`, then `npm link` | All |
 | `apm` | See <https://github.com/microsoft/apm> | All |
 | `claude` | See <https://claude.com/claude-code> | The session types that use Claude Opus |
-| `lpm` | `npm install --global light-plan`. The conditions of a ticket need version 0.1.16 or later | Workers and squads |
+| `lpm` | `npm install --global light-plan`. The conditions of a ticket need version 0.1.16 or later | Workers and squads that use a light-plan board |
 | `opencode` | `npm install --global @opencode/cli@2.6.7` | To read the full text of an earlier conversation. The sessions use the OpenCode in `asm` |
 | `gh` | See <https://cli.github.com>. Then run `gh auth login` | Squads |
 
@@ -475,6 +475,7 @@ Each agent then decides when a requirement is not clear, and its comment on the 
 | `needs the account ... Connect it in a terminal` | The command ran without a terminal, or with `--yes`. Run the command `asm login <provider>` that the message contains. |
 | `does not offer the model` | The account is connected, but its list does not contain the model. Add credit, correct the name, or connect a different account with `asm login <provider>`. |
 | The session starts, and the model refuses the key | OpenCode accepts a wrong key at the login. Replace it with `asm login <provider>`. |
+| `This needs the program "lpm"` | Run `npm install --global light-plan`. |
 | `There is no light-plan board` | Run `lpm init --template scrum --local` in the project. |
 | `The worktree command failed`, with `lpm worktree link` | An earlier version wrote this command. Delete it from `run` in `.asm/config.yml`. |
 | `The key "board" names ...` | The folder has no board. Write the folder that contains `.lpm`. |

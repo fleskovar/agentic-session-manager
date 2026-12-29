@@ -15,6 +15,7 @@ import { loadProjectConfig, loadSessionType } from '../src/infrastructure/settin
 import { SquadFile } from '../src/infrastructure/tickets/squad-file.ts'
 import { startFakeModel, type FakeModel } from './fake-model.ts'
 import { FakePython, fakePythonFiles, NO_PYTHON } from './fake-python.ts'
+import { initBoard, NO_LPM } from './lpm-board.ts'
 import { createSessionProject } from './session-project.ts'
 import { createFolder, runAgent, sessionFile } from './support.ts'
 
@@ -297,14 +298,13 @@ describe('the start of a session', { skip: NO_PYTHON }, () => {
     assert.deepEqual(names([{ when: { type: 'bug' }, set: { guardrails: ['b', 'd'] } }, { when: { type: 'x' }, set: { model: 'a/c' } }]), ['a', 'c', 'd'])
   })
 
-  test('a squad asks one time for all agents, before the first worktree', async () => {
-    const LPM = join(import.meta.dirname, '../node_modules/.bin/lpm')
+  test('a squad asks one time for all agents, before the first worktree', { skip: NO_LPM }, async () => {
     const squad = 'agents: { ada: { session_type: dev }, bob: { session_type: dev }, eve: { session_type: dev, guardrails: { enable: [other] } } }\n'
     const { project, python } = createProject({ lint: lint('ruff'), other: lint('mypy'), unused: lint('black') }, [], {
       [sessionFile('dev')]: 'model: local/x\nopencode: { providers: { local: { name: Local } } }\nguardrails: [lint]\n',
       '.asm/squads/shop.squad.yml': squad,
     })
-    execFileSync(LPM, ['init', '--template', 'scrum', '--prefix', 'T', '--local', '--no-git'], { cwd: project, env: { ...process.env, LPM_HOME: createFolder({}) }, stdio: 'pipe' })
+    initBoard(project)
     const person = createPerson(false)
     await assert.rejects(new SquadRunner(new SquadFile(project, 'shop', project)).start(['ada', 'bob', 'eve'], person), /guardrails install/)
     assert.equal(person.questions.length, 1)

@@ -1,33 +1,43 @@
-import {
-  BoardError, createResource, findBoardPaths, isGenericResource, linkResource, loadBoard, namedResources,
-  type BoardPaths, type LoadedBoard, type Resource,
-} from 'light-plan'
+import { z } from 'zod'
 import type { ResourceKind, TeamMember } from '../../domain/team.ts'
 import { UserError } from '../../domain/user-error.ts'
+import { Lpm } from './lpm-program.ts'
+
+const resourceList = z.object({ documents: z.array(z.object({ id: z.string(), title: z.string(), generic: z.boolean() })) })
+const resourceDocument = z.object({ covers: z.array(z.string()) })
+const createdDocument = z.object({ created: z.string() })
+
+/** A person, an agent or a role of the board. */
+interface LpmResource {
+  id: string
+  title: string
+  /** True for a role. */
+  generic: boolean
+}
 
 /** The people, the agents and the roles of the light-plan board. */
 export class Roster {
-  readonly #paths: BoardPaths
+  readonly #lpm: Lpm
+  /** The answer of `lpm`, until this object changes the board. A squad file asks for many names. */
+  #known: LpmResource[] | undefined
 
-  constructor(project: string) {
-    const paths = findBoardPaths(project)
-    if (!paths) throw new UserError(`There is no light-plan board in ${project}. Create one: lpm init --template scrum --local`)
-    this.#paths = paths
+  /** `boardFolder` is the folder that contains ".lpm". */
+  constructor(boardFolder: string) {
+    this.#lpm = new Lpm(boardFolder)
   }
 
   members(): TeamMember[] {
-    return namedResources(this.#load()).map(({ id, title }) => ({ id, name: title }))
+    return this.#resources().filter(({ generic }) => !generic).map(({ id, title }) => ({ id, name: title }))
   }
 
   /** Accepts a name or an id. */
   kindOf(name: string): ResourceKind | undefined {
-    const board = this.#load()
-    const resource = this.#find(board, name)
-    return resource ? (isGenericResource(board, resource) ? 'role' : 'person') : undefined
+    const resource = this.#find(name)
+    return resource && (resource.generic ? 'role' : 'person')
   }
 
   idOf(name: string): string {
-    const resource = this.#find(this.#load(), name)
+    const resource = this.#find(name)
     if (!resource) throw new UserError(`The board has no person or agent "${name}".`)
     return resource.id
   }
@@ -42,35 +52,28 @@ export class Roster {
     const member = this.findOrAdd(name, description)
     if (role === undefined) return member
     const { id } = this.#findOrCreate('role', role)
-    const board = this.#load()
-    const person = this.#find(board, member.id)
-    if (person && !person.covers.includes(id)) this.#change(() => linkResource(board, person, { covers: [id] }))
+    const { covers } = resourceDocument.parse(this.#lpm.call('get_document', { id: member.id }))
+    if (!covers.includes(id)) this.#lpm.run(['link', member.id, '--covers', id])
     return member
   }
 
-  /** `findResource` of lpm also accepts the start of a name, so it could select a different person. */
-  #find({ resources }: LoadedBoard, name: string): Resource | undefined {
-    return resources.find(({ id, title }) => id === name || title.toLowerCase() === name.toLowerCase())
+  /** `lpm` also accepts the start of a name, so it could select a different person. */
+  #find(name: string): LpmResource | undefined {
+    return this.#resources().find(({ id, title }) => id === name || title.toLowerCase() === name.toLowerCase())
   }
 
-  #findOrCreate(type: ResourceKind, title: string, attributes = {}): Resource {
-    const existing = this.#find(this.#load(), title)
+  #findOrCreate(type: ResourceKind, title: string, attributes = {}): LpmResource {
+    const existing = this.#find(title)
     if (existing) return existing
-    const created = this.#change(() => createResource(this.#load(), { type, title, attributes }))
-    console.error(`Added  ${title} (${created.id}) to the board`)
-    return created
+    const { created: id } = createdDocument.parse(this.#lpm.call('create_document', { type, title, attributes }))
+    this.#known = undefined
+    console.error(`Added  ${title} (${id}) to the board`)
+    return { id, title, generic: type === 'role' }
   }
 
-  #change<Result>(change: () => Result): Result {
-    try {
-      return change()
-    } catch (error) {
-      if (error instanceof BoardError) throw new UserError([error.message, ...error.details].join('\n'), { cause: error })
-      throw error
-    }
-  }
-
-  #load(): LoadedBoard {
-    return loadBoard(this.#paths)
+  #resources(): LpmResource[] {
+    // ponytail: 500 is the highest limit of this tool. Read the list in parts when a team has more people and roles.
+    this.#known ??= resourceList.parse(this.#lpm.call('list_documents', { kind: 'resource', limit: 500 })).documents
+    return this.#known
   }
 }

@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
@@ -7,6 +6,7 @@ import { applyOverrides, loadSessionType } from '../src/infrastructure/settings.
 import { SquadFile } from '../src/infrastructure/tickets/squad-file.ts'
 import { loadWorker } from '../src/infrastructure/tickets/worker-file.ts'
 import { startFakeModel, type FakeModel } from './fake-model.ts'
+import { initBoard, NO_LPM } from './lpm-board.ts'
 import { createSessionProject } from './session-project.ts'
 import { createFolder, sessionFile } from './support.ts'
 
@@ -115,11 +115,10 @@ describe('an alias in the other files', () => {
     assert.throws(() => loadWorker(project, 'bad'), /bad\.yml.*\n.*model: "smrt"/)
   })
 
-  test('in a route of a squad file, and an unknown alias stops before the board changes', () => {
+  test('in a route of a squad file, and an unknown alias stops before the board changes', { skip: NO_LPM }, () => {
     const squad = (model: string) => `agents: { ada: { session_type: dev, route: [{ when: { type: bug }, set: { model: ${model} } }] } }\n`
     const project = createProject(session, { '.asm/squads/good.squad.yml': squad('smart'), '.asm/squads/bad.squad.yml': squad('smrt') })
-    const lpm = join(import.meta.dirname, '../node_modules/.bin/lpm')
-    execFileSync(lpm, ['init', '--template', 'scrum', '--prefix', 'T', '--local', '--no-omni', '--no-git'], { cwd: project, env: { ...process.env, LPM_HOME: createFolder({}) }, stdio: 'ignore' })
+    initBoard(project)
     assert.deepEqual(new SquadFile(project, 'good', project).agent('ada').route[0]?.set, { model: 'claude-agent/opus', effort: 'high' })
     // The constructor does not write to the board.
     assert.throws(() => new SquadFile(project, 'bad', project), /bad\.squad\.yml.*\n.*model: "smrt"/)

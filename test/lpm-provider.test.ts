@@ -1,35 +1,25 @@
-import { findIssue, listComments, loadBoard, findBoardPaths } from 'light-plan'
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { cpSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { parse } from 'yaml'
 import { startFakeModel, type FakeModel } from './fake-model.ts'
+import { initBoard, NO_LPM, readComments, readIssue, runLpm } from './lpm-board.ts'
 import { createSessionProject } from './session-project.ts'
 import { createFolder } from './support.ts'
 
 // Requirements W3 and W8 to W10 of docs/specification.md, on a real light-plan board.
 
 const ROOT = join(import.meta.dirname, '..')
-const LPM = join(ROOT, 'node_modules/.bin/lpm')
 
 type ProviderResult = { code: number | null; output: any; stderr: string }
-
-const HOME = createFolder({})
-// The guardrails call the lpm of this project. A user of the computer can have a different version.
-Object.assign(process.env, { LPM_HOME: HOME, PATH: `${dirname(LPM)}:${process.env.PATH}` })
-delete process.env.LPM_USER
-
-function runLpm(project: string, ...args: string[]): string {
-  return execFileSync(LPM, args, { cwd: project, env: { ...process.env, LPM_HOME: HOME }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
-}
 
 /** A board with the agents RS-1 (Junior) and RS-2 (Senior), the person RS-3 (Ana), and two stories for Junior: T-4 and T-5. */
 function createBoardTemplate(): string {
   const project = createFolder({})
   const lpm = (...args: string[]) => runLpm(project, ...args)
-  lpm('init', '--template', 'scrum', '--prefix', 'T', '--local', '--no-omni', '--no-git')
+  initBoard(project)
   for (const name of ['Junior', 'Senior', 'Ana']) lpm('new', 'person', name)
   lpm('new', 'program', 'Program')
   lpm('new', 'epic', 'Epic', '--parent', 'T-1')
@@ -40,18 +30,17 @@ function createBoardTemplate(): string {
   return join(project, '.lpm')
 }
 
-const TEMPLATE = createBoardTemplate()
+const TEMPLATE = NO_LPM ? '' : createBoardTemplate()
 
 function createBoard(project = createFolder({})) {
   cpSync(TEMPLATE, join(project, '.lpm'), { recursive: true })
-  const load = () => loadBoard(findBoardPaths(project)!)
   const issue = (id: string) => {
-    const { status, assignee, flag, depends_on } = findIssue(load(), id)!
+    const { status, assignee, flag, depends_on } = readIssue(project, id)
     return { status, assignee, flag, depends_on }
   }
-  const comments = (id: string) => listComments(load(), id).map(({ author, body }) => `${author}: ${body}`)
+  const comments = (id: string) => readComments(project, id)
   const call = (operation: string, input: object = {}) => new Promise<ProviderResult>((resolve) => {
-    const child = spawn(process.execPath, [join(ROOT, 'src/entry/cli.ts'), 'provider', 'lpm', operation], { cwd: project, env: { ...process.env, LPM_HOME: HOME } })
+    const child = spawn(process.execPath, [join(ROOT, 'src/entry/cli.ts'), 'provider', 'lpm', operation], { cwd: project })
     let stdout = ''
     let stderr = ''
     child.stdout.on('data', (data) => { stdout += data })
@@ -68,7 +57,7 @@ let model: FakeModel
 before(async () => { model = await startFakeModel() })
 after(() => model.close())
 
-describe('lpm provider', { concurrency: 5 }, () => {
+describe('lpm provider', { concurrency: 5, skip: NO_LPM }, () => {
   test('W3: next claims the ticket with the highest priority, and returns null when there is none', async () => {
     const { call, issue } = createBoard()
     const first = await call('next')
@@ -362,14 +351,14 @@ describe('lpm provider', { concurrency: 5 }, () => {
   })
 })
 
-const HAS_CONDITIONS = runLpm(ROOT, '--help').includes('conditions')
-const needsConditions = { skip: !HAS_CONDITIONS && 'this version of light-plan has no conditions' }
+const HAS_CONDITIONS = !NO_LPM && runLpm(ROOT, '--help').includes('conditions')
+const needsConditions = { skip: !HAS_CONDITIONS && 'this version of lpm has no conditions' }
 
 /** The prompt of the fake model that makes a shell guardrail pass on the second attempt. */
 const asksFor = (file: string) => `test -f ${file} || { printf 'WRI%s ${file}' TE; exit 1; }`
 
 // W23. These tests use the ready-made guardrails.
-describe('guardrails that close a ticket', { concurrency: 4 }, () => {
+describe('guardrails that close a ticket', { concurrency: 4, skip: NO_LPM }, () => {
   /** Junior does T-4 and T-5, and T-5 waits for T-4. Senior reviews the feature T-3. */
   function createProject(tests: string, body = 'Do the work.', settings = '') {
     const readyMade = (name: string) => ({ [`.asm/guardrails/${name}/guardrail.yml`]: readFileSync(join(ROOT, `templates/.asm/guardrails/${name}/guardrail.yml`), 'utf8') })
@@ -449,6 +438,15 @@ describe('guardrails that close a ticket', { concurrency: 4 }, () => {
     assert.equal(lpm('actions', 'show', 'T-4').match(/note  delivered$/gm)?.length, 1)
   })
 
+  // lpm fires such an action at each change of the board. Nobody would read a prompt that fires in the provider.
+  test('the provider fires no action with the mode "auto"', async () => {
+    const { call, issue, lpm } = createProject('true')
+    lpm('actions', 'add', 'T-4', 'note', '--mode', 'auto', '--status', 'in_progress', '--prompt', 'Write a note.')
+    await call('next')
+    assert.equal(issue('T-4').status, 'in_progress')
+    assert.doesNotMatch(lpm('actions', 'show', 'T-4'), /delivered/)
+  })
+
   test('the agent gets the output of an action whose command fails', async () => {
     const { work, issue, lpm, git } = createProject('true')
     lpm('actions', 'add', 'T-4', 'broken', '--status', 'in_progress', '--run', "printf 'WRI%s correction.txt' TE; exit 3")
@@ -492,6 +490,26 @@ describe('guardrails that close a ticket', { concurrency: 4 }, () => {
       assert.equal(/denied|not allowed|permission/i.test(model.toolResult(command)), isDenied, model.toolResult(command))
     })
   }
+
+  test('W23: the provider starts a ticket that must increase a number, also when nobody on this computer approved the command', needsConditions, async () => {
+    const { project, call, issue, lpm } = createProject('true')
+    lpm('conditions', 'add', 'T-4', 'lines', '--run', 'wc -l < docs/guide.md', '--increases-by', '1')
+    // This file has the approvals. Git ignores it, so the computer of another person does not have it.
+    rmSync(join(project, '.lpm/local.json'))
+    const { code, output, stderr } = await call('next')
+    assert.equal(code, 0, stderr)
+    assert.equal(output.ticket.id, 'T-4')
+    assert.equal(issue('T-4').status, 'in_progress')
+  })
+
+  // lpm starts the ticket and ends with exit code 1. Without an owner, the ticket would stay in progress.
+  test('the provider gives a ticket to the agent when lpm cannot measure its number at the start', needsConditions, async () => {
+    const { call, issue, lpm } = createProject('true')
+    lpm('conditions', 'add', 'T-4', 'lines', '--run', 'exit 3', '--increases-by', '1')
+    const { output, stderr } = await call('next')
+    assert.equal(output?.ticket?.id, 'T-4', stderr)
+    assert.equal(issue('T-4').status, 'in_progress')
+  })
 
   test('the agent gets the report of a failed condition and corrects the work', needsConditions, async () => {
     const { work, issue, lpm, git } = createProject('true')

@@ -53,7 +53,7 @@ A person starts an OpenCode agent with the model, the assets and the permissions
 - With `project_assets: all`, an agent file of the project keeps its own model. The tool does not change project files.
 - A flavor has no model, no board and no OpenCode settings. Two flavors could contradict each other, and the tool could not select one.
 - Run `apm_commands` after `apm.yml` exists, because these commands change that file and read the target from it. Run them before `apm compile`, or their instructions are absent.
-- Stop when `board` names a folder without a board. `lpm` would search the folders above, and could find a different board.
+- Stop when `board` names a folder without a board. A search in the folders above could find a different board.
 - Load a plugin of a session type from its original file. A copy could not import the files beside it.
 - Write each `deny` rule as a permission and as a policy. An agent file can override a permission, but not a policy.
 - A Claude Code tool with no equivalent stays denied. A guess can give an agent more access than its author permitted.

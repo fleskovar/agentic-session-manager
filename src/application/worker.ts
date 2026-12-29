@@ -137,8 +137,10 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
   process.on('SIGINT', onSignal).on('SIGTERM', onSignal)
   try {
     let idleSince = Date.now()
+    let isFirst = true
     while (!interrupt.signal.aborted) {
-      const ticket = await nextTicket(provider)
+      const ticket = isFirst ? await firstTicket(provider) : await nextTicket(provider)
+      isFirst = false
       if (!ticket) {
         const remaining = idleSince + worker.idle_timeout - Date.now()
         if (remaining <= 0) {
@@ -281,6 +283,15 @@ function findFailure({ exitCode, failures, declaration }: SessionResult, autonom
   if (failures.length > 0) return new Escalate(failures.map(({ name, reason }) => `The guardrail "${name}" failed: ${reason}`).join('\n\n'))
   if (!declaration) return new Escalate('The agent stopped and did not declare a result. Its last message can contain a question.')
   return undefined
+}
+
+/** An error of the first call is most often a mistake in the settings or a missing program, so a new attempt does not help. */
+async function firstTicket(provider: TicketProvider): Promise<Ticket | null> {
+  try {
+    return await provider.next()
+  } catch (error) {
+    throw new UserError(`The worker stops, because it cannot get its first ticket. ${error instanceof Error ? error.message : error}`, { cause: error })
+  }
 }
 
 async function nextTicket(provider: TicketProvider): Promise<Ticket | null> {

@@ -247,16 +247,21 @@ A provider is a command. The worker adds the operation as the last argument, wri
 | `complete` | `ticket`, `report`, `conversations`, `commit` | `{}` |
 | `fail` | `ticket`, `message`, `report`, `conversations`, `branch`, `action`, `escalate` | `{}` |
 
-`Provider` in `src/infrastructure/tickets/provider.ts` checks the output. The contract is a command and not a TypeScript interface, so a provider can use any language. `conversations` is a list with the OpenCode ids of the conversations about the ticket. It is empty when no session started. `turns` is only necessary for a worker with `max_turns`. A small script can also extend an existing provider.
+`Provider` in `src/infrastructure/tickets/provider.ts` checks the output. The contract is a command and not a TypeScript interface, so a provider can use any language. `conversations` is a list with the OpenCode ids of the conversations about the ticket. It is empty when no session started. `turns` is only necessary for a worker with `max_turns`. A small script can also extend an existing provider. The worker stops a call after 10 minutes.
 
 ### The `lpm` provider
 
-`src/infrastructure/tickets/lpm.ts` uses the `light-plan` package as a library:
+`lpm` is optional. It is not a package of this project, and only the code that uses a board starts it. A computer without it can run sessions, and workers with a different provider command.
 
-- `next` takes the first ticket of the queue with `claimIssue`, which is atomic. If a second worker with the same identity was faster, it takes the next ticket.
+`Lpm` in `src/infrastructure/tickets/lpm-program.ts` is the only class that starts the program. It reads the board with the tools of `lpm mcp`, because they give JSON. It changes a ticket with the normal commands, because these commands wait until the conditions of the ticket end. When the program is missing, the error names the command that installs it.
+
+`src/infrastructure/tickets/lpm.ts` uses this class:
+
+- `next` approves the commands of the conditions, then takes the first ticket of the queue with `lpm task start`, which is atomic. If a second worker with the same identity was faster, it takes the next ticket.
 - The prompt is the text of `lpm instructions <id>`. It contains the parents of the ticket and all comments, so a senior agent sees what the junior agent tried.
 - A finished feature or epic comes as a review, and only to its assignee. When the assignee is a role, it goes to an agent that covers the role. When the reviewer adds a ticket, `lpm` opens the feature again, and `isReopened` stops the provider from closing it. The [squad quick start](guides/squad-quick-start.md) uses this for pull requests.
 - `turns` is the number of `claimed` entries in the activity of the ticket, after the last entry `flag cleared`. `lpm` writes both entries, so the tool stores no count.
+- The provider sets `LPM_AUTO_ACTIONS=0`. `lpm` would fire the automatic actions of a ticket when the provider takes it, and nobody would read their prompts.
 - An escalation to an agent changes the assignee and does not set a flag, because `lpm` offers no flagged ticket. An escalation to a person sets the flag `help`.
 
 ## 6. Worktrees and records
@@ -276,7 +281,7 @@ A provider is a command. The worker adds the operation as the last argument, wri
 OpenCode keeps the text of each conversation in its own database, and the index keeps only the id and a description. The work has two parts, because the plugin runs in the OpenCode process:
 
 1. `ConversationLog` in `src/infrastructure/opencode/conversation-log.ts` collects the title, the synopsis, the documents and the possible issue ids of each conversation. The plugin saves them in `conversations.json` in the session folder.
-2. After OpenCode ends, `BoardIssues` in `src/infrastructure/tickets/board-issues.ts` keeps only the ids of real issues. Then `ConversationIndex` in `src/infrastructure/conversation-index.ts` merges them into `.asm/conversations/`. `FileLock` permits one writer at a time.
+2. After OpenCode ends, `BoardIssues` in `src/infrastructure/tickets/board-issues.ts` asks `lpm` which ids are real issues, and keeps only those. Then `ConversationIndex` in `src/infrastructure/conversation-index.ts` merges them into `.asm/conversations/`. `FileLock` permits one writer at a time.
 
 `SynopsisWriter` asks the model through `experimental.generate.text`. This request has no conversation, so `synopsis_model` can have a different provider than the session. OpenCode returns no cost for it.
 
@@ -292,7 +297,7 @@ The index is in the main checkout, because a worktree can be deleted. `asm` excl
 2. The variable `LPM_BOARD_PATH`
 3. The board of the main worktree
 
-`share` then sets `LPM_BOARD_PATH`. All `lpm` commands and `lpm mcp` obey this variable, and each program that the tool starts inherits it. Thus an agent cannot write to a copy of the board in its worktree by accident.
+It looks only for the file `.lpm/config.yml`, so it does not need `lpm`. `share` then sets `LPM_BOARD_PATH`. All `lpm` commands and `lpm mcp` obey this variable, and each program that the tool starts inherits it. Thus an agent cannot write to a copy of the board in its worktree by accident.
 
 ## 7. Setup of a project
 
@@ -335,6 +340,7 @@ The worker does not know about squads. Each agent is an independent process: one
 | The session type gives the right to push | A person decides which agent can publish, and to which branches | The instructions of that agent must contain the steps for a pull request |
 | Tool calls are allowed when no person is present | A worker cannot wait for an answer | The rules are not a sandbox |
 | The board goes to the agent as `LPM_BOARD_PATH` | `lpm` documents it, and it works for commands and MCP servers | A person who runs `lpm` in a worktree does not have the variable |
+| `asm` starts the program `lpm`, and does not load it as a library | A person without a board does not install it. The agent, the guardrails and the provider use the same version | One call takes approximately 0.2 seconds |
 | The Python packages of the guardrails are in `pyproject.toml` | Each colleague and each new environment gets them | The tool changes a file of the project, after your agreement |
 | A role is a role of the board, not a setting of the worker | `lpm` already gives the tickets of a role to the persons that cover it | Two agents with one role can split a feature over two branches |
 | A ready-made type is a copy in the project | You can change it, and a worker reads it from the branch | A new version of the tool does not update the copy |

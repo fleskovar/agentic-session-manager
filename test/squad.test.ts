@@ -1,6 +1,5 @@
-import { findBoardPaths, findIssue, loadBoard } from 'light-plan'
 import assert from 'node:assert/strict'
-import { execFileSync, spawn } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
@@ -9,22 +8,18 @@ import { SquadRunner } from '../src/application/squad-runner.ts'
 import { SquadFile } from '../src/infrastructure/tickets/squad-file.ts'
 import { Roster } from '../src/infrastructure/tickets/roster.ts'
 import { startFakeModel, type FakeModel } from './fake-model.ts'
+import { initBoard, NO_LPM, readIssue, readTeam, runLpm } from './lpm-board.ts'
 import { createSessionProject } from './session-project.ts'
 import { createFolder, sessionFile } from './support.ts'
 
 const ROOT = join(import.meta.dirname, '..')
-const LPM_HOME = createFolder({})
 const SQUAD = '.asm/squads/shop.squad.yml'
-
-function runLpm(project: string, ...args: string[]): string {
-  return execFileSync(join(ROOT, 'node_modules/.bin/lpm'), args, { cwd: project, env: { ...process.env, LPM_HOME }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
-}
 
 /** A board with the person "Ana" (RS-1) and an empty feature T-3. */
 function createBoardTemplate(): string {
   const project = createFolder({})
   const lpm = (...args: string[]) => runLpm(project, ...args)
-  lpm('init', '--template', 'scrum', '--prefix', 'T', '--local', '--no-omni', '--no-git')
+  initBoard(project)
   lpm('new', 'person', 'Ana')
   lpm('new', 'program', 'Program')
   lpm('new', 'epic', 'Epic', '--parent', 'T-1')
@@ -32,7 +27,7 @@ function createBoardTemplate(): string {
   return join(project, '.lpm')
 }
 
-const TEMPLATE = createBoardTemplate()
+const TEMPLATE = NO_LPM ? '' : createBoardTemplate()
 
 function addBoard(project: string): string {
   cpSync(TEMPLATE, join(project, '.lpm'), { recursive: true })
@@ -51,7 +46,7 @@ agents:
   grace: { session_type: dev, escalate: Ana, ticket_timeout: 90m, commit: false }
 `
 
-describe('squad file', () => {
+describe('squad file', { skip: NO_LPM }, () => {
   test('an agent becomes a worker with the id of the board, its helper and the limits of a squad', () => {
     const project = createProject(TWO_AGENTS)
     const squad = loadSquad(project)
@@ -85,7 +80,7 @@ describe('squad file', () => {
     const project = createProject(TWO_AGENTS)
     const join = () => {
       new SquadRunner(loadSquad(project)).join()
-      return loadBoard(findBoardPaths(project)!).resources.map(({ id, title, type, covers, attributes }) => [id, title, type, covers, attributes.discipline ?? null])
+      return readTeam(project).map(({ id, title, type, covers, attributes }) => [id, title, type, covers, attributes.discipline ?? null])
     }
     const expected = [
       ['RS-1', 'Ana', 'person', [], null],
@@ -100,7 +95,7 @@ describe('squad file', () => {
   test('an agent that is on the board already gets the role of the file', () => {
     const project = createProject('agents: { Ana: { role: Reviewer, session_type: dev } }\n')
     new SquadRunner(loadSquad(project)).join()
-    assert.deepEqual(loadBoard(findBoardPaths(project)!).resources.map(({ title, covers }) => [title, covers]), [['Ana', ['RS-2']], ['Reviewer', []]])
+    assert.deepEqual(readTeam(project).map(({ title, covers }) => [title, covers]), [['Ana', ['RS-2']], ['Reviewer', []]])
   })
 
   // lpm itself finds "Adaline" when it looks for "ada", and "Python Developer" when it looks for "python-developer".
@@ -108,7 +103,7 @@ describe('squad file', () => {
     const project = createProject('agents: { ada: { role: Ada Tester, session_type: dev }, ada-tester: { session_type: dev } }\n')
     runLpm(project, 'new', 'person', 'Adaline')
     new SquadRunner(loadSquad(project)).join()
-    assert.deepEqual(loadBoard(findBoardPaths(project)!).resources.map(({ title, type, covers }) => [title, type, covers]), [
+    assert.deepEqual(readTeam(project).map(({ title, type, covers }) => [title, type, covers]), [
       ['Ana', 'person', []], ['Adaline', 'person', []], ['ada', 'person', ['RS-4']], ['Ada Tester', 'role', []], ['ada-tester', 'person', []],
     ])
   })
@@ -166,7 +161,7 @@ describe('squad file', () => {
   })
 })
 
-describe('squad up', { concurrency: 4 }, () => {
+describe('squad up', { concurrency: 4, skip: NO_LPM }, () => {
   let model: FakeModel
   before(async () => { model = await startFakeModel() })
   after(() => model.close())
@@ -174,8 +169,7 @@ describe('squad up', { concurrency: 4 }, () => {
   /** A git project with a board, and with tickets that contain a command for the scripted model. */
   function createSquad(squad: string, tickets: Record<string, [assignee: string, command: string]>, settings = '') {
     const base = createSessionProject(model, { settings, files: { '.gitignore': '.lpm\n', [SQUAD]: squad } })
-    const { project, git, env, agent } = base
-    Object.assign(env, { LPM_HOME })
+    const { project, git, agent } = base
     addBoard(project)
     new SquadRunner(loadSquad(project)).join()
     for (const [title, [assignee, command]] of Object.entries(tickets)) {
@@ -185,7 +179,7 @@ describe('squad up', { concurrency: 4 }, () => {
     }
     git('add', '--all')
     git('commit', '--quiet', '--message', 'start')
-    const issue = (id: string) => findIssue(loadBoard(findBoardPaths(project)!), id)!
+    const issue = (id: string) => readIssue(project, id)
     const worktree = (name: string) => join(dirname(project), `${basename(project)}-worktrees`, name)
     return { ...base, agent, issue, worktree }
   }
@@ -249,7 +243,7 @@ describe('squad up', { concurrency: 4 }, () => {
   test('with a board that git tracks, the agent and the worker use the board of the main checkout', async () => {
     const { project, git, agent, issue, worktree } = createSquad(
       `agents:\n  ada: { session_type: dev, ${SHORT} }\n`,
-      { First: ['ada', `${join(ROOT, 'node_modules/.bin/lpm')} comment T-4 FROM-THE-AGENT; echo $LPM_BOARD_PATH > board.txt`] },
+      { First: ['ada', `lpm comment T-4 FROM-THE-AGENT; echo $LPM_BOARD_PATH > board.txt`] },
     )
     git('add', '--force', '.lpm')
     git('commit', '--quiet', '--message', 'board')
@@ -271,7 +265,7 @@ describe('squad up', { concurrency: 4 }, () => {
     const { code, stderr } = await agent('squad', 'up', 'shop')
     assert.equal(code, 0, stderr)
     assert.equal(readFileSync(join(worktree('ada'), 'board.txt'), 'utf8').trim(), join(other, '.lpm'))
-    assert.equal(findIssue(loadBoard(findBoardPaths(other)!), id)!.status, 'done')
+    assert.equal(readIssue(other, id).status, 'done')
 
     const file = join(project, sessionFile('dev'))
     writeFileSync(file, `board: ${other}\nsetup: ["echo $LPM_BOARD_PATH > setup.txt"]\n${readFileSync(file, 'utf8')}`)
