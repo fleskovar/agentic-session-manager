@@ -1,8 +1,8 @@
 import { findIssue, listComments, loadBoard, findBoardPaths } from 'light-plan'
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { cpSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { cpSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { startFakeModel, type FakeModel } from './fake-model.ts'
 import { createSessionProject } from './session-project.ts'
@@ -16,6 +16,9 @@ const LPM = join(ROOT, 'node_modules/.bin/lpm')
 type ProviderResult = { code: number | null; output: any; stderr: string }
 
 const HOME = createFolder({})
+// An agent calls the lpm of this project. A user of the computer can have a different version.
+Object.assign(process.env, { LPM_HOME: HOME, PATH: `${dirname(LPM)}:${process.env.PATH}` })
+delete process.env.LPM_USER
 
 function runLpm(project: string, ...args: string[]): string {
   return execFileSync(LPM, args, { cwd: project, env: { ...process.env, LPM_HOME: HOME }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
@@ -308,6 +311,18 @@ describe('lpm provider', { concurrency: 5 }, () => {
     const option = await call('next', { options: { unassigned: true } })
     assert.equal(option.code, 1)
     assert.match(option.stderr, /unassigned/)
+  })
+
+  // W22
+  test('the lpm commands of an agent have the identity of its worker file', async () => {
+    const { project, git, agent } = createSessionProject(model, { files: { '.gitignore': '.lpm\n', ...worker('junior', 'RS-1', '{ to: RS-3, kind: person }') } })
+    createBoard(project)
+    runLpm(project, 'set', 'T-4', '--body-file', join(createFolder({ 'body.md': 'RUN echo $LPM_USER > user.txt\n' }), 'body.md'))
+    git('add', '--all')
+    git('commit', '--quiet', '--message', 'start')
+    const result = await agent('run', 'junior')
+    assert.equal(result.code, 0, result.stderr)
+    assert.equal(readFileSync(join(project, 'user.txt'), 'utf8'), 'RS-1\n')
   })
 
   test('a worker completes one ticket and escalates the other through a senior agent to a person', async () => {

@@ -37,7 +37,7 @@ A person defines a team of agents in one file and starts them all with one comma
 - Compare full names in `Roster`. The search of `lpm` accepts the start of a name and could select a different person.
 - Read `board` before the board opens. `SquadFile` thus creates its own `Roster`.
 - Create the worktrees one after the other. Git locks its files.
-- Set `LPM_USER` for each agent. Without it, the `lpm` commands of the agent use the identity of the person.
+- `startWorker` sets `LPM_USER` for each agent. Without it, the `lpm` commands of the agent use the identity of the person.
 
 ## Related
 

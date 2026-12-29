@@ -221,6 +221,7 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 - **W19.** The report of a completed ticket contains the assumptions of the agent. It also says when no file changed.
 - **W20.** The agent of a worker does not have the tool `question`, because nobody can answer.
 - **W21.** Only the main agent can declare the result. A sub-agent gets an error.
+- **W22.** The `lpm` commands of an agent have the identity of its worker file or of its squad file.
 
 ### 5.3.1 Autonomy
 

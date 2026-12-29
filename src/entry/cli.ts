@@ -237,6 +237,8 @@ async function startWorker(nameOrFile: string, values: Values, person: Person, s
   const control = parseControl({ autonomy: values.autonomy })
   const { project, workspace } = findFolders(values)
   const worker = loadSquadWorker(project, nameOrFile) ?? loadWorker(project, nameOrFile)
+  // The agent can call lpm in its session. These calls must have its identity, not the identity of the person.
+  process.env.LPM_USER = worker.identity
   const guardrails = {
     disable: [...worker.guardrails.disable, ...values['guardrails-disable']],
     enable: [...worker.guardrails.enable, ...values['guardrails-enable']],
@@ -273,10 +275,7 @@ function loadSquadWorker(project: string, text: string): WorkerConfig | undefine
   if (!squad || !agent || existsSync(text)) return undefined
   const file = new SquadFile(project, squad, mainProjectFolder(project))
   new SquadRunner(file).join()
-  const worker = file.worker(agent)
-  // The agent can call lpm in its session. These calls must have its identity, not the identity of the person.
-  process.env.LPM_USER = worker.identity
-  return worker
+  return file.worker(agent)
 }
 
 interface Folders {

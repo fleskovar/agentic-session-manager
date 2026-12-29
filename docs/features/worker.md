@@ -21,6 +21,7 @@ A person starts a worker, and the worker does the tickets of a queue with no per
 - With `commit: false`, the worker stops after the first ticket with changes, so that a person can review them.
 - `board` names the folder with the light-plan board. It has priority over the board of the session type. The provider and the agent use the same board. The [session](agent-sessions.md) document has the defaults.
 - A route cannot change the board.
+- The `lpm` commands of the agent, of the guardrails and of `setup` have the identity of the worker, in `LPM_USER`.
 - `route` changes session settings for tickets with matching metadata, for example `when: { type: bug }`. Each key in `set` replaces the full value, so `set: { opencode: ... }` must repeat the other OpenCode settings.
 
 ## Result of a ticket

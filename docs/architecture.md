@@ -320,7 +320,7 @@ A squad file defines several workers. Three classes do the work of `asm squad up
 | `Roster` in `src/infrastructure/tickets/roster.ts` | `join` adds the agent as a person and its role as a role, and connects them |
 | `SquadRunner` in `src/application/squad-runner.ts` | Connects the accounts of all agents, installs the packages of their guardrails, and creates the worktrees one after the other. Then it starts the process `asm run <squad>/<agent>` for each agent, and prints its output |
 
-The worker does not know about squads. Each agent is an independent process: one that fails does not stop the others. This is also necessary, because `runWorker` uses commands that block, such as `apm install`. `loadSquadWorker` in `src/entry/cli.ts` sets `LPM_USER`, so an agent that calls `lpm` acts with its own identity.
+The worker does not know about squads. Each agent is an independent process: one that fails does not stop the others. This is also necessary, because `runWorker` uses commands that block, such as `apm install`. `startWorker` in `src/entry/cli.ts` sets `LPM_USER`, so an agent that calls `lpm` acts with its own identity.
 
 `Roster` compares full names. The search of `lpm` also accepts the start of a name, so the agent `ada` could get the tickets of a person "Adaline".
 
