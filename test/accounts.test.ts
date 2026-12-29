@@ -7,6 +7,7 @@ import { SquadRunner } from '../src/application/squad-runner.ts'
 import type { Person } from '../src/domain/interviewer.ts'
 import { SessionModels } from '../src/domain/session-models.ts'
 import { loadSessionType } from '../src/infrastructure/settings.ts'
+import { Roster } from '../src/infrastructure/tickets/roster.ts'
 import { SquadFile } from '../src/infrastructure/tickets/squad-file.ts'
 import { initBoard, NO_LPM } from './lpm-board.ts'
 import { createFolder, runAgent, sessionFile } from './support.ts'
@@ -181,7 +182,7 @@ describe('accounts with a person at the terminal', () => {
     const person = createPerson(true)
     const squad = new SquadFile(project, 'shop', project)
     await assert.rejects(new SquadRunner(squad).start(['ada', 'bob', 'sue'], person), /"claude-agent" did not succeed/)
-    assert.deepEqual(new SquadFile(project, 'shop', project).roster.members(), [])
+    assert.deepEqual(new Roster(project).members(), [])
     assert.equal(person.questions.length, 1)
   })
 })

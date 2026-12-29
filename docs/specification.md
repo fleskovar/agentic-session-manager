@@ -128,7 +128,7 @@ agents:
     escalate: grace           # optional: another agent of the file, or a person on the board
 ```
 
-An agent can also have each key of a worker file, except `identity`. The defaults are `idle_timeout: 8h`, `max_turns: 3` and the provider for `lpm`.
+An agent can also have each key of a worker file, except `identity`. The defaults are `idle_timeout: 8h`, `max_turns: 3` and the provider for `lpm`. Without this provider, the squad needs no board, and `role` and `description` have no effect.
 
 ### 4.5 Model aliases
 
@@ -298,6 +298,7 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 
 - **N1.** On a computer without `lpm`, all commands that need no board work: `asm session`, `asm stats` and `asm run` with a different provider command. The `lpm` provider stops, and its message names the command that installs `lpm`.
 - **N2.** On a computer without `lpm`, a project with a board can start a session. The index of the conversations then names only the ticket of the worker, and the tool prints a warning.
+- **N3.** A squad in which each agent has a different provider needs no board and no `lpm`. The providers get the names of the squad file in `identity` and in `escalate.to`.
 
 ## 6. Security
 
@@ -310,7 +311,7 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 - A marketplace or registry for session types and guardrails.
 - An adapter for Claude Code or other harnesses.
 - Publication to npm. Node does not run TypeScript files from `node_modules`, so a published package needs a build step.
-- Providers other than `lpm`. The contract in 5.3 permits them.
+- Ready-made providers other than `lpm`. The contract in 5.3 permits them, and a project can add its own.
 
 ## 8. Risks
 

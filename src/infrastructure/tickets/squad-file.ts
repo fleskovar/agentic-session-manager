@@ -13,6 +13,7 @@ import { duration, workerSettings } from './worker-file.ts'
 export const SQUADS = '.asm/squads'
 export const SQUAD_FILE_END = '.squad.yml'
 const CLI = join(import.meta.dirname, '../../entry/cli.ts')
+const LPM_PROVIDER = ['provider', 'lpm']
 
 /** The name is also the name of a git branch and of a folder. */
 const agentName = z.string().regex(/^\w[\w-]*$/, 'use only letters, digits, "-" and "_" in the name of an agent')
@@ -21,7 +22,7 @@ const squadAgent = workerSettings.extend({
   role: z.string().min(1).optional(),
   description: z.string().optional(),
   escalate: z.string().optional(),
-  provider: workerSettings.shape.provider.prefault({ command: [process.execPath, CLI, 'provider', 'lpm'] }),
+  provider: workerSettings.shape.provider.prefault({ command: [process.execPath, CLI, ...LPM_PROVIDER] }),
   idle_timeout: duration.prefault('8h'),
   max_turns: workerSettings.shape.max_turns.default(3),
 })
@@ -36,8 +37,8 @@ const squadSettings = controlSettings.extend({
 export class SquadFile {
   readonly project: string
   readonly squad: Squad
-  /** The people and the roles of the board that the file names. */
-  readonly roster: Roster
+  /** The people and the roles of the board that the file names. Without the `lpm` provider, a squad needs no board. */
+  readonly roster: Roster | undefined
   readonly #file: string
 
   /**
@@ -54,11 +55,12 @@ export class SquadFile {
     const aliases = loadModelAliases(project)
     const withModels = Object.entries(agents).map(([agent, worker]) => [agent, { ...worker, route: aliases.applyToRoutes(worker.route, this.#file) }] as const)
     this.squad = { name, ...settings, agents: Object.fromEntries(withModels) }
-    this.roster = new Roster(new BoardLocation(mainProject, this.squad.board).folder)
+    const board = new BoardLocation(mainProject, this.squad.board)
+    this.roster = this.#usesLpm() ? new Roster(board.folder) : undefined
     for (const [agent, settings] of Object.entries(this.squad.agents)) this.#check(agent, settings)
   }
 
-  /** The settings for the worker of this agent, with the ids of the board. The squad must join the board first. */
+  /** The settings for the worker of this agent, with the ids of the board. A squad with a board must join it first. */
   worker(agent: string): WorkerConfig {
     const { role, description, escalate, ...settings } = this.agent(agent)
     const isAgent = escalate !== undefined && Object.hasOwn(this.squad.agents, escalate)
@@ -66,8 +68,8 @@ export class SquadFile {
       ...settings,
       autonomy: settings.autonomy ?? this.squad.autonomy,
       board: this.squad.board,
-      identity: this.roster.idOf(agent),
-      escalate: escalate === undefined ? undefined : { to: this.roster.idOf(escalate), kind: isAgent ? 'agent' : 'person', support_ticket: isAgent },
+      identity: this.#idOf(agent),
+      escalate: escalate === undefined ? undefined : { to: this.#idOf(escalate), kind: isAgent ? 'agent' : 'person', support_ticket: isAgent },
     }
   }
 
@@ -78,16 +80,25 @@ export class SquadFile {
     return agent
   }
 
+  #usesLpm(): boolean {
+    return Object.values(this.squad.agents).some(({ provider }) => provider.command.slice(-2).join(' ') === LPM_PROVIDER.join(' '))
+  }
+
+  /** A different provider gets the name in the file. */
+  #idOf(name: string): string {
+    return this.roster ? this.roster.idOf(name) : name
+  }
+
   #check(agent: string, { session_type, role, escalate }: SquadAgent): void {
     const { board } = this.#sessionType(agent, session_type)
     if (board !== undefined && board !== this.squad.board) throw this.#mistake(agent, 'session_type', `this session type names the board "${board}". A squad has one board. Write it in the key "board" of this file.`)
     const agents = Object.keys(this.squad.agents)
     // The board ignores the case of a name. It cannot find an assignee when a person and a role have the same name.
-    if (this.roster.kindOf(agent) === 'role') throw this.#mistake(agent, undefined, `the board has a role with the name "${agent}". Use a different name for the agent.`)
+    if (this.roster?.kindOf(agent) === 'role') throw this.#mistake(agent, undefined, `the board has a role with the name "${agent}". Use a different name for the agent.`)
     if (role && agents.some((name) => name.toLowerCase() === role.toLowerCase())) throw this.#mistake(agent, 'role', `"${role}" is also the name of an agent. Use a different name, or remove the role.`)
-    if (role && this.roster.kindOf(role) === 'person') throw this.#mistake(agent, 'role', `the board has a person with the name "${role}". Use a different name for the role, or delete the person.`)
+    if (role && this.roster?.kindOf(role) === 'person') throw this.#mistake(agent, 'role', `the board has a person with the name "${role}". Use a different name for the role, or delete the person.`)
     if (escalate === agent) throw this.#mistake(agent, 'escalate', 'an agent cannot help itself.')
-    if (escalate && !agents.includes(escalate) && this.roster.kindOf(escalate) !== 'person') {
+    if (escalate && this.roster && !agents.includes(escalate) && this.roster.kindOf(escalate) !== 'person') {
       const people = this.roster.members().map(({ name }) => name)
       throw this.#mistake(agent, 'escalate', `"${escalate}" is not an agent of this file or a person on the board. Available: ${[...new Set([...agents, ...people])].join(', ')}.`)
     }

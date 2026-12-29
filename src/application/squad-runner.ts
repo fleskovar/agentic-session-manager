@@ -19,9 +19,9 @@ export class SquadRunner {
     this.#file = file
   }
 
-  /** Puts each agent and its role on the board. It changes nothing that the board has. */
+  /** Puts each agent and its role on the board. It changes nothing that the board has. A squad without a board has nothing to do here. */
   join(): void {
-    for (const [name, { role, description }] of Object.entries(this.#file.squad.agents)) this.#file.roster.join(name, role, description)
+    for (const [name, { role, description }] of Object.entries(this.#file.squad.agents)) this.#file.roster?.join(name, role, description)
   }
 
   /** Connects the accounts, installs the packages, joins the board, starts one process for each agent and waits for all of them. Returns 1 when one of them failed. */

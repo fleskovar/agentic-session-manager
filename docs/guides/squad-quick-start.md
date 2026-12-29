@@ -318,6 +318,30 @@ agents:
 - If the path is different on each computer, do not write the key. Set the variable `LPM_BOARD_PATH`.
 - For your own `lpm` commands, go to the folder of the board or set `LPM_BOARD_PATH`.
 
+### Use a different work queue
+
+Skip this part if you use a light-plan board.
+
+`asm` gets its tickets from a command. To use a different work queue, write a small program, and name it in `provider` for each agent:
+
+```yaml
+description: Builds the web shop
+agents:
+  ada:
+    session_type: developer+python
+    escalate: grace                              # an agent of this file, or the name of a person
+    provider: { command: [node, tools/queue.mjs] }
+  grace:
+    session_type: senior-developer+python
+    provider: { command: [node, tools/queue.mjs] }
+```
+
+- The program gets one JSON object on its input and prints one JSON object. The [contract](../architecture.md#the-provider-contract) has the three operations.
+- It starts in the project folder of the main checkout, and gets the name of the agent in `identity`.
+- It must return `turns` for each ticket, because agents of a squad have the limit `max_turns: 3`.
+- The squad then needs no board and no `lpm`. Write the squad file yourself, because `asm squad new` adds the agents to a board.
+- The ready-made type `supervisor` works with a light-plan board. For a different queue, change its `instructions`.
+
 ### Commit the files
 
 Before you commit, look at these two files:

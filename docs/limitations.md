@@ -32,4 +32,4 @@ The tests run the real OpenCode, `apm`, `git` and `lpm`. A small local server ta
 - **The cost of a synopsis is not in the statistics.** OpenCode does not report the cost of this request. Thus `asm stats` and `max_cost` do not include it.
 - **The conversation index does not see shell commands.** A document that a command such as `cat` or `sed` opens is not in the lists.
 - **A squad needs an open terminal.** `asm squad up` has no background mode.
-- **One harness and one board.** `asm` supports OpenCode and `light-plan`. A provider command can connect a different board.
+- **One harness and one ready-made provider.** `asm` supports OpenCode and `light-plan`. A provider command of your own can connect a different work queue. `asm squad new` and the ready-made guardrails for tickets need `lpm`.

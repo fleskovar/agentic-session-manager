@@ -321,7 +321,7 @@ A squad file defines several workers. Three classes do the work of `asm squad up
 
 | Class | Work |
 | --- | --- |
-| `SquadFile` in `src/infrastructure/tickets/squad-file.ts` | Reads and checks the file. `worker` makes the `WorkerConfig` of one agent, with the ids of the board |
+| `SquadFile` in `src/infrastructure/tickets/squad-file.ts` | Reads and checks the file. `worker` makes the `WorkerConfig` of one agent, with the ids of the board. When no agent uses the `lpm` provider, there is no `Roster`, and the ids are the names in the file |
 | `Roster` in `src/infrastructure/tickets/roster.ts` | `join` adds the agent as a person and its role as a role, and connects them |
 | `SquadRunner` in `src/application/squad-runner.ts` | Connects the accounts of all agents, installs the packages of their guardrails, and creates the worktrees one after the other. Then it starts the process `asm run <squad>/<agent>` for each agent, and prints its output |
 
@@ -358,7 +358,7 @@ The worker does not know about squads. Each agent is an independent process: one
 | Add a key to the squad file | `workerSettings` in `src/infrastructure/tickets/worker-file.ts` for a key that a worker file can also have. If not, the schema in `squad-file.ts` |
 | Add a built-in guardrail | A class with the parent `BuiltInGuardrail` in `src/infrastructure/guardrails/`, and one line in `registry.ts`. The method `dependencies` names its packages. Give the check and its options a text with `.describe()`, and `npm run docs` adds them to the [guardrail index](guardrails.md) |
 | Support the packages of a different language | A class with the parent `PackageManager` in `src/infrastructure/packages/`, and a key in `GuardrailDependencies` |
-| Support a different board | A new provider command. The worker does not change |
+| Support a different board | A new provider command in a worker file or a squad file. The worker does not change |
 | Support a different harness | A replacement for `src/entry/plugin.ts`, for `src/infrastructure/opencode/`, and for `startOpenCode` and `openCodeConfig` |
 | Update OpenCode | `package.json`, then `npm test`. The end-to-end tests start the real program |
 

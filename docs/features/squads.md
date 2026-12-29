@@ -6,6 +6,8 @@ A person defines a team of agents in one file and starts them all with one comma
 
 - `.asm/squads/<name>.squad.yml` has the key `agents`. Each entry has the name of an agent, its `session_type` with flavors, and optionally `role`, `description`, `escalate` and the settings of a [worker](worker.md).
 - `board`, beside `agents`, names the light-plan board of the squad. The roles, the tickets and the `lpm` commands of all agents then use this board. A session type that names a different board stops the command.
+- A squad needs a board and `lpm` only when at least one agent uses the provider for `lpm`, which is the default. With a different `provider` for each agent, `asm squad up` adds nothing to a board.
+- Without a board, the provider gets the names of the squad file in `identity` and in `escalate.to`. An `escalate` that is not an agent of the file is a person. `role` and `description` then have no effect.
 - `autonomy`, beside `agents`, applies to each agent without its own key. See [Autonomy](autonomy.md).
 - `asm squad up` first connects the missing [model accounts](model-accounts.md) of all agents. Then it asks one time for the missing [packages of the guardrails](guardrails/packages.md) of all agents.
 - `asm squad up <name>` adds the agents and their roles to the board. Then it starts one worker for each agent, in the worktree with the name of the agent. `asm squad up <name> <agent>...` starts only these agents.
@@ -29,13 +31,13 @@ A person defines a team of agents in one file and starts them all with one comma
 - `src/application/squad-runner.ts`, `SquadRunner`: puts the agents on the board and runs their processes.
 - `src/infrastructure/tickets/roster.ts`, `Roster`: the people and the roles of the board.
 - `src/entry/cli.ts`, `loadSquadWorker`: starts one agent.
-- Tests: `test/squad.test.ts`
+- Tests: `test/squad.test.ts`, `test/without-lpm.test.ts`
 
 ## Rules
 
 - Check the full file before the first change. A mistake must not leave half of a squad on the board.
 - Compare full names in `Roster`. The search of `lpm` accepts the start of a name and could select a different person.
-- Read `board` before the board opens. `SquadFile` thus creates its own `Roster`.
+- Read `board` before the board opens. `SquadFile` thus creates its own `Roster`, and only for a squad that uses the provider for `lpm`.
 - Create the worktrees one after the other. Git locks its files.
 - `startWorker` sets `LPM_USER` for each agent. Without it, the `lpm` commands of the agent use the identity of the person.
 
