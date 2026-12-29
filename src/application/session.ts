@@ -51,6 +51,8 @@ export interface PluginSettings {
   project: string
   /** The model that writes the synopsis of each conversation. */
   synopsisModel: string
+  /** The model that judges the tool calls in the permission mode "auto". */
+  approvalModel?: string
   /** Adds the tools that declare the result of a ticket. */
   hasTicket: boolean
   gate: GateSettings
@@ -59,6 +61,7 @@ export interface PluginSettings {
 export async function runSession({ project, sessionType: selectedType, guardrails, tools, index, prompt, keepFolder, ticket, signal }: SessionOptions): Promise<SessionResult> {
   const audience = audienceOf({ prompt, ticket })
   const control = new SessionControl(selectedType, audience)
+  control.check()
   // The last rule that matches decides, so these rules come after those of the session type.
   const sessionType = { ...selectedType, permissions: [...selectedType.permissions, ...control.permissions()] }
   const folder = mkdtempSync(join(tmpdir(), `asm-session-${sessionType.name}-`))
@@ -72,6 +75,7 @@ export async function runSession({ project, sessionType: selectedType, guardrail
       engineFolder,
       project,
       synopsisModel: sessionType.synopsisModel ?? new SessionModels(sessionType).reference(),
+      approvalModel: sessionType.approvalModel,
       hasTicket: ticket !== undefined,
       gate: { mode: sessionType.permission_mode, isAttended: audience === 'person', rules: [readSkills(configFolder), ...sessionType.permissions] },
     }

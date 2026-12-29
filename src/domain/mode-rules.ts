@@ -9,7 +9,15 @@ export interface PermissionCall {
   resources: readonly string[]
   /** The result of OpenCode. "allow" means that a person selected "Always allow" for this call. */
   effect: PermissionEffect
+  /** The name and the input of the tool, for a judgement. */
+  metadata?: Record<string, unknown>
 }
+
+/** "judge": the model of `approval_model` decides. */
+export type ModeDecision = PermissionEffect | 'judge'
+
+/** The strictest decision for a part of a call is the decision for the call. */
+const STRICTEST_FIRST = ['deny', 'ask', 'judge'] as const
 
 /** A session type can replace these rules. */
 const ENV_FILES: PermissionRule[] = [
@@ -35,12 +43,11 @@ export class ModeRules {
     this.#rules = [...ENV_FILES, ...rules]
   }
 
-  decide(mode: PermissionMode, { action, resources, effect }: PermissionCall): PermissionEffect {
+  decide(mode: PermissionMode, { action, resources, effect }: PermissionCall): ModeDecision {
     if (mode === 'plan' && action === 'edit') return 'deny'
     if (effect === 'allow') return 'allow'
     const decisions = (resources.length > 0 ? resources : ['*']).map((resource) => this.#ruleFor(action, resource) ?? this.#decideWithoutRule(mode, action, resource))
-    if (decisions.includes('deny')) return 'deny'
-    return decisions.includes('ask') ? 'ask' : 'allow'
+    return STRICTEST_FIRST.find((decision) => decisions.includes(decision)) ?? 'allow'
   }
 
   /** The last rule that matches decides. */
@@ -48,11 +55,12 @@ export class ModeRules {
     return this.#rules.findLast((rule) => this.#matches(rule.action, action) && this.#matches(rule.resource, resource))?.effect
   }
 
-  #decideWithoutRule(mode: PermissionMode, action: string, resource: string): PermissionEffect {
+  #decideWithoutRule(mode: PermissionMode, action: string, resource: string): ModeDecision {
     if (mode === 'allow_all' || SAFE_ACTIONS.includes(action)) return 'allow'
-    if (mode === 'accept_edits' && action === 'edit') return 'allow'
-    if (mode === 'plan') return action === 'shell' && this.#onlyReads(resource) ? 'allow' : 'deny'
-    return 'ask'
+    if ((mode === 'accept_edits' || mode === 'auto') && action === 'edit') return 'allow'
+    if ((mode === 'plan' || mode === 'auto') && action === 'shell' && this.#onlyReads(resource)) return 'allow'
+    if (mode === 'plan') return 'deny'
+    return mode === 'auto' ? 'judge' : 'ask'
   }
 
   #onlyReads(command: string): boolean {

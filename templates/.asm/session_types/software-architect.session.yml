@@ -11,7 +11,7 @@ instructions: |
   Write each decision in docs/adr, with its reason and the options that you refused.
   In your last message, name the decisions, the changed documents and the open questions.
 autonomy: ask                               # ask: asks when a requirement is not clear. auto: decides, and reports each assumption
-permission_mode: allow_all                  # manual | accept_edits | plan | allow_all. The rules in "permissions" have priority
+permission_mode: allow_all                  # manual | accept_edits | plan | auto | allow_all. The rules in "permissions" have priority
 apm:
   - fleskovar/agent_assets/packages/dev-flow-plan                      # specifications, tickets and research
   - fleskovar/agent_assets/packages/dev-flow-deliver                   # architecture reviews and safe migrations

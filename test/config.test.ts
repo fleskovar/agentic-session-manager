@@ -126,7 +126,7 @@ test('M9: the default permission mode of a session type is allow_all, and an inv
   const load = (text: string) => loadSessionType(createFolder({ [sessionFile('reviewer')]: MODEL + text }), 'reviewer').permission_mode
   assert.equal(load(''), 'allow_all')
   assert.equal(load('permission_mode: plan\n'), 'plan')
-  assert.throws(() => load('permission_mode: all\n'), /permission_mode.*"manual"\|"accept_edits"\|"plan"\|"allow_all"/s)
+  assert.throws(() => load('permission_mode: all\n'), /permission_mode.*"manual"\|"accept_edits"\|"plan"\|"auto"\|"allow_all"/s)
 })
 
 describe('flavors', () => {

@@ -83,6 +83,7 @@ The files belong to your project. The tool never replaces them, and a new versio
 | The instructions | Change `instructions` in `<name>.session.yml` |
 | The assets of your project that the agent sees | Add `project_assets` to `<name>.session.yml`. See the next table |
 | The model that writes the synopsis of each conversation | Add `synopsis_model` to `.asm/config.yml`, for example a cheap model. See [Find an earlier conversation](#find-an-earlier-conversation) |
+| The model that judges the tool calls in the permission mode `auto` | Add `approval_model` to `.asm/config.yml`. See [Permission modes](../features/permission-modes.md) |
 | The test command | Change `run` in `guardrails/tests/guardrail.yml`. All session types with this guardrail use the new command |
 | The hooks | Add or delete an entry in `guardrails` in `<name>.session.yml`. An entry can have [its own options](../features/guardrails/session-options.md). To write a hook of your own, see [tutorial 7](tutorials.md#7-write-a-guardrail-in-typescript) |
 | The settings of one language or domain | Change `flavors` in `<name>.session.yml`. See [Select flavors](#select-flavors) |
@@ -480,7 +481,17 @@ Each agent then decides when a requirement is not clear, and its comment on the 
 permission_mode: accept_edits
 ```
 
-An agent can then read and edit the project. Each command and each MCP tool needs an `allow` rule in `permissions` of its session type, for example `- { action: shell, resource: "npm test*", effect: allow }`. Without the rule, the call is refused, because nobody is present to approve it. The agent gets the reason. Give the agent a rule for each command that its instructions need, such as `lpm *`. A worker does not start with the modes `manual` and `plan`. They are for a session that you start yourself. See [Permission modes](../features/permission-modes.md).
+An agent can then read and edit the project. Each command and each MCP tool needs an `allow` rule in `permissions` of its session type, for example `- { action: shell, resource: "npm test*", effect: allow }`. Without the rule, the call is refused, because nobody is present to approve it. The agent gets the reason. Give the agent a rule for each command that its instructions need, such as `lpm *`.
+
+To write no rule for each command, let a model judge the calls that are not clearly safe. Add the model to `.asm/config.yml`, and use `permission_mode: auto` in the squad file:
+
+```yaml
+approval_model: anthropic/claude-haiku-5-5
+```
+
+The model gets the ticket and the exact call. It refuses, for example, a change outside the project or a push. The agent gets the reason and continues. This is not a sandbox, because the model can make a mistake. `asm stats` and `max_cost` do not include its cost. Keep a `deny` rule for each command that must never run.
+
+A worker does not start with the modes `manual` and `plan`. They are for a session that you start yourself. See [Permission modes](../features/permission-modes.md).
 
 **A worker without a squad.** `asm worker new <name>` creates a worker file with comments to fill in. `asm worker new <name> --interactive` asks you the questions.
 

@@ -71,6 +71,14 @@ describe('the models of a session type', () => {
   })
 })
 
+// M14: /mode auto can use the model at any time.
+test('the approval model needs an account, and the session can use its provider', () => {
+  const project = createProject('model: anthropic/one', { '.asm/config.yml': 'approval_model: opencode/small#low\n' })
+  const models = new SessionModels(loadSessionType(project, 'dev'))
+  assert.deepEqual(models.needAccount(), ['anthropic/one', 'opencode/small'])
+  assert.deepEqual(models.providers(), ['anthropic', 'opencode'])
+})
+
 describe('accounts without a terminal', { concurrency: 4 }, () => {
   test('a missing account stops the session before the packages, and the message gives the command', async () => {
     const { env, home } = createHome()

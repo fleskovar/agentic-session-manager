@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { PermissionMode } from '../src/domain/control.ts'
-import { ModeRules } from '../src/domain/mode-rules.ts'
+import { ModeRules, type ModeDecision } from '../src/domain/mode-rules.ts'
 import type { PermissionEffect, PermissionRule } from '../src/domain/session.ts'
 
 // Requirements M1 to M4 of docs/specification.md. OpenCode refuses a call with a "deny" rule before these rules.
@@ -9,26 +9,26 @@ import type { PermissionEffect, PermissionRule } from '../src/domain/session.ts'
 const decide = (mode: PermissionMode, action: string, resources: string[], rules: PermissionRule[] = [], effect: PermissionEffect = 'ask') =>
   new ModeRules(rules).decide(mode, { action, resources, effect })
 
-const MODES = ['manual', 'accept_edits', 'plan', 'allow_all'] as const
+const MODES = ['manual', 'accept_edits', 'plan', 'allow_all', 'auto'] as const
 
 /** One line of the table: the decision in each mode, in the order of MODES. */
-const TABLE: [name: string, action: string, resource: string, ...decisions: PermissionEffect[]][] = [
-  ['read a file', 'read', 'src/a.ts', 'allow', 'allow', 'allow', 'allow'],
-  ['search for a text', 'grep', 'TODO', 'allow', 'allow', 'allow', 'allow'],
-  ['search for a file', 'glob', '**/*.ts', 'allow', 'allow', 'allow', 'allow'],
-  ['read a skill', 'skill', 'lookup', 'allow', 'allow', 'allow', 'allow'],
-  ['start a sub-agent', 'subagent', 'explore', 'allow', 'allow', 'allow', 'allow'],
-  ['ask the person', 'question', '*', 'allow', 'allow', 'allow', 'allow'],
-  ['edit a file', 'edit', 'src/a.ts', 'ask', 'allow', 'deny', 'allow'],
-  ['command that only reads', 'shell', 'git status --short', 'ask', 'ask', 'allow', 'allow'],
-  ['other command', 'shell', 'npm test', 'ask', 'ask', 'deny', 'allow'],
-  ['web page', 'webfetch', 'https://example.com', 'ask', 'ask', 'deny', 'allow'],
-  ['web search', 'websearch', 'node', 'ask', 'ask', 'deny', 'allow'],
-  ['MCP tool', 'board_add_comment', '*', 'ask', 'ask', 'deny', 'allow'],
-  ['folder outside the project', 'external_directory', '/etc/*', 'ask', 'ask', 'deny', 'allow'],
-  ['file .env', 'read', 'app/.env', 'ask', 'ask', 'ask', 'ask'],
-  ['file .env.local', 'read', '.env.local', 'ask', 'ask', 'ask', 'ask'],
-  ['file .env.example', 'read', '.env.example', 'allow', 'allow', 'allow', 'allow'],
+const TABLE: [name: string, action: string, resource: string, ...decisions: ModeDecision[]][] = [
+  ['read a file', 'read', 'src/a.ts', 'allow', 'allow', 'allow', 'allow', 'allow'],
+  ['search for a text', 'grep', 'TODO', 'allow', 'allow', 'allow', 'allow', 'allow'],
+  ['search for a file', 'glob', '**/*.ts', 'allow', 'allow', 'allow', 'allow', 'allow'],
+  ['read a skill', 'skill', 'lookup', 'allow', 'allow', 'allow', 'allow', 'allow'],
+  ['start a sub-agent', 'subagent', 'explore', 'allow', 'allow', 'allow', 'allow', 'allow'],
+  ['ask the person', 'question', '*', 'allow', 'allow', 'allow', 'allow', 'allow'],
+  ['edit a file', 'edit', 'src/a.ts', 'ask', 'allow', 'deny', 'allow', 'allow'],
+  ['command that only reads', 'shell', 'git status --short', 'ask', 'ask', 'allow', 'allow', 'allow'],
+  ['other command', 'shell', 'npm test', 'ask', 'ask', 'deny', 'allow', 'judge'],
+  ['web page', 'webfetch', 'https://example.com', 'ask', 'ask', 'deny', 'allow', 'judge'],
+  ['web search', 'websearch', 'node', 'ask', 'ask', 'deny', 'allow', 'judge'],
+  ['MCP tool', 'board_add_comment', '*', 'ask', 'ask', 'deny', 'allow', 'judge'],
+  ['folder outside the project', 'external_directory', '/etc/*', 'ask', 'ask', 'deny', 'allow', 'judge'],
+  ['file .env', 'read', 'app/.env', 'ask', 'ask', 'ask', 'ask', 'ask'],
+  ['file .env.local', 'read', '.env.local', 'ask', 'ask', 'ask', 'ask', 'ask'],
+  ['file .env.example', 'read', '.env.example', 'allow', 'allow', 'allow', 'allow', 'allow'],
 ]
 
 for (const [name, action, resource, ...decisions] of TABLE) {
@@ -70,6 +70,12 @@ test('M2: with plan, no rule and no earlier approval lets the agent edit', () =>
 
 test('M3: "Always allow" of OpenCode needs no new approval', () => {
   assert.equal(decide('manual', 'shell', ['npm test'], [], 'allow'), 'allow')
+})
+
+test('M4: in auto, a judgement comes after a question and before a permission', () => {
+  assert.equal(decide('auto', 'shell', ['git status', 'npm test']), 'judge')
+  assert.equal(decide('auto', 'shell', ['npm test', 'npm publish'], [{ action: 'shell', resource: 'npm publish', effect: 'ask' }]), 'ask')
+  assert.equal(decide('auto', 'shell', ['npm test'], [{ action: 'shell', resource: 'npm test', effect: 'allow' }]), 'allow')
 })
 
 test('M4: the strictest part of a command decides', () => {

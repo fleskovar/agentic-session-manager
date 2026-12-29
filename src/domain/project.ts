@@ -4,6 +4,8 @@ export interface ProjectConfig {
   worktree: WorktreeSettings
   /** The model that writes the synopsis of a conversation. Without it, the model of the session writes it. */
   synopsis_model?: string
+  /** The model that judges the tool calls in the permission mode "auto". */
+  approval_model?: string
 }
 
 export interface WorktreeSettings {

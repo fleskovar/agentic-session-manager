@@ -72,7 +72,7 @@ Options
   --guardrails-enable <names>    Also run these guardrails in this session
   --autonomy <ask|auto>          "ask": the agent asks when a requirement is not clear. "auto": it decides, and reports
                                  each assumption. The option has priority over the keys in the files
-  --permission-mode <mode>       Which tool calls need an approval: manual, accept_edits, plan or allow_all. The option has
+  --permission-mode <mode>       Which tool calls need an approval: manual, accept_edits, plan, auto or allow_all. The option has
                                  priority over the keys in the files. In an open session, use the command /mode <mode>
   --keep                         Keep the session folder and print its path
   --person <id>                  The person on the board who decides for the squad. The default is "Human Supervisor"

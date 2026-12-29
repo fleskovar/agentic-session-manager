@@ -3,7 +3,7 @@ export const AUTONOMIES = ['ask', 'auto'] as const
 /** What an agent does when a requirement is not clear: it asks, or it decides and reports the decision. */
 export type Autonomy = (typeof AUTONOMIES)[number]
 
-export const PERMISSION_MODES = ['manual', 'accept_edits', 'plan', 'allow_all'] as const
+export const PERMISSION_MODES = ['manual', 'accept_edits', 'plan', 'auto', 'allow_all'] as const
 
 /** Which tool calls need an approval. `ModeRules` has the table. */
 export type PermissionMode = (typeof PERMISSION_MODES)[number]
@@ -16,3 +16,5 @@ export interface ControlSettings {
   autonomy?: Autonomy
   permission_mode?: PermissionMode
 }
+
+export const NO_APPROVAL_MODEL = 'The permission mode "auto" needs a model that judges the tool calls. Add the key approval_model to .asm/config.yml, for example "approval_model: provider/model".'

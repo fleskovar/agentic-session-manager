@@ -7,7 +7,8 @@ import { after, before, describe, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { parse } from 'yaml'
 import { ConversationLog } from '../src/infrastructure/opencode/conversation-log.ts'
-import { SynopsisWriter, type TextRequest } from '../src/infrastructure/opencode/synopsis-writer.ts'
+import { SynopsisWriter } from '../src/infrastructure/opencode/synopsis-writer.ts'
+import { TextModel, type TextRequest } from '../src/infrastructure/opencode/text-model.ts'
 import { startFakeModel, type FakeModel } from './fake-model.ts'
 import { initBoard, NO_LPM, runLpm } from './lpm-board.ts'
 import { createSessionProject } from './session-project.ts'
@@ -83,7 +84,7 @@ describe('the writer of the synopsis', () => {
 
   test('C6: it sends the texts to its model, and returns one line', async () => {
     const requests: TextRequest[] = []
-    const writer = new SynopsisWriter('router/team/small#low', async (request) => (requests.push(request), { text: ' One.\nTwo. ' }))
+    const writer = new SynopsisWriter(new TextModel('router/team/small#low', async (request) => (requests.push(request), { text: ' One.\nTwo. ' })))
     assert.equal(await writer.write(SOURCE), 'One. Two.')
     assert.deepEqual(requests[0]?.model, { providerID: 'router', id: 'team/small', variant: 'low' })
     for (const text of Object.values(SOURCE)) assert.ok(requests[0]?.prompt.includes(text), `${text} is absent`)
@@ -91,15 +92,15 @@ describe('the writer of the synopsis', () => {
 
   test('C6: a long conversation makes a short request', async () => {
     let length = 0
-    const writer = new SynopsisWriter('a/b', async ({ prompt }) => (length = prompt.length, { text: 'x' }))
+    const writer = new SynopsisWriter(new TextModel('a/b', async ({ prompt }) => (length = prompt.length, { text: 'x' })))
     const long = 'word '.repeat(100_000)
     await writer.write({ firstRequest: long, previousSynopsis: long, lastRequest: long, lastAnswer: long })
     assert.ok(length > 1000 && length < 10_000, `The request has ${length} characters.`)
   })
 
   test('C6: an error and an empty text give no synopsis', async () => {
-    assert.equal(await new SynopsisWriter('a/b', async () => { throw new Error('no model') }).write(SOURCE), undefined)
-    assert.equal(await new SynopsisWriter('a/b', async () => ({ text: ' \n' })).write(SOURCE), undefined)
+    assert.equal(await new SynopsisWriter(new TextModel('a/b', async () => { throw new Error('no model') })).write(SOURCE), undefined)
+    assert.equal(await new SynopsisWriter(new TextModel('a/b', async () => ({ text: ' \n' }))).write(SOURCE), undefined)
   })
 })
 

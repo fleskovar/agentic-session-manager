@@ -49,9 +49,17 @@ test('M8: only an agent that starts in plan reads that its last message is the p
 
 test('M10: only a worker refuses the modes manual and plan', () => {
   for (const mode of ['manual', 'plan'] as const) {
-    assert.throws(() => createControl('ask', 'ticket', mode).check(), new RegExp(`"${mode}".*accept_edits or allow_all`))
+    assert.throws(() => createControl('ask', 'ticket', mode).check(), new RegExp(`"${mode}".*accept_edits, auto or allow_all`))
     createControl('ask', 'person', mode).check()
     createControl('ask', 'nobody', mode).check()
   }
   createControl('ask', 'ticket', 'accept_edits').check()
+})
+
+test('M14: auto needs an approval model, for each audience', () => {
+  for (const audience of ['person', 'nobody', 'ticket'] as const) {
+    const create = (approvalModel?: string) => new SessionControl({ autonomy: 'ask', permission_mode: 'auto', approvalModel } as SessionType, audience)
+    assert.throws(() => create().check(), /"auto".*approval_model.*\.asm\/config\.yml/s)
+    create('a/b').check()
+  }
 })

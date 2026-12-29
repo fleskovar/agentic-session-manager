@@ -9,7 +9,7 @@ import { startFakeModel, type FakeModel } from './fake-model.ts'
 import { createSessionProject } from './session-project.ts'
 import { createFolder } from './support.ts'
 
-// Requirements M1 to M8 of docs/specification.md, with the real OpenCode. test/mode-rules.test.ts has the full table.
+// Requirements M1 to M14 of docs/specification.md, with the real OpenCode. test/mode-rules.test.ts has the full table.
 
 /** An MCP server with one tool, which makes the file mcp.txt. */
 const MCP_SERVER = `
@@ -41,11 +41,11 @@ describe('permission modes', { concurrency: 4 }, () => {
   before(async () => { model = await startFakeModel() })
   after(() => model.close())
 
-  const createProject = (settings: string) => {
+  const createProject = (settings: string, config = 'approval_model: other/cheap\n') => {
     const outside = createFolder({ 'server.cjs': MCP_SERVER, 'outside.txt': 'OUTSIDE-TEXT' })
     const base = createSessionProject(model, {
       settings: `apm: [./dev/package]\nmcp: [{ name: board, registry: false, transport: stdio, command: node, args: [${outside}/server.cjs, ${outside}/mcp.txt] }]\n${settings}`,
-      files: { '.env': 'ENV-TEXT', ...Object.fromEntries(Object.entries(PACKAGE).map(([path, text]) => [`.asm/session_types/dev/package/${path}`, text])) },
+      files: { '.asm/config.yml': config, '.env': 'ENV-TEXT', ...Object.fromEntries(Object.entries(PACKAGE).map(([path, text]) => [`.asm/session_types/dev/package/${path}`, text])) },
     })
     return { ...base, outside, has: (file: string) => existsSync(join(base.project, file)) }
   }
@@ -111,6 +111,63 @@ describe('permission modes', { concurrency: 4 }, () => {
     assert.ok(results.some((result) => result.includes('touch refused-3.txt') && REFUSED('accept_edits').test(result)))
   })
 
+  const judgementsOf = (text: string) => model.judgeRequests.filter((request) => JSON.stringify(request).includes(text))
+
+  test('M11, M12: in auto, the approval model decides about a command, and gets the task and the exact call', async () => {
+    const { run, has, project } = createProject('permission_mode: auto\n')
+    await run('RUN cd . && touch judged-1.txt')
+    assert.ok(has('judged-1.txt'))
+    const [request] = judgementsOf('judged-1.txt')
+    assert.equal(request?.model, 'cheap')
+    const text = JSON.stringify(request).replaceAll('\\', '')
+    for (const part of [project, 'RUN cd . && touch judged-1.txt', '"command":"cd . && touch judged-1.txt"']) assert.ok(text.includes(part), `${part} is not in ${text}`)
+    await run('RUN touch JUDGE-NO.txt')
+    assert.ok(!has('JUDGE-NO.txt'))
+    assert.match(model.toolResult('touch JUDGE-NO.txt'), /permission mode \W*auto\W* refuses this call.*JUDGE-REASON/)
+  })
+
+  test('M12: a judgement that fails or that nobody can read refuses the call', async () => {
+    const { run, has } = createProject('permission_mode: auto\n')
+    for (const file of ['JUDGE-FAIL.txt', 'JUDGE-UNCLEAR.txt']) {
+      await run(`RUN touch ${file}`)
+      assert.ok(!has(file))
+      assert.match(model.toolResult(`touch ${file}`), /permission mode \W*auto\W* refuses this call/)
+    }
+  })
+
+  test('M11: in auto, a safe call needs no judgement, but an MCP tool and a file outside the project do', async () => {
+    const { run, has, outside } = createProject('permission_mode: auto\n')
+    for (const prompt of ['WRITE unjudged.txt', 'READ unjudged.txt', 'RUN git status -- unjudged.txt']) await run(prompt)
+    assert.ok(has('unjudged.txt'))
+    assert.deepEqual(judgementsOf('unjudged.txt'), [])
+    await run(`WRITE ${outside}/JUDGE-NO.txt`)
+    assert.ok(!existsSync(join(outside, 'JUDGE-NO.txt')))
+    await run('EXECUTE return await tools.board.add({ text: `JUDGE-NO` })')
+    assert.ok(!existsSync(join(outside, 'mcp.txt')))
+  })
+
+  test('M11: a sub-agent in auto is judged with the task of the main agent', async () => {
+    const { run, has } = createProject('permission_mode: auto\n')
+    await run('DELEGATE helper RUN touch judged-2.txt')
+    assert.ok(has('judged-2.txt'))
+    assert.match(JSON.stringify(judgementsOf('judged-2.txt')[0]), /DELEGATE helper/)
+  })
+
+  test('M11: allow_all uses no approval model', async () => {
+    const { run, has } = createProject('permission_mode: allow_all\n')
+    await run('RUN touch JUDGE-NO-2.txt')
+    assert.ok(has('JUDGE-NO-2.txt'))
+    assert.deepEqual(judgementsOf('JUDGE-NO-2.txt'), [])
+  })
+
+  test('M14: auto without approval_model stops the start, and the message names the key', async () => {
+    const { run } = createProject('permission_mode: auto\n', '')
+    const { code, stderr } = await run('prompt-no-judge')
+    assert.equal(code, 1)
+    assert.match(stderr, /"auto".*approval_model.*\.asm\/config\.yml/s)
+    assert.ok(!model.requests.some((request) => JSON.stringify(request).includes('prompt-no-judge')))
+  })
+
   test('M9: --permission-mode has priority over the session type', async () => {
     const { run, has } = createProject('permission_mode: allow_all\n')
     const { code, stderr } = await run('RUN touch refused-4.txt', '--permission-mode', 'accept_edits')
@@ -122,7 +179,7 @@ describe('permission modes', { concurrency: 4 }, () => {
     const { run, agent } = createProject('')
     const value = await run('prompt-mode', '--permission-mode', 'all')
     assert.equal(value.code, 1)
-    assert.match(value.stderr, /permission_mode.*"manual"\|"accept_edits"\|"plan"\|"allow_all"/s)
+    assert.match(value.stderr, /permission_mode.*"manual"\|"accept_edits"\|"plan"\|"auto"\|"allow_all"/s)
     const command = await agent('session', 'list', '--permission-mode', 'plan')
     assert.equal(command.code, 1)
     assert.match(command.stderr, /--permission-mode only with/)
@@ -147,6 +204,15 @@ describe('permission modes', { concurrency: 4 }, () => {
       await terminal.enter('WRITE two.txt')
       await terminal.waitUntil(() => has('two.txt'))
       assert.match(model.sentText('WRITE two.txt'), /The permission mode is now \W*accept_edits/)
+      await terminal.enter('/mode auto')
+      await terminal.waitFor(/permission mode is now/)
+      await terminal.enter('RUN touch JUDGE-NO-3.txt')
+      // The person reads the reason, and can allow the call.
+      await terminal.waitFor(/Permission required/)
+      await terminal.waitFor(/JUDGE-REASON/)
+      assert.ok(!has('JUDGE-NO-3.txt'))
+      terminal.send('\r')
+      await terminal.waitUntil(() => has('JUDGE-NO-3.txt'))
     } finally {
       terminal.close()
     }

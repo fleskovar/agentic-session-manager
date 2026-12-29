@@ -3,7 +3,7 @@ identity: ID_OF_AGENT        # the id of this agent on the board. "lpm team" pri
 provider: { command: [asm, provider, lpm] }
 # board: ~/boards/shop       # the folder with the light-plan board. The default is the board of the main checkout
 # autonomy: auto             # ask: asks when a requirement is not clear. auto: decides. The default is the value of the session type
-# permission_mode: accept_edits   # a command needs an "allow" rule. allow_all: each call without a "deny" rule is allowed
+# permission_mode: accept_edits   # a command needs an "allow" rule. auto: a model judges it. allow_all: each call without a "deny" rule is allowed
 commit: true                 # false: the agent changes no file
 poll_interval: 30s           # the time between two searches for a ticket
 idle_timeout: 8h             # the worker stops after this time without a ticket

@@ -1,4 +1,4 @@
-import type { Audience, Autonomy, PermissionMode } from './control.ts'
+import { NO_APPROVAL_MODEL, type Audience, type Autonomy, type PermissionMode } from './control.ts'
 import type { PermissionRule, SessionType } from './session.ts'
 import { UserError } from './user-error.ts'
 
@@ -30,17 +30,20 @@ export class SessionControl {
   readonly #autonomy: Autonomy
   readonly #mode: PermissionMode
   readonly #audience: Audience
+  readonly #hasApprovalModel: boolean
 
-  constructor({ autonomy, permission_mode }: SessionType, audience: Audience) {
+  constructor({ autonomy, permission_mode, approvalModel }: SessionType, audience: Audience) {
     this.#autonomy = audience === 'nobody' ? 'auto' : autonomy
     this.#mode = permission_mode
     this.#audience = audience
+    this.#hasApprovalModel = approvalModel !== undefined
   }
 
   /** Stops the start of a session that cannot work. */
   check(): void {
     const reason = this.#audience === 'ticket' ? NOT_FOR_TICKETS[this.#mode] : undefined
-    if (reason) throw new UserError(`A worker cannot use the permission mode "${this.#mode}", because ${reason}. Use accept_edits or allow_all.`)
+    if (reason) throw new UserError(`A worker cannot use the permission mode "${this.#mode}", because ${reason}. Use accept_edits, auto or allow_all.`)
+    if (this.#mode === 'auto' && !this.#hasApprovalModel) throw new UserError(NO_APPROVAL_MODEL)
   }
 
   /** The rules about questions and about a plan, for the instructions of the agent. */

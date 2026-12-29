@@ -113,6 +113,7 @@ const projectConfig = z.strictObject({
   tools: z.record(z.string(), z.string()).default({}),
   worktree: worktreeSettings.prefault({}),
   synopsis_model: modelOrAlias.optional(),
+  approval_model: modelOrAlias.optional(),
 })
 
 /** An alias cannot name a different alias: its value must be a model. */
@@ -172,7 +173,8 @@ export function loadSessionType(project: string, text: string): SessionType {
   const folder = join(project, SESSION_TYPES)
   const file = join(folder, `${name}${SESSION_FILE_END}`)
   const settings = loadModelAliases(project).applyTo(readYaml(file, sessionFile), file)
-  return reference.addFlavors({ ...settings, name, folder, reference, synopsisModel: loadProjectConfig(project).synopsis_model })
+  const { synopsis_model: synopsisModel, approval_model: approvalModel } = loadProjectConfig(project)
+  return reference.addFlavors({ ...settings, name, folder, reference, synopsisModel, approvalModel })
 }
 
 /** Each key in the overrides file replaces the full value of that key. */

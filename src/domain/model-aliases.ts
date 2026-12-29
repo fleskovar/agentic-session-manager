@@ -19,8 +19,12 @@ export class ModelAliases {
   }
 
   applyToProject(config: ProjectConfig, file: string): ProjectConfig {
-    const { synopsis_model } = config
-    return synopsis_model === undefined ? config : { ...config, synopsis_model: this.#modelOf(synopsis_model, 'synopsis_model', file) }
+    const { synopsis_model, approval_model } = config
+    return {
+      ...config,
+      ...(synopsis_model === undefined ? {} : { synopsis_model: this.#modelOf(synopsis_model, 'synopsis_model', file) }),
+      ...(approval_model === undefined ? {} : { approval_model: this.#modelOf(approval_model, 'approval_model', file) }),
+    }
   }
 
   applyToRoutes(route: Route[], file: string): Route[] {

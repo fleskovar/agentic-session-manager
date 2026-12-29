@@ -8,24 +8,51 @@ import { PERMISSION_MODES } from '../domain/control.ts'
 import type { CompletedTicket } from '../domain/declaration.ts'
 import { ALLOW, isBlocked, type GuardrailResult } from '../domain/guardrail.ts'
 import { ActivityLog } from '../infrastructure/opencode/activity.ts'
+import { ApprovalJudge } from '../infrastructure/opencode/approval-judge.ts'
 import { ConversationLog } from '../infrastructure/opencode/conversation-log.ts'
 import { SynopsisWriter } from '../infrastructure/opencode/synopsis-writer.ts'
+import { TextModel } from '../infrastructure/opencode/text-model.ts'
 
 type PluginDefinition = Parameters<typeof Plugin.define>[0]
 
 /** In characters, for a title that is the first line of a request. */
 const MAX_TITLE_LENGTH = 100
+/** Of the task for the approval model. The first request gives the subject, and the last requests can change it. */
+const LAST_REQUESTS = 3
+/** In characters, for each request. */
+const MAX_REQUEST_LENGTH = 4000
 
 /** Connects the guardrails and the permission mode to the hooks of OpenCode. The session folder contains a file that calls this function. */
-export function createPlugin({ engineFolder, project, synopsisModel, hasTicket, gate: gateSettings }: PluginSettings): PluginDefinition {
+export function createPlugin({ engineFolder, project, synopsisModel, approvalModel, hasTicket, gate: gateSettings }: PluginSettings): PluginDefinition {
   return {
     id: 'agentic-session-manager',
     async setup({ session, tool, event, experimental, permission, agent, command }) {
-      const gate = new PermissionGate(gateSettings)
+      const judge = approvalModel ? new ApprovalJudge(new TextModel(approvalModel, experimental.generate.text), project) : undefined
+      const gate = new PermissionGate(gateSettings, judge)
+      /** The requests of each conversation. OpenCode can remove them from the context, but the approval model needs them. */
+      const requests = new Map<string, string[]>()
+      /** The tool calls that run now. The permission hook does not get the input of a tool. */
+      const toolCalls = new Map<string, ToolCall>()
+      await session.hook('prompt', ({ sessionID, prompt }) => {
+        requests.set(sessionID, [...(requests.get(sessionID) ?? []), prompt.text.slice(0, MAX_REQUEST_LENGTH)])
+      })
       let agentsReady: Promise<void> | undefined
-      await tool.hook('execute.before', () => agentsReady ??= askGate())
-      await permission.hook('evaluate', (call) => {
-        Object.assign(call, gate.evaluate(call))
+      await tool.hook('execute.before', async ({ messageID, id, tool, input }) => {
+        toolCalls.set(`${messageID} ${id}`, { tool, input })
+        await (agentsReady ??= askGate())
+      })
+      await tool.hook('execute.after', ({ messageID, id }) => {
+        toolCalls.delete(`${messageID} ${id}`)
+      })
+      await permission.hook('evaluate', async (call) => {
+        const { action, resources, effect, source, metadata } = call
+        const toolCall = source && toolCalls.get(`${source.messageID} ${source.id}`)
+        // An MCP tool can run inside the tool "execute". Then only the metadata has its input.
+        const judged = { action, resources, effect, metadata: metadata?.input === undefined ? { ...toolCall } : { input: metadata.input } }
+        const answer = await gate.evaluate(judged, () => readTask(call.sessionID))
+        // The permission question of OpenCode does not show the message, so the person reads the reason in the chat.
+        if (answer.effect === 'ask' && answer.message) await show(await mainConversation(call.sessionID), answer.message)
+        Object.assign(call, answer)
       })
       if (gateSettings.isAttended) {
         await command.transform((commands) => {
@@ -33,9 +60,7 @@ export function createPlugin({ engineFolder, project, synopsisModel, hasTicket, 
             name: 'mode',
             description: `Change the permission mode: ${PERMISSION_MODES.join(', ')}`,
             execute: async ({ sessionID, prompt }) => {
-              const text = gate.setMode(prompt.text)
-              // The interface shows the description. The agent reads the text in its next turn.
-              await session.synthetic({ sessionID, text, description: text, resume: false })
+              await show(sessionID, gate.setMode(prompt.text))
             },
           })
         })
@@ -45,7 +70,7 @@ export function createPlugin({ engineFolder, project, synopsisModel, hasTicket, 
       const activity = new ActivityLog(dirname(engineFolder))
       const log = new ConversationLog(dirname(engineFolder), project)
       const declaration = hasTicket ? new TicketDeclaration(dirname(engineFolder)) : undefined
-      const writer = new SynopsisWriter(synopsisModel, experimental.generate.text)
+      const writer = new SynopsisWriter(new TextModel(synopsisModel, experimental.generate.text))
       void recordUsage()
       void recordTitles()
 
@@ -135,6 +160,17 @@ export function createPlugin({ engineFolder, project, synopsisModel, hasTicket, 
         })
       }
 
+      /** The interface shows the description. The agent reads the text in its next turn. */
+      async function show(sessionID: string, text: string): Promise<void> {
+        await session.synthetic({ sessionID, text, description: text, resume: false })
+      }
+
+      /** A sub-agent works for the task of the main agent. */
+      async function readTask(sessionID: string): Promise<string> {
+        const [first = '', ...others] = requests.get(await mainConversation(sessionID)) ?? []
+        return [first, ...others.slice(-LAST_REQUESTS)].join('\n\n')
+      }
+
       /** A block gives the agent its next message. */
       async function endOfTurn(sessionID: string): Promise<GuardrailResult> {
         if (declaration?.isHelpRequest()) return ALLOW
@@ -175,6 +211,11 @@ export function createPlugin({ engineFolder, project, synopsisModel, hasTicket, 
       }
     },
   }
+}
+
+interface ToolCall {
+  tool: string
+  input: unknown
 }
 
 interface Message {

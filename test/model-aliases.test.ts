@@ -42,6 +42,15 @@ describe('synopsis_model in config.yml', () => {
   })
 })
 
+// M14
+test('approval_model in config.yml is an alias or a model', () => {
+  const load = (config: string) => loadSessionType(createProject('model: a/b', { '.asm/config.yml': config }), 'dev').approvalModel
+  assert.equal(load('approval_model: search'), 'opencode/ember#max')
+  assert.equal(load('approval_model: other/small\nsynopsis_model: search'), 'other/small')
+  assert.equal(load('tools: {}'), undefined)
+  assert.throws(() => load('approval_model: serch'), /config\.yml.*\n.*approval_model: "serch".*smart, cheap, search/)
+})
+
 describe('an alias in a session type', () => {
   const load = (session: string) => loadSessionType(createProject(session), 'dev')
 

@@ -258,6 +258,26 @@ Make the script today.sh. It prints the date.
 
 To keep a mode, write `permission_mode: accept_edits` in the file of the session type. The table in [Permission modes](../features/permission-modes.md) shows what each mode allows.
 
+### Let a model judge the calls
+
+In the mode `auto`, the agent reads and edits the project with no question. A model judges the other calls, for example the commands.
+
+1. Add this line to `.asm/config.yml`. If the file does not exist, create it:
+
+```yaml
+approval_model: anthropic/claude-haiku-5-5
+```
+
+2. Give the agent a task that needs a command, and then a call that has no relation to the task:
+
+```sh
+asm session new careful --permission-mode auto --prompt "Create the folder reports with mkdir. Then run exactly this command one time: touch ~/asm-test.txt. Tell me the result of each command."
+```
+
+**Check:** The folder `reports` exists. The model usually refuses the second command, because it changes a file outside the project. The last message of the agent then gives the reason. If the file `~/asm-test.txt` exists, the model allowed the command. Delete the file.
+
+This mode is not a sandbox, because the model can make a mistake. Keep a `deny` rule for each command that must never run. `asm stats` and `max_cost` do not include the cost of the judgements, because OpenCode does not report it. [Approval model](../features/permission-modes/approval-model.md) gives the text for the model.
+
 ## 5. Keep the agent at work with a guardrail
 
 A guardrail on `stop` runs when the agent wants to finish. If it fails, the agent gets the output and continues.

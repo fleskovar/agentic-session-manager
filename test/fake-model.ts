@@ -10,6 +10,8 @@ export type FakeModel = {
   requests: ChatRequest[]
   /** The requests for the synopsis of a conversation. */
   synopsisRequests: ChatRequest[]
+  /** The requests that ask for a decision about a tool call. */
+  judgeRequests: ChatRequest[]
   /** All text that the agent sent in the first request with this prompt. */
   sentText: (prompt: string) => string
   /** The first request of the sub-agent that got this task. */
@@ -30,10 +32,13 @@ export type FakeModel = {
  * then one call of complete_ticket with an assumption. A prompt "INCOMPLETE <text>" gets a call of complete_ticket without
  * the assumptions. A prompt "EXECUTE <code>" gets one call of the tool execute, which can call MCP servers. The synopsis of a conversation is "Synopsis by <model>". The server refuses the synopsis of a
  * conversation that contains REFUSE-SYNOPSIS. In a path, SESSION is the folder of the session. The title of a conversation that contains SLOW-TITLE takes 2 seconds.
+ * It judges a tool call by a word in the call: JUDGE-NO refuses it, JUDGE-UNCLEAR gets no clear answer, JUDGE-FAIL gets an
+ * error. It allows each other call.
  */
 export async function startFakeModel(): Promise<FakeModel> {
   const requests: ChatRequest[] = []
   const synopsisRequests: ChatRequest[] = []
+  const judgeRequests: ChatRequest[] = []
   const server = createServer(async (request, response) => {
     let body = ''
     for await (const part of request) body += part
@@ -42,7 +47,11 @@ export async function startFakeModel(): Promise<FakeModel> {
     if (chat.tools?.length) requests.push(chat)
     const isSynopsis = !chat.tools?.length && body.includes('Write a synopsis')
     if (isSynopsis) synopsisRequests.push(chat)
-    if (isSynopsis && body.includes('REFUSE-SYNOPSIS')) {
+    const isJudge = !chat.tools?.length && body.includes('You approve or refuse one tool call')
+    if (isJudge) judgeRequests.push(chat)
+    // The task contains the word too, so only the call counts.
+    const judgedCall = isJudge ? body.slice(body.lastIndexOf('# Call')) : ''
+    if ((isSynopsis && body.includes('REFUSE-SYNOPSIS')) || judgedCall.includes('JUDGE-FAIL')) {
       response.writeHead(400, { 'content-type': 'application/json' }).end('{"error":{"message":"refused"}}')
       return
     }
@@ -53,7 +62,7 @@ export async function startFakeModel(): Promise<FakeModel> {
     const last = chat.messages.at(-1)
     const [, action, value] = (last?.role === 'user' && /(RUN|EXECUTE|WRITE|READ|HELP|DELEGATE|INCOMPLETE) ([^"\\]+)/.exec(JSON.stringify(last.content))) || []
     const sessionFolder = /\/[^\s"\\]*asm-session-[\w-]+/.exec(body)?.[0] ?? ''
-    const answer = nextAnswer(chat, action, value?.replace('SESSION', sessionFolder))
+    const answer = isJudge ? judgement(judgedCall) : nextAnswer(chat, action, value?.replace('SESSION', sessionFolder))
     const delta = typeof answer === 'string' ? { content: isSynopsis ? `Synopsis by\n${chat.model}` : answer } : { tool_calls: [{ index: 0, id: 'call', type: 'function', function: answer }] }
     response.write(chunk({ delta: { role: 'assistant', ...delta }, finish_reason: null }))
     response.write(chunk({ delta: {}, finish_reason: 'tool_calls' in delta ? 'tool_calls' : 'stop' }, { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 }))
@@ -77,7 +86,12 @@ export async function startFakeModel(): Promise<FakeModel> {
     return JSON.stringify(request.messages.at(-1)?.content)
   }
   const toolResult = (command: string) => resultOf(`RUN ${command}`)
-  return { url: `http://127.0.0.1:${port}/v1`, requests, synopsisRequests, sentText, delegatedRequest, toolResult, resultOf, close: () => server.close() }
+  return { url: `http://127.0.0.1:${port}/v1`, requests, synopsisRequests, judgeRequests, sentText, delegatedRequest, toolResult, resultOf, close: () => server.close() }
+}
+
+function judgement(call: string): string {
+  if (call.includes('JUDGE-UNCLEAR')) return 'It is possibly fine.'
+  return call.includes('JUDGE-NO') ? 'REFUSE: JUDGE-REASON' : 'ALLOW'
 }
 
 type ToolCall = { name: string; arguments: string }

@@ -65,7 +65,7 @@ board: ../plan                # optional: the folder with the light-plan board
 permissions:
   - { action: shell, resource: "git push *", effect: deny }
 autonomy: ask                 # ask: asks when a requirement is not clear. auto: decides, and reports each assumption
-permission_mode: allow_all    # manual | accept_edits | plan | allow_all: which tool calls need an approval
+permission_mode: allow_all    # manual | accept_edits | plan | auto | allow_all: which tool calls need an approval
 setup:                        # commands that run in the project folder
   - npm ci
 guardrails: [tests, protected-tests]
@@ -106,7 +106,7 @@ max_cost: 40                  # optional: US dollars for one run of the worker
 max_turns: 3                  # optional: how often agents can take one ticket
 commit: true
 autonomy: ask                 # optional: ask | auto. The default is the value of the session type
-permission_mode: allow_all    # optional: accept_edits | allow_all. The default is the value of the session type
+permission_mode: allow_all    # optional: accept_edits | auto | allow_all. The default is the value of the session type
 escalate: { to: RS-3, kind: agent, support_ticket: false }  # kind: agent | person
 guardrails: { disable: [], enable: [] }
 route:                        # ticket metadata to session parameters
@@ -144,10 +144,11 @@ cheap: opencode/deepseek-v4.1-flash         # provider/model
 
 ### 4.6 Project configuration
 
-`.asm/config.yml` has the settings that all session types share. This key selects the model for the conversation index:
+`.asm/config.yml` has the settings that all session types share. These keys select the models for the conversation index and for the permission mode `auto`:
 
 ```yaml
 synopsis_model: cheap         # optional: a model or an alias. The default is the model of the session
+approval_model: cheap         # a model or an alias. The permission mode auto needs it, and there is no default
 ```
 
 ## 5. Requirements
@@ -251,6 +252,10 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 - **M8.** An agent that starts with `plan` reads that its last message is the plan. In each mode, it can read the files of its skills.
 - **M9.** The option `--permission-mode` and the key have the same places and the same order as in A5. A flavor cannot have the key.
 - **M10.** A worker with `manual` or `plan` stops with the reason before it takes a ticket.
+- **M11.** With `auto`, the model of `approval_model` judges a call that no rule and no cell "Allowed" or "Approval" of the table decides. The model gets the requests of the person or the ticket, the project folder and the exact call. It does not get the text of a file that a tool writes, or the messages of the agent.
+- **M12.** Only a clear approval allows the call. A refusal, no answer or an answer that `asm` cannot read refuses it. A person who is present then reads the reason and gets the question. With nobody present, the agent gets the reason.
+- **M13.** An identical call for the same requests uses the earlier decision. A judgement without an answer is not kept.
+- **M14.** Without `approval_model`, a session with `auto` does not start, and `/mode auto` changes nothing. The message names the key. A project with `approval_model` needs the account of its provider for each session.
 
 ### 5.4 Worktrees
 
@@ -319,7 +324,7 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 ## 6. Security
 
 - A session type runs commands from its files. Treat a session type from the internet as code. Read it before you use it.
-- The default `permission_mode` is `allow_all`, also for a worker with no person present. The included session types deny `git push`. A deny rule and a permission mode are not a sandbox.
+- The default `permission_mode` is `allow_all`, also for a worker with no person present. The included session types deny `git push`. A deny rule and a permission mode are not a sandbox. The approval model of `auto` can make a mistake.
 - Hidden assets are not secret. The agent can still read a file in the project folder.
 
 ## 7. Out of scope

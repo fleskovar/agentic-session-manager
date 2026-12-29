@@ -54,6 +54,8 @@ export interface SessionType extends SessionSettings {
   readonly reference: SessionReference
   /** The model of `synopsis_model` in config.yml, with its effort. */
   readonly synopsisModel?: string
+  /** The model of `approval_model` in config.yml, with its effort. */
+  readonly approvalModel?: string
 }
 
 export interface SessionResult {

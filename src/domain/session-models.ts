@@ -36,8 +36,9 @@ export class SessionModels {
   #models(): string[] {
     // The agent "build" is the main agent, and it always uses the model of the session.
     const { build, ...subAgents } = this.agents()
-    const { model: ownModel, synopsisModel = ownModel } = this.#sessionType
-    const models = [...Object.values(subAgents).flatMap(({ model }) => model ?? []), ownModel, synopsisModel]
+    // The command /mode can select "auto" at any time, so the approval model always counts.
+    const { model: ownModel, synopsisModel = ownModel, approvalModel = ownModel } = this.#sessionType
+    const models = [...Object.values(subAgents).flatMap(({ model }) => model ?? []), ownModel, synopsisModel, approvalModel]
     return [...new Set(models.map((model) => model.replace(/#.*$/, '')))]
   }
 }

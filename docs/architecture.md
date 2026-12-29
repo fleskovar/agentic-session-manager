@@ -139,7 +139,8 @@ A policy also permits only the providers of the models in `<name>.session.yml` (
 
 1. Before the first tool call, `askGate` changes each `allow` in the rules of all agents to `ask`. The hook then gets `allow` only for a call that a person always allows.
 2. `ModeRules.decide` compares the call with the rules of the session type. When no rule matches, the table of the mode decides.
-3. `PermissionGate.evaluate` returns the decision. When nobody is present, "ask" becomes a refusal with a reason.
+3. In the mode `auto`, the decision can be "judge". `ApprovalJudge` then asks the model of `approval_model`. The plugin gives it the requests of the person and the input of the tool.
+4. `PermissionGate.evaluate` returns the decision. When nobody is present, "ask" becomes a refusal with a reason.
 
 The mode is a field of `PermissionGate`, so `/mode` can change it during the session. Rules in `opencode.json` cannot change during a session. See [Permission modes](features/permission-modes.md).
 
@@ -293,7 +294,7 @@ OpenCode keeps the text of each conversation in its own database, and the index 
 1. `ConversationLog` in `src/infrastructure/opencode/conversation-log.ts` collects the title, the synopsis, the documents and the possible issue ids of each conversation. The plugin saves them in `conversations.json` in the session folder.
 2. After OpenCode ends, `BoardIssues` in `src/infrastructure/tickets/board-issues.ts` asks `lpm` which ids are real issues, and keeps only those. Then `ConversationIndex` in `src/infrastructure/conversation-index.ts` merges them into `.asm/conversations/`. `FileLock` permits one writer at a time.
 
-`SynopsisWriter` asks the model through `experimental.generate.text`. This request has no conversation, so `synopsis_model` can have a different provider than the session. OpenCode returns no cost for it.
+`SynopsisWriter` asks the model through `TextModel`, which calls `experimental.generate.text`. `ApprovalJudge` uses the same class. This request has no conversation, so `synopsis_model` can have a different provider than the session. OpenCode returns no cost for it.
 
 The folder `packages/asm` contains the skill that reads the index. `apm` installs it from there, so the skill has the version of the tool.
 
