@@ -83,7 +83,7 @@ asm-session-developer-a1b2c3/
 ├─ apm.yml, apm.lock.yaml       input and output of apm
 ├─ AGENTS.md                    instructions from the packages
 ├─ session-instructions.md      the text of "instructions" in the session type
-├─ session-control.md           the rules about questions, from "autonomy"
+├─ session-control.md           the rules about questions and plans, from "autonomy" and "permission_mode"
 ├─ declaration.json             the declared result of a ticket (written by the plugin, only in a worker)
 ├─ activity.json                usage, tools, last message (written by the plugin)
 ├─ conversations.json           titles, synopses and documents (written by the plugin)
@@ -132,6 +132,16 @@ A relative path such as `./package` starts from the folder of the session type. 
 OpenCode has *permissions*, which an agent file can override, and *policies*, which nothing can override. `openCodeConfig` writes each rule of `<name>.session.yml` as both (`toPolicy`). Without the policy, a sub-agent from a package could permit what the session denies.
 
 A policy also permits only the providers of the models in `<name>.session.yml` (`modelProviders`). During development, OpenCode used a hosted model when the configured model was not available. With the policy, the session fails, and the code does not go to a different provider.
+
+### How a permission mode decides
+
+`PermissionGate` runs in the plugin and answers the hook `permission.evaluate` of OpenCode. OpenCode calls this hook before each tool call that no `deny` rule refuses, also for a sub-agent and for an MCP tool.
+
+1. Before the first tool call, `askGate` changes each `allow` in the rules of all agents to `ask`. The hook then gets `allow` only for a call that a person always allows.
+2. `ModeRules.decide` compares the call with the rules of the session type. When no rule matches, the table of the mode decides.
+3. `PermissionGate.evaluate` returns the decision. When nobody is present, "ask" becomes a refusal with a reason.
+
+The mode is a field of `PermissionGate`, so `/mode` can change it during the session. Rules in `opencode.json` cannot change during a session. See [Permission modes](features/permission-modes.md).
 
 ## 4. Guardrails
 

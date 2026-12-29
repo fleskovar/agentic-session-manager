@@ -76,6 +76,12 @@ describe('squad file', { skip: NO_LPM }, () => {
     assert.deepEqual(load(agents), ['ask', undefined])
   })
 
+  test('M9: the permission mode of an agent has priority over the permission mode of the squad', () => {
+    const squad = loadSquad(createProject('permission_mode: accept_edits\nagents:\n  ada: { session_type: dev, permission_mode: allow_all }\n  grace: { session_type: dev }\n'))
+    new SquadRunner(squad).join()
+    assert.deepEqual(['ada', 'grace'].map((agent) => squad.worker(agent).permission_mode), ['allow_all', 'accept_edits'])
+  })
+
   test('the squad joins the board with its roles, and a second time changes nothing', () => {
     const project = createProject(TWO_AGENTS)
     const join = () => {

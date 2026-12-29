@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { parse } from 'yaml'
 import { z } from 'zod'
-import { AUTONOMIES, type ControlSettings } from '../domain/control.ts'
+import { AUTONOMIES, PERMISSION_MODES, type ControlSettings } from '../domain/control.ts'
 import { ModelAliases } from '../domain/model-aliases.ts'
 import type { ProjectConfig } from '../domain/project.ts'
 import type { SessionOverrides, SessionType } from '../domain/session.ts'
@@ -54,9 +54,10 @@ const guardrailUse = z.strictObject({
 }).transform(({ name, ...entry }) => ({ ...entry, name: name ?? entry.use }))
 
 const autonomy = z.enum(AUTONOMIES)
+const permissionMode = z.enum(PERMISSION_MODES)
 
 /** The keys of a worker file, of a squad and of its agents. Without a key, the session type decides. */
-export const controlSettings = z.strictObject({ autonomy: autonomy.optional() })
+export const controlSettings = z.strictObject({ autonomy: autonomy.optional(), permission_mode: permissionMode.optional() })
 
 export const boardPath = z.string().min(1)
 
@@ -77,6 +78,7 @@ const sessionSettings = sessionLayer.extend({
   effort: z.string().optional(),
   project_assets: z.enum(['none', 'instructions', 'all']).default('instructions'),
   autonomy: autonomy.default('ask'),
+  permission_mode: permissionMode.default('allow_all'),
   /** More OpenCode settings, for example a custom provider. */
   opencode: opencodeSettings.default({}),
   board: boardPath.optional(),

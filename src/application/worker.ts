@@ -2,6 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import type { Autonomy, ControlSettings } from '../domain/control.ts'
 import type { GuardrailSettings } from '../domain/guardrail.ts'
 import type { PermissionRule, SessionOverrides, SessionResult, SessionType } from '../domain/session.ts'
+import { SessionControl } from '../domain/session-control.ts'
 import type { FailureAction, Ticket, TicketProvider } from '../domain/ticket.ts'
 import { UserError } from '../domain/user-error.ts'
 import type { Escalation, WorkerConfig } from '../domain/worker.ts'
@@ -236,12 +237,14 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
   }
 }
 
-/** Returns a function that makes the session settings of a ticket. An invalid name in a route fails here. */
+/** Returns a function that makes the session settings of a ticket. An invalid name or mode in a route fails here. */
 function prepareSessions({ settingsFolder, worker, sessionType, control }: WorkerOptions): (ticket: Ticket) => SessionSetup {
   const build = (overrides: SessionOverrides[]) => {
     const route: SessionOverrides = Object.assign({}, ...overrides)
     const autonomy = control.autonomy ?? route.autonomy ?? worker.autonomy ?? sessionType.autonomy
-    const merged: SessionType = { ...sessionType, ...route, autonomy }
+    const permission_mode = control.permission_mode ?? route.permission_mode ?? worker.permission_mode ?? sessionType.permission_mode
+    const merged: SessionType = { ...sessionType, ...route, autonomy, permission_mode }
+    new SessionControl(merged, 'ticket').check()
     return {
       sessionType: { ...merged, permissions: [...merged.permissions, ...DENIED_COMMANDS, ...merged.permissions.filter(isPushRule)] },
       guardrails: [...new GuardrailCatalog(settingsFolder).load(GuardrailCatalog.select(merged.guardrails, worker.guardrails)), PROTECTED_RULES],

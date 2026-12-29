@@ -232,6 +232,32 @@ asm session new careful --prompt "Run exactly this command one time: git push or
 
 A rule compares the text of the command. It prevents mistakes, but it is not a sandbox: a script can still call `git push`.
 
+### Select which calls need your approval
+
+A permission mode decides the calls that no rule matches. Thus you do not write a rule for each tool.
+
+1. Start a session that can only read, and give it a task:
+
+```sh
+asm session new careful --permission-mode plan
+```
+
+```text
+Make the script today.sh. It prints the date.
+```
+
+**Check:** The agent makes no file. Its last message is a plan.
+
+2. In the same session, write `/mode manual`. Then ask the agent to do the plan.
+
+**Check:** OpenCode asks you before the agent makes the file, and before it runs a command.
+
+3. Write `/mode accept_edits`, and ask for a small change of the script.
+
+**Check:** The agent changes the file with no question. A command still needs your approval.
+
+To keep a mode, write `permission_mode: accept_edits` in the file of the session type. The table in [Permission modes](../features/permission-modes.md) shows what each mode allows.
+
 ## 5. Keep the agent at work with a guardrail
 
 A guardrail on `stop` runs when the agent wants to finish. If it fails, the agent gets the output and continues.

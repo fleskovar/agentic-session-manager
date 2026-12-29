@@ -72,6 +72,8 @@ Options
   --guardrails-enable <names>    Also run these guardrails in this session
   --autonomy <ask|auto>          "ask": the agent asks when a requirement is not clear. "auto": it decides, and reports
                                  each assumption. The option has priority over the keys in the files
+  --permission-mode <mode>       Which tool calls need an approval: manual, accept_edits, plan or allow_all. The option has
+                                 priority over the keys in the files. In an open session, use the command /mode <mode>
   --keep                         Keep the session folder and print its path
   --person <id>                  The person on the board who decides for the squad. The default is "Human Supervisor"
   --board <path>                 The light-plan board of a new squad, for its squad file. A relative path starts from the
@@ -92,7 +94,9 @@ async function main(argv: string[]): Promise<number> {
     return 0
   }
   if (values.board !== undefined && !(group === 'squad' && command === 'new')) throw new UserError('Use --board only with "asm squad new". For other commands, write the key "board" in the file, or set LPM_BOARD_PATH.')
-  if (values.autonomy !== undefined && !(group === 'run' || (group === 'session' && command === 'new'))) throw new UserError('Use --autonomy only with "asm session new" and "asm run". For a squad, write the key "autonomy" in the squad file.')
+  const startsAgent = group === 'run' || (group === 'session' && command === 'new')
+  if (values.autonomy !== undefined && !startsAgent) throw new UserError('Use --autonomy only with "asm session new" and "asm run". For a squad, write the key "autonomy" in the squad file.')
+  if (values['permission-mode'] !== undefined && !startsAgent) throw new UserError('Use --permission-mode only with "asm session new" and "asm run". For a squad, write the key "permission_mode" in the squad file.')
   const isInteractive = Boolean(process.stdin.isTTY) && !values.yes
   const terminal = new Terminal(process.stdin, process.stderr, isInteractive)
   const testCommand = values['test-command']
@@ -201,7 +205,7 @@ async function main(argv: string[]): Promise<number> {
   if (group === 'run' && command) return startWorker(command, values, terminal)
   if (group === 'session' && command === 'new') {
     if (values.worker) return startWorker(values.worker, values, terminal, name)
-    const control = parseControl({ autonomy: values.autonomy })
+    const control = parseControl({ autonomy: values.autonomy, permission_mode: values['permission-mode'] })
     if (values.prompt !== undefined && control.autonomy === 'ask') throw new UserError('--autonomy ask is not possible with --prompt, because nobody can answer the agent. Start the session without --prompt, or use --autonomy auto.')
     const setup = new ProjectSetup(process.cwd(), interviewer)
     const sessionType = name ?? await terminal.choose('Session type', selectableNames(setup.project))
@@ -218,7 +222,7 @@ async function main(argv: string[]): Promise<number> {
     await new GuardrailPackages(guardrails, config, workspace, terminal).prepare()
     const result = await runSession({
       project: workspace,
-      sessionType: { ...changedType, autonomy: control.autonomy ?? changedType.autonomy },
+      sessionType: { ...changedType, autonomy: control.autonomy ?? changedType.autonomy, permission_mode: control.permission_mode ?? changedType.permission_mode },
       guardrails,
       tools: config.tools,
       index: conversationIndex(project),
@@ -234,7 +238,7 @@ type Values = ReturnType<typeof parseArguments>['values']
 
 async function startWorker(nameOrFile: string, values: Values, person: Person, sessionTypeName?: string): Promise<number> {
   if (values.prompt !== undefined || values.keep) throw new UserError('A worker does not support --prompt or --keep.')
-  const control = parseControl({ autonomy: values.autonomy })
+  const control = parseControl({ autonomy: values.autonomy, permission_mode: values['permission-mode'] })
   const { project, workspace } = findFolders(values)
   const worker = loadSquadWorker(project, nameOrFile) ?? loadWorker(project, nameOrFile)
   // The agent can call lpm in its session. These calls must have its identity, not the identity of the person.
@@ -313,6 +317,7 @@ function parseArguments(argv: string[]) {
         'guardrails-disable': { type: 'string', multiple: true, default: [] },
         'guardrails-enable': { type: 'string', multiple: true, default: [] },
         autonomy: { type: 'string' },
+        'permission-mode': { type: 'string' },
         keep: { type: 'boolean', default: false },
         worktree: { type: 'string' },
         'no-link': { type: 'boolean', default: false },

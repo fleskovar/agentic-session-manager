@@ -122,6 +122,13 @@ test('A5: the autonomy of a session type is ask or auto, and the default is ask'
   assert.throws(() => load('autonomy: high\n'), /autonomy.*"ask"\|"auto"/s)
 })
 
+test('M9: the default permission mode of a session type is allow_all, and an invalid value names the valid ones', () => {
+  const load = (text: string) => loadSessionType(createFolder({ [sessionFile('reviewer')]: MODEL + text }), 'reviewer').permission_mode
+  assert.equal(load(''), 'allow_all')
+  assert.equal(load('permission_mode: plan\n'), 'plan')
+  assert.throws(() => load('permission_mode: all\n'), /permission_mode.*"manual"\|"accept_edits"\|"plan"\|"allow_all"/s)
+})
+
 describe('flavors', () => {
   const FLAVORS = `description: Writes code
 ${MODEL}instructions: |
@@ -198,6 +205,11 @@ flavors:
   test('a flavor cannot select a model, and the message names the flavor and the key', () => {
     const folder = createFolder({ [sessionFile('developer')]: `${MODEL}flavors: { python: { ${MODEL.trim()} } }\n` })
     assert.throws(() => loadSessionType(folder, 'developer'), /flavors\.python: .*model/)
+  })
+
+  test('M9: a flavor cannot select the permission mode', () => {
+    const folder = createFolder({ [sessionFile('developer')]: `${MODEL}flavors: { python: { permission_mode: plan } }\n` })
+    assert.throws(() => loadSessionType(folder, 'developer'), /flavors\.python: .*permission_mode/)
   })
 
   test('A5: a flavor cannot select the autonomy', () => {

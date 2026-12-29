@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { Audience, Autonomy } from '../src/domain/control.ts'
+import type { Audience, Autonomy, PermissionMode } from '../src/domain/control.ts'
 import type { SessionType } from '../src/domain/session.ts'
 import { SessionControl } from '../src/domain/session-control.ts'
 
 // Requirements A1 to A4 of docs/specification.md.
 
-const createControl = (autonomy: Autonomy, audience: Audience) => new SessionControl({ autonomy } as SessionType, audience)
+const createControl = (autonomy: Autonomy, audience: Audience, permission_mode: PermissionMode = 'allow_all') => new SessionControl({ autonomy, permission_mode } as SessionType, audience)
 
 const ASKS_PERSON = /ask with the tool `question`/
 const ASKS_SQUAD = /call `ask_for_help` with the question/
@@ -40,4 +40,18 @@ test('A3: only the agent of a ticket reads about the tools of a ticket', () => {
 
 test('A2: with auto, an unclear requirement is no reason for help', () => {
   assert.match(createControl('auto', 'ticket').instructions(), /An unclear requirement is not a reason/)
+})
+
+test('M8: only an agent that starts in plan reads that its last message is the plan', () => {
+  const readsPlan = (mode: PermissionMode) => /Your last message is the plan/.test(createControl('ask', 'person', mode).instructions())
+  assert.deepEqual([readsPlan('plan'), readsPlan('manual'), readsPlan('allow_all')], [true, false, false])
+})
+
+test('M10: only a worker refuses the modes manual and plan', () => {
+  for (const mode of ['manual', 'plan'] as const) {
+    assert.throws(() => createControl('ask', 'ticket', mode).check(), new RegExp(`"${mode}".*accept_edits or allow_all`))
+    createControl('ask', 'person', mode).check()
+    createControl('ask', 'nobody', mode).check()
+  }
+  createControl('ask', 'ticket', 'accept_edits').check()
 })

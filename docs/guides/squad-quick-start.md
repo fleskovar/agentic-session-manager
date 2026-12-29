@@ -474,6 +474,14 @@ autonomy: auto
 
 Each agent then decides when a requirement is not clear, and its comment on the ticket lists the assumptions. If an agent cannot do a ticket, the ticket waits for you with the flag `help`, and the agent takes the next ticket. To let one agent ask, for example the supervisor, write `autonomy: ask` in its entry. In a session type, the same key applies to sessions that you start yourself. `--autonomy auto` changes one session.
 
+**Agents with fewer permissions.** By default, `permission_mode: allow_all` allows each tool call that no `deny` rule refuses. For more control, write this line in the squad file, beside `agents`, or in the entry of one agent:
+
+```yaml
+permission_mode: accept_edits
+```
+
+An agent can then read and edit the project. Each command and each MCP tool needs an `allow` rule in `permissions` of its session type, for example `- { action: shell, resource: "npm test*", effect: allow }`. Without the rule, the call is refused, because nobody is present to approve it. The agent gets the reason. Give the agent a rule for each command that its instructions need, such as `lpm *`. A worker does not start with the modes `manual` and `plan`. They are for a session that you start yourself. See [Permission modes](../features/permission-modes.md).
+
 **A worker without a squad.** `asm worker new <name>` creates a worker file with comments to fill in. `asm worker new <name> --interactive` asks you the questions.
 
 **A session type of your own.** Copy a file in `.asm/session_types`, for example to `reviewer.session.yml`, and change it. The text before `.session.yml` is the name of the type. Keep the order of the keys and the form of `instructions`, so that you can compare the files.

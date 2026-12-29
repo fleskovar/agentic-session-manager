@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import type { Audience } from '../domain/control.ts'
@@ -19,6 +19,7 @@ import { saveRecord } from '../infrastructure/records.ts'
 import { BoardIssues } from '../infrastructure/tickets/board-issues.ts'
 import { AgentPackage } from './agent-package.ts'
 import { GuardrailEngine, readOutcome } from './guardrail-engine.ts'
+import type { GateSettings } from './permission-gate.ts'
 import { TicketDeclaration } from './ticket-declaration.ts'
 
 /** OpenCode gets this time to stop its processes before the tool kills it. */
@@ -52,10 +53,12 @@ export interface PluginSettings {
   synopsisModel: string
   /** Adds the tools that declare the result of a ticket. */
   hasTicket: boolean
+  gate: GateSettings
 }
 
 export async function runSession({ project, sessionType: selectedType, guardrails, tools, index, prompt, keepFolder, ticket, signal }: SessionOptions): Promise<SessionResult> {
-  const control = new SessionControl(selectedType, audienceOf({ prompt, ticket }))
+  const audience = audienceOf({ prompt, ticket })
+  const control = new SessionControl(selectedType, audience)
   // The last rule that matches decides, so these rules come after those of the session type.
   const sessionType = { ...selectedType, permissions: [...selectedType.permissions, ...control.permissions()] }
   const folder = mkdtempSync(join(tmpdir(), `asm-session-${sessionType.name}-`))
@@ -65,7 +68,14 @@ export async function runSession({ project, sessionType: selectedType, guardrail
     runSetupCommands(sessionType.setup, project)
     const engineFolder = join(folder, 'guardrails')
     await startGuardrails(engineFolder, { project, tools, guardrails })
-    writePlugins(configFolder, { engineFolder, project, synopsisModel: sessionType.synopsisModel ?? new SessionModels(sessionType).reference(), hasTicket: ticket !== undefined }, sessionType)
+    const plugin: PluginSettings = {
+      engineFolder,
+      project,
+      synopsisModel: sessionType.synopsisModel ?? new SessionModels(sessionType).reference(),
+      hasTicket: ticket !== undefined,
+      gate: { mode: sessionType.permission_mode, isAttended: audience === 'person', rules: [readSkills(configFolder), ...sessionType.permissions] },
+    }
+    writePlugins(configFolder, plugin, sessionType)
     await prepareDatabase(OpenCode.path, OpenCode.version)
     const exitCode = await startOpenCode({ project, sessionType, prompt, configFolder, signal })
     const outcome = readOutcome(engineFolder)
@@ -182,6 +192,11 @@ function toPolicy({ action, resource, effect }: PermissionRule): object {
   return { action: 'tool.use', resource: `${action}:${resource}`, effect: effect === 'deny' ? 'deny' : 'allow' }
 }
 
+/** The skills are outside the project, but the agent must read their files in each permission mode. */
+function readSkills(configFolder: string): PermissionRule {
+  return { action: 'external_directory', resource: `${realpathSync(configFolder)}/skills/*`, effect: 'allow' }
+}
+
 function allowOnly(action: string, resources: string[]): object[] {
   return [{ action, resource: '*', effect: 'deny' }, ...resources.map((resource) => ({ action, resource, effect: 'allow' }))]
 }
@@ -236,10 +251,10 @@ interface StartOptions extends Pick<SessionOptions, 'project' | 'sessionType' | 
 }
 
 function startOpenCode({ project, sessionType, prompt, configFolder, signal }: StartOptions): Promise<number> {
-  // "--auto" allows each tool call that no rule denies, because nobody can answer a question.
+  // "--auto" allows each tool call that no rule denies. In the other permission modes, the gate in the plugin decides.
   const args = prompt === undefined
     ? ['--standalone']
-    : ['run', '--standalone', '--auto', '--model', new SessionModels(sessionType).reference(), '--', prompt]
+    : ['run', '--standalone', ...(sessionType.permission_mode === 'allow_all' ? ['--auto'] : []), '--model', new SessionModels(sessionType).reference(), '--', prompt]
   const child = spawn(OpenCode.path, args, { cwd: project, env: openCodeEnvironment(sessionType, configFolder), stdio: 'inherit' })
 
   // The terminal sends Ctrl+C to OpenCode too. This process must stay to delete the session folder.

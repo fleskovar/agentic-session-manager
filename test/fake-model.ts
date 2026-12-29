@@ -16,6 +16,8 @@ export type FakeModel = {
   delegatedRequest: (task: string) => ChatRequest
   /** The result of the shell command that the prompt "RUN <command>" requested. */
   toolResult: (command: string) => string
+  /** The result of the tool call that this prompt requested. */
+  resultOf: (prompt: string) => string
   close: () => void
 }
 
@@ -27,7 +29,7 @@ export type FakeModel = {
  * "QUESTION <text>" gets the text as the answer each time. A prompt "QUESTION-ONCE <text>" gets it one time, and
  * then one call of complete_ticket with an assumption. A prompt "INCOMPLETE <text>" gets a call of complete_ticket without
  * the assumptions. A prompt "EXECUTE <code>" gets one call of the tool execute, which can call MCP servers. The synopsis of a conversation is "Synopsis by <model>". The server refuses the synopsis of a
- * conversation that contains REFUSE-SYNOPSIS. The title of a conversation that contains SLOW-TITLE takes 2 seconds.
+ * conversation that contains REFUSE-SYNOPSIS. In a path, SESSION is the folder of the session. The title of a conversation that contains SLOW-TITLE takes 2 seconds.
  */
 export async function startFakeModel(): Promise<FakeModel> {
   const requests: ChatRequest[] = []
@@ -50,7 +52,8 @@ export async function startFakeModel(): Promise<FakeModel> {
     response.writeHead(200, { 'content-type': 'text/event-stream' })
     const last = chat.messages.at(-1)
     const [, action, value] = (last?.role === 'user' && /(RUN|EXECUTE|WRITE|READ|HELP|DELEGATE|INCOMPLETE) ([^"\\]+)/.exec(JSON.stringify(last.content))) || []
-    const answer = nextAnswer(chat, action, value)
+    const sessionFolder = /\/[^\s"\\]*asm-session-[\w-]+/.exec(body)?.[0] ?? ''
+    const answer = nextAnswer(chat, action, value?.replace('SESSION', sessionFolder))
     const delta = typeof answer === 'string' ? { content: isSynopsis ? `Synopsis by\n${chat.model}` : answer } : { tool_calls: [{ index: 0, id: 'call', type: 'function', function: answer }] }
     response.write(chunk({ delta: { role: 'assistant', ...delta }, finish_reason: null }))
     response.write(chunk({ delta: {}, finish_reason: 'tool_calls' in delta ? 'tool_calls' : 'stop' }, { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 }))
@@ -68,12 +71,13 @@ export async function startFakeModel(): Promise<FakeModel> {
     if (!request) throw new Error(`No sub-agent got the task "${task}".`)
     return request
   }
-  const toolResult = (command: string) => {
-    const request = requests.find(({ messages }) => messages.at(-1)?.role === 'tool' && JSON.stringify(messages).includes(`RUN ${command}`))
-    if (!request) throw new Error(`The model got no tool result for "${command}".`)
+  const resultOf = (prompt: string) => {
+    const request = requests.find(({ messages }) => messages.at(-1)?.role === 'tool' && JSON.stringify(messages).includes(prompt))
+    if (!request) throw new Error(`The model got no tool result for "${prompt}".`)
     return JSON.stringify(request.messages.at(-1)?.content)
   }
-  return { url: `http://127.0.0.1:${port}/v1`, requests, synopsisRequests, sentText, delegatedRequest, toolResult, close: () => server.close() }
+  const toolResult = (command: string) => resultOf(`RUN ${command}`)
+  return { url: `http://127.0.0.1:${port}/v1`, requests, synopsisRequests, sentText, delegatedRequest, toolResult, resultOf, close: () => server.close() }
 }
 
 type ToolCall = { name: string; arguments: string }

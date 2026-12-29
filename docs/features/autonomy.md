@@ -39,6 +39,7 @@ A person selects with one key if an agent asks or decides when a requirement is 
 
 ## Related
 
+- [Permission modes](permission-modes.md): which tool calls need an approval.
 - [Worker](worker.md): the result of a ticket, and `escalate`.
 - [Agent sessions](agent-sessions.md): the other keys of a session type.
 - [Squads](squads.md): the key for all agents of a squad.

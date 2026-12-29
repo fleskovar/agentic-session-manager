@@ -10,6 +10,7 @@ instructions: |
   The role of each developer on the board says its language, for example "Python Developer". `lpm team` shows the roles and their agents. Assign a ticket for the role "Developer" to the role of that language. If several agents have the role, assign all tickets of a feature to one of these agents by name.
   In your last message, name your decision, its reason and each ticket that you created.
 autonomy: ask                               # ask: asks when a requirement is not clear. auto: decides, and reports each assumption
+permission_mode: allow_all                  # manual | accept_edits | plan | allow_all. The rules in "permissions" have priority
 apm: []
 apm_commands: [asm apm install]             # the skills of asm: tickets, reviews, squads and earlier conversations
 permissions:

@@ -174,7 +174,7 @@ describe('ready-made session types', { concurrency: 4 }, () => {
   })
 
   test('the ready-made types have the same keys in the same order, and the same form of instructions', () => {
-    const keys = ['description', 'model', 'effort', 'opencode', 'instructions', 'autonomy', 'apm', 'apm_commands', 'permissions', 'setup', 'guardrails', 'flavors']
+    const keys = ['description', 'model', 'effort', 'opencode', 'instructions', 'autonomy', 'permission_mode', 'apm', 'apm_commands', 'permissions', 'setup', 'guardrails', 'flavors']
     for (const name of READY_MADE) {
       const settings = parse(readFileSync(join(import.meta.dirname, '../templates', sessionFile(name)), 'utf8'))
       // The supervisor uses the default effort of its model.

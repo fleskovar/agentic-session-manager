@@ -67,6 +67,7 @@ export class SquadFile {
     return {
       ...settings,
       autonomy: settings.autonomy ?? this.squad.autonomy,
+      permission_mode: settings.permission_mode ?? this.squad.permission_mode,
       board: this.squad.board,
       identity: this.#idOf(agent),
       escalate: escalate === undefined ? undefined : { to: this.#idOf(escalate), kind: isAgent ? 'agent' : 'person', support_ticket: isAgent },

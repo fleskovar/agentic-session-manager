@@ -12,6 +12,7 @@ instructions: |
   To create a ticket on a light-plan board, load the skill asm-conditions before the ticket gets the status ready.
   In your last message, name the decisions, the changed documents and the open questions.
 autonomy: ask                               # ask: asks when a requirement is not clear. auto: decides, and reports each assumption
+permission_mode: allow_all                  # manual | accept_edits | plan | allow_all. The rules in "permissions" have priority
 apm:
   - fleskovar/agent_assets/packages/product-management
   - fleskovar/agent_assets/packages/product-management-artifacts       # PRDs, user stories and roadmaps

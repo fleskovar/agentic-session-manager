@@ -1,8 +1,10 @@
 import { dirname } from 'node:path'
 import type { Plugin } from '@opencode/plugin'
 import { GuardrailEngine } from '../application/guardrail-engine.ts'
+import { PermissionGate } from '../application/permission-gate.ts'
 import type { PluginSettings } from '../application/session.ts'
 import { TicketDeclaration } from '../application/ticket-declaration.ts'
+import { PERMISSION_MODES } from '../domain/control.ts'
 import type { CompletedTicket } from '../domain/declaration.ts'
 import { ALLOW, isBlocked, type GuardrailResult } from '../domain/guardrail.ts'
 import { ActivityLog } from '../infrastructure/opencode/activity.ts'
@@ -14,11 +16,31 @@ type PluginDefinition = Parameters<typeof Plugin.define>[0]
 /** In characters, for a title that is the first line of a request. */
 const MAX_TITLE_LENGTH = 100
 
-/** Connects the guardrails to the hooks of OpenCode. The session folder contains a file that calls this function. */
-export function createPlugin({ engineFolder, project, synopsisModel, hasTicket }: PluginSettings): PluginDefinition {
+/** Connects the guardrails and the permission mode to the hooks of OpenCode. The session folder contains a file that calls this function. */
+export function createPlugin({ engineFolder, project, synopsisModel, hasTicket, gate: gateSettings }: PluginSettings): PluginDefinition {
   return {
     id: 'agentic-session-manager',
-    async setup({ session, tool, event, experimental }) {
+    async setup({ session, tool, event, experimental, permission, agent, command }) {
+      const gate = new PermissionGate(gateSettings)
+      let agentsReady: Promise<void> | undefined
+      await tool.hook('execute.before', () => agentsReady ??= askGate())
+      await permission.hook('evaluate', (call) => {
+        Object.assign(call, gate.evaluate(call))
+      })
+      if (gateSettings.isAttended) {
+        await command.transform((commands) => {
+          commands.add({
+            name: 'mode',
+            description: `Change the permission mode: ${PERMISSION_MODES.join(', ')}`,
+            execute: async ({ sessionID, prompt }) => {
+              const text = gate.setMode(prompt.text)
+              // The interface shows the description. The agent reads the text in its next turn.
+              await session.synthetic({ sessionID, text, description: text, resume: false })
+            },
+          })
+        })
+      }
+
       const engine = await GuardrailEngine.load(engineFolder)
       const activity = new ActivityLog(dirname(engineFolder))
       const log = new ConversationLog(dirname(engineFolder), project)
@@ -97,6 +119,21 @@ export function createPlugin({ engineFolder, project, synopsisModel, hasTicket }
         if (call.status === 'error') call.error.message += `\n\n${result.reason}`
         else call.result = { ...call.result, content: [...contentParts(call.result), { type: 'text', text: result.reason }] }
       })
+
+      /**
+       * Each rule "allow" of an agent becomes "ask", so that the gate decides and not the file of the agent. After this,
+       * OpenCode gives "allow" only for a call that a person always allows. The agents of the session type do not exist
+       * during the setup, so this function runs before the first tool call.
+       */
+      async function askGate(): Promise<void> {
+        await agent.transform((agents) => {
+          for (const { id } of agents.list()) {
+            agents.update(id, ({ permissions }) => {
+              for (const rule of permissions) if (rule.effect === 'allow') rule.effect = 'ask'
+            })
+          }
+        })
+      }
 
       /** A block gives the agent its next message. */
       async function endOfTurn(sessionID: string): Promise<GuardrailResult> {

@@ -34,7 +34,7 @@ This document gives the requirements of `asm` and the format of its files. The t
 | Git | One local commit for each finished ticket. The worker program never pushes. An agent can push when its session type allows it. |
 | Pull requests | Not a part of the tool. A senior agent or a person makes them in the review of a feature or a higher ticket. |
 | Unfinished work | The worker commits it to a local branch and returns to a clean state. |
-| Permissions | With no person present, a tool call is allowed unless a rule denies it. An interactive session uses the OpenCode defaults. |
+| Permissions | `permission_mode` selects which tool calls need an approval. With the default, `allow_all`, a tool call is allowed unless a rule denies it. |
 
 ## 4. Files
 
@@ -65,6 +65,7 @@ board: ../plan                # optional: the folder with the light-plan board
 permissions:
   - { action: shell, resource: "git push *", effect: deny }
 autonomy: ask                 # ask: asks when a requirement is not clear. auto: decides, and reports each assumption
+permission_mode: allow_all    # manual | accept_edits | plan | allow_all: which tool calls need an approval
 setup:                        # commands that run in the project folder
   - npm ci
 guardrails: [tests, protected-tests]
@@ -105,6 +106,7 @@ max_cost: 40                  # optional: US dollars for one run of the worker
 max_turns: 3                  # optional: how often agents can take one ticket
 commit: true
 autonomy: ask                 # optional: ask | auto. The default is the value of the session type
+permission_mode: allow_all    # optional: accept_edits | allow_all. The default is the value of the session type
 escalate: { to: RS-3, kind: agent, support_ticket: false }  # kind: agent | person
 guardrails: { disable: [], enable: [] }
 route:                        # ticket metadata to session parameters
@@ -120,6 +122,7 @@ route:                        # ticket metadata to session parameters
 description: Builds the web shop
 board: ~/boards/shop          # optional: the light-plan board of all agents
 autonomy: auto                # optional: for each agent without its own key
+permission_mode: allow_all    # optional: for each agent without its own key
 agents:
   ada:                        # the person on the board, the worktree and the branch
     role: Python Developer    # optional: the role on the board that this agent covers
@@ -236,6 +239,19 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 - **A4.** A session with `--prompt` works as `auto`. `--prompt` with `--autonomy ask` is an error.
 - **A5.** The first of these places with the key selects the value: the option, the route, the worker file or agent, the squad, the session type. A flavor cannot have the key.
 
+### 5.3.2 Permission modes
+
+- **M1.** `permission_mode` decides a tool call that no rule matches. The table in [Permission modes](features/permission-modes.md) gives the decision for each value. The default is `allow_all`.
+- **M2.** A rule in `permissions` has priority over the mode, and the last rule that matches decides. With `plan`, an edit is refused also with an `allow` rule.
+- **M3.** A call that a person always allows needs no new approval. With `plan`, an edit stays refused.
+- **M4.** `plan` allows a shell command only from a fixed list of commands that read. For several commands in one call, the strictest decision applies.
+- **M5.** A call that needs an approval becomes a question to the person at the terminal. With nobody present, it is refused, and the agent gets the mode and the reason. Only `allow_all` permits the call when nobody is present.
+- **M6.** A sub-agent has the mode of the main agent. An agent file cannot permit a call that the mode refuses.
+- **M7.** In an open session, `/mode <value>` changes the mode for the next call. The person and the agent get a message. A value that does not exist changes nothing.
+- **M8.** An agent that starts with `plan` reads that its last message is the plan. In each mode, it can read the files of its skills.
+- **M9.** The option `--permission-mode` and the key have the same places and the same order as in A5. A flavor cannot have the key.
+- **M10.** A worker with `manual` or `plan` stops with the reason before it takes a ticket.
+
 ### 5.4 Worktrees
 
 - **T1.** `asm worktree new <name>` creates a git worktree. The key `worktree` in `config.yml` lists the paths to `link`, the paths to `copy` and the commands to `run`.
@@ -303,7 +319,7 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 ## 6. Security
 
 - A session type runs commands from its files. Treat a session type from the internet as code. Read it before you use it.
-- The default permission is `allow`, also for a worker with no person present. The included session types deny `git push`. A deny rule is not a sandbox.
+- The default `permission_mode` is `allow_all`, also for a worker with no person present. The included session types deny `git push`. A deny rule and a permission mode are not a sandbox.
 - Hidden assets are not secret. The agent can still read a file in the project folder.
 
 ## 7. Out of scope

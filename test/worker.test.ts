@@ -442,6 +442,31 @@ describe('worker', { concurrency: 4 }, () => {
     assert.deepEqual(['auto-by-type', 'ask-by-worker', 'auto-by-route', 'ask-by-option'].map(isAuto), [true, false, true, false])
   })
 
+  // From the first to the last: the option, the route, the worker file, the session type.
+  test('M9: the first place with the key selects the permission mode', async () => {
+    const isRefused = (command: string) => /refuses this call/.test(model.toolResult(command))
+    const route = 'route: [{ when: { type: bug }, set: { permission_mode: allow_all } }]\n'
+    const settings = 'permission_mode: accept_edits\n'
+    const byType = createWorker({ settings, tickets: [{ id: 'T-1', run: 'echo mode-by-type' }] })
+    const byWorker = createWorker({ worker: `${settings}${route}`, tickets: [{ id: 'T-1', run: 'echo mode-by-worker' }, { id: 'T-2', run: 'echo mode-by-route', metadata: { type: 'bug' } }] })
+    const byOption = createWorker({ worker: route, tickets: [{ id: 'T-1', run: 'echo mode-by-option', metadata: { type: 'bug' } }] })
+    await Promise.all([byType.start(), byWorker.start(), byOption.agent('run', 'night', '--permission-mode', 'accept_edits')])
+    assert.deepEqual(['mode-by-type', 'mode-by-worker', 'mode-by-route', 'mode-by-option'].map((name) => isRefused(`echo ${name}`)), [true, true, false, true])
+  })
+
+  test('M10: a worker with manual or plan stops with the reason before it takes a ticket', async () => {
+    const tickets = [{ id: 'T-1', run: 'true' }]
+    const workers = [
+      createWorker({ settings: 'permission_mode: manual\n', tickets }),
+      createWorker({ worker: 'route: [{ when: { type: bug }, set: { permission_mode: plan } }]\n', tickets }),
+    ]
+    const [manual, plan] = await Promise.all(workers.map(({ start }) => start()))
+    assert.deepEqual([manual?.code, plan?.code], [1, 1])
+    assert.match(manual?.stderr ?? '', /"manual".*nobody can approve/s)
+    assert.match(plan?.stderr ?? '', /"plan".*completes no ticket/s)
+    for (const { board } of workers) assert.equal(JSON.parse(readFileSync(join(board, 'tickets.json'), 'utf8')).length, 1)
+  })
+
   test('W18: an agent that ends with a question gets 3 reminders, and then the ticket fails', async () => {
     const { start, calls, subjects } = createWorker({ worker: 'escalate: { to: Ana, kind: person }\n', tickets: [{ id: 'T-1', prompt: 'QUESTION Design Alpha or Beta?' }] })
     const { code, stderr } = await start()
