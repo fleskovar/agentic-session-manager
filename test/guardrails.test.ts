@@ -94,6 +94,39 @@ export default (_event: unknown, { state }: { state: State }) => {
     assert.equal((await agent('session', 'guardrails', 'dev')).stdout, 'tests  stop  All tests pass\n')
   })
 
+  // G12
+  test('session guardrails prints each hook with its guardrails in the order in which they run', async () => {
+    const { agent } = createSessionProject(model, {
+      settings: 'guardrails: [{ use: close, priority: 10 }, tests, keep, guard]\n',
+      files: {
+        [guardrail('close')]: 'description: Closes\nuse: command\noptions: { run: x }\n',
+        [guardrail('tests')]: 'description: Tests\nuse: command\noptions: { run: x }\n',
+        [guardrail('keep')]: 'description: Keeps\nuse: protected-files\noptions: { files: [a] }\n',
+        [guardrail('guard')]: 'description: Guards\nuse: command\non: [stop, before-tool]\noptions: { run: x }\n',
+      },
+    })
+    const lines = (await agent('session', 'guardrails', 'dev')).stdout.trim().split('\n').map((line) => line.split(/ {2,}/))
+    assert.deepEqual(lines, [
+      ['keep', 'start', 'Keeps'],
+      ['guard', 'before-tool', 'Guards'],
+      ['keep', 'after-tool', 'Keeps'],
+      ['keep', 'stop', 'Keeps'],
+      ['tests', 'stop', 'Tests'],
+      ['guard', 'stop', 'Guards'],
+      ['close', 'stop (priority 10)', 'Closes'],
+    ])
+  })
+
+  // G12
+  test('a guardrail with a higher priority waits in a session until the others pass', async () => {
+    const { project, run } = createSessionProject(model, {
+      settings: 'guardrails: [{ use: command, name: close, priority: 1, options: { run: "echo close >> ran.txt" } }, { use: command, name: tests, options: { run: "echo tests >> ran.txt; test $(grep -c tests ran.txt) -gt 1" } }]\n',
+    })
+    const result = await run('prompt-priority')
+    assert.equal(result.code, 0, result.stderr)
+    assert.equal(readFileSync(join(project, 'ran.txt'), 'utf8'), 'tests\ntests\nclose\n')
+  })
+
   // OpenCode ignores a plugin that it cannot load. Without a check, the session would look successful.
   test('a session fails when the guardrails did not run', async () => {
     const { run } = createSessionProject(model, {

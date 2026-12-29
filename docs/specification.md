@@ -82,6 +82,7 @@ flavors:                      # settings that a session adds only when a person 
 use: command                  # a built-in guardrail, or ./guardrail.ts
 on: stop                      # stop | before-tool | after-tool
 max_blocks: 3
+priority: 0                   # the lowest number runs first on each hook
 options:
   run: npm test
 dependencies:               # packages in the project
@@ -161,7 +162,7 @@ synopsis_model: cheap         # optional: a model or an alias. The default is th
 - **S9.** `--overrides-file` (`-of`) merges a YAML file over the session type. `--guardrails-disable` and `--guardrails-enable` change the guardrails of one session.
 - **S11.** `--prompt <text>` does one task with no person present, then exits. The worker uses the same path.
 - **S12.** No agent file can override a `deny` rule of the session type.
-- **S10.** `asm session guardrails <name>` lists the guardrails of a session type.
+- **S10.** `asm session guardrails <name>` lists the guardrails of a session type for each hook, in the order in which they run.
 - **S14.** `instructions` is a text for the agent, in addition to the instructions of the packages and of the project.
 - **S15.** A session loads each `.ts` and `.js` file in the folder `session_types/<name>/plugins` as an OpenCode plugin. It does not load the plugins of other session types.
 - **S16.** A file in the old layout, `session_types/<name>/session.yml`, stops each command that reads the session types. The message gives the command that moves the file.
@@ -178,12 +179,13 @@ synopsis_model: cheap         # optional: a model or an alias. The default is th
 - **G3.** A guardrail that throws an error blocks. It does not allow by accident.
 - **G4.** After `max_blocks` consecutive blocks on `stop`, the session ends as failed. The default is 3. An interactive session shows the guardrail that fails. A worker escalates the ticket.
 - **G5.** A guardrail can keep state for the duration of a session.
-- **G6.** All `stop` guardrails run, and the agent receives all reasons in one message.
+- **G6.** All `stop` guardrails with the same priority run, and the agent receives all reasons in one message.
 - **G7.** `asm guardrails install` installs the dependencies of the guardrails after confirmation. `asm guardrails prune` offers to delete dependencies that no guardrail needs. The tool deletes only dependencies that it installed.
 - **G8.** A built-in guardrail names its own packages. An entry in `dependencies` replaces the built-in entry for the same package. A package with a wrong version is missing.
 - **G9.** The start of a session, a worker or a squad checks the packages of the guardrails that it uses. With a terminal, the tool asks and installs them. Without a terminal, the start stops, and the message names the command.
 - **G10.** The tool lists the Python packages that it installed in the dependency group `guardrails` of `pyproject.toml`. It changes no other value of the file.
 - **G11.** An entry in `guardrails` is a name, or `use` with an optional `name` and `options`. These options replace those of `guardrail.yml`. A session can use one guardrail more than one time with different names.
+- **G12.** `priority` is a whole number in an entry of `guardrails` or in `guardrail.yml`. The entry has priority over the file, and the default is 0. On each hook, the lowest number runs first. After a failure, guardrails with a higher number do not run, and they keep their number of blocks. `protected-files` always runs first and accepts no `priority`.
 
 | Built-in guardrail | Behaviour |
 | --- | --- |

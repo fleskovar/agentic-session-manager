@@ -189,10 +189,11 @@ The hook runs only for the main agent. A sub-agent has a `parentID`, and the mai
 
 `GuardrailEngine.stop` counts consecutive blocks for each guardrail. After `max_blocks`, it asks the agent for a short report and then permits the end. The session has failed, and the exit code is 1.
 
-Three rules make this safe:
+Four rules make this safe:
 
 - An error in a guardrail blocks (`#check`). It does not allow by accident.
-- `protected-files` runs first, so the other guardrails check the restored files.
+- `protected-files` runs first, so the other guardrails check the restored files. `inRunningOrder` in `src/domain/guardrail.ts` sorts the others by `priority`.
+- A guardrail does not run after the failure of one with a lower `priority` (`#mustWait`). It keeps its number of blocks. If not, an agent that breaks one check while it corrects the other would never reach `max_blocks`.
 - An unattended session fails if the `stop` guardrails did not run (`guardrailFailures`). The hook is experimental, and a new OpenCode version might not have it.
 
 ### The built-in guardrails

@@ -301,7 +301,11 @@ guardrails:
 asm session guardrails writer
 ```
 
-**Check:** the list shows `changelog`, `syntax` and `license`. [Options in a session type](../features/guardrails/session-options.md) explains the keys.
+**Check:** the list shows `changelog`, `syntax` and `license`, each one with its hook `stop`.
+
+**Set the order.** Add `priority: 1` to the entry `license`, before `options`. The guardrail then runs only when the other two pass. Print the list again.
+
+**Check:** the line of `license` shows `stop (priority 1)`. [Options in a session type](../features/guardrails/session-options.md) explains the keys.
 
 ## 6. Protect files
 

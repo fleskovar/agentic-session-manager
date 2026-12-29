@@ -34,6 +34,22 @@ describe('guardrail options in a session type', () => {
     })
   })
 
+  // G12
+  test('the priority comes from guardrail.yml, and an entry replaces it', () => {
+    const files = { [guardrailFile('close')]: 'use: command\npriority: 10\noptions: { run: x }\n' }
+    const priorities = load('[close, { use: close, name: early, priority: -5 }, { use: tests, name: late, priority: 7 }, tests]', files).map(({ priority }) => priority)
+    assert.deepEqual(priorities, [10, -5, 7, undefined])
+  })
+
+  // G12
+  test('a wrong priority stops the start, and protected-files accepts none', () => {
+    assert.throws(() => load('[{ use: tests, priority: first }]'), /dev\.session\.yml[^]*guardrails\.0.*priority/)
+    assert.throws(() => load('[{ use: tests, priority: 1.5 }]'), /dev\.session\.yml[^]*guardrails\.0.*priority/)
+    const expected = /"keep".*protected-files.*always runs first.*"priority"/
+    assert.throws(() => load('[{ use: protected-files, name: keep, priority: 5, options: { files: [a] } }]'), expected)
+    assert.throws(() => load('[keep]', { [guardrailFile('keep')]: 'use: protected-files\npriority: 5\noptions: { files: [a] }\n' }), expected)
+  })
+
   test('a built-in check needs no folder, and a folder with its name has priority', () => {
     const [builtIn] = load('[cdec]')
     assert.deepEqual([builtIn?.name, builtIn?.options, builtIn?.hooks], ['cdec', {}, ['start', 'stop']])

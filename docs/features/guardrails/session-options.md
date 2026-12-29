@@ -23,8 +23,35 @@ guardrails:
 | `use` | A folder in `.asm/guardrails`, or a [built-in check](../../guardrails.md). When both have the same name, the tool uses the folder |
 | `name` | The name in the results, in `--guardrails-disable` and in the key `guardrails.disable` of a worker. The default is the value of `use`. It has only letters, digits, `-` and `_` |
 | `options` | Each option replaces the same option of `guardrail.yml`. The other options of the file stay. An option with a group, such as `duplicates`, is replaced as a whole |
+| `priority` | A whole number for the [order](#priority). It replaces the `priority` of `guardrail.yml` |
 
 A flavor, an overrides file and a `route` of a worker accept the same two forms.
+
+## Priority
+
+```yaml
+guardrails:
+  - { use: publish, priority: 10 }   # runs only when tests and lint pass
+  - tests
+  - lint
+```
+
+- On each hook, the lowest number runs first. The default is 0. A number can be negative.
+- Guardrails with the same number run in the order of the list, and all of them run. The agent gets all their reasons in one message.
+- After a failure, guardrails with a higher number do not run. They run when the earlier ones pass. Until then, they keep their number of blocks.
+- A priority compares only the guardrails of one hook. The key `on` in `guardrail.yml` selects the hook. A built-in check selects its hooks itself.
+- `protected-files` always runs first and accepts no `priority`.
+
+To see the hooks and the order, print the guardrails:
+
+```text
+$ asm session guardrails developer
+tests    stop                All tests pass
+lint     stop                The linter finds no error
+publish  stop (priority 10)  Publishes the result
+```
+
+Write `priority` in `guardrail.yml` when the guardrail always needs the same place. `--guardrails-enable` and a worker file give only a name, so they use this value.
 
 ## Behavior
 

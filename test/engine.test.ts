@@ -89,6 +89,48 @@ test('the agent gets the reasons of all guardrails in one message', async () => 
   assert.deepEqual(decision, { verdict: 'block', reason: 'Guardrail "a": first\n\nGuardrail "b": second' })
 })
 
+/** An engine with one guardrail for each entry. Each one writes its name to ran.txt, and blocks while the file <name>.bad exists. */
+async function startOrdered(guardrails: Pick<GuardrailSettings, 'name' | 'priority' | 'maxBlocks'>[]) {
+  const project = createFolder({})
+  const folder = createFolder({})
+  const settings = guardrails.map((guardrail): GuardrailSettings => ({ ...guardrail, use: 'command', hooks: ['stop'], options: { run: `echo ${guardrail.name} >> ran.txt; test ! -e ${guardrail.name}.bad` } }))
+  await GuardrailEngine.start(folder, { project, tools: {}, guardrails: settings })
+  const engine = await GuardrailEngine.load(folder)
+  /** Stops the agent while these guardrails fail, and returns the guardrails that ran. */
+  const stopWith = async (...failing: string[]) => {
+    for (const { name } of guardrails) rmSync(join(project, `${name}.bad`), { force: true })
+    for (const name of failing) writeFileSync(join(project, `${name}.bad`), '')
+    writeFileSync(join(project, 'ran.txt'), '')
+    const decision = await engine.stop('s')
+    return { ran: readFileSync(join(project, 'ran.txt'), 'utf8').trim().split('\n'), reason: isBlocked(decision) ? decision.reason : undefined }
+  }
+  return { stopWith }
+}
+
+// G12
+test('the guardrails of a hook run from the lowest priority to the highest, and equal priorities in the order of the list', async () => {
+  const { stopWith } = await startOrdered([{ name: 'close', priority: 10, maxBlocks: 3 }, { name: 'tests', maxBlocks: 3 }, { name: 'lint', priority: 0, maxBlocks: 3 }, { name: 'format', priority: -1, maxBlocks: 3 }])
+  assert.deepEqual(await stopWith(), { ran: ['format', 'tests', 'lint', 'close'], reason: undefined })
+})
+
+// G12
+test('after a failure, the guardrails with the same priority run, and those with a higher priority do not', async () => {
+  const { stopWith } = await startOrdered([{ name: 'close', priority: 10, maxBlocks: 3 }, { name: 'tests', maxBlocks: 3 }, { name: 'lint', maxBlocks: 3 }])
+  const { ran, reason } = await stopWith('tests', 'close')
+  assert.deepEqual(ran, ['tests', 'lint'])
+  assert.match(reason ?? '', /"tests"/)
+  assert.doesNotMatch(reason ?? '', /"close"/)
+  assert.deepEqual((await stopWith()).ran, ['tests', 'lint', 'close'])
+})
+
+// G4, G12: without this rule, an agent that breaks one check while it corrects the other never reaches the limit.
+test('a guardrail that did not run keeps its number of blocks', async () => {
+  const { stopWith } = await startOrdered([{ name: 'tests', maxBlocks: 1 }, { name: 'close', priority: 1, maxBlocks: 1 }])
+  assert.doesNotMatch((await stopWith('close')).reason ?? '', /maximum number/)
+  assert.doesNotMatch((await stopWith('tests')).reason ?? '', /maximum number/)
+  assert.match((await stopWith('close')).reason ?? '', /maximum number of attempts for: close/)
+})
+
 // G2
 test('a tool guardrail runs only for the tools in its list', async () => {
   const { engine } = await startEngine(ALWAYS_BLOCKS, { hooks: ['before-tool'], onlyTools: ['shell'] })

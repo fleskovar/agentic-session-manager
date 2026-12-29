@@ -6,7 +6,8 @@ A person selects checks that control the agent during a session. A failed check 
 
 - A session type lists its guardrails. An entry is a folder in `.asm/guardrails/` or a built-in check.
 - An entry can have [options](guardrails/session-options.md). One session can use a guardrail more than one time, with different options.
-- `asm session guardrails <name>` prints them. `--guardrails-disable` and `--guardrails-enable` change them for one session.
+- [`priority`](guardrails/session-options.md#priority) sets the order of the guardrails on each hook. A guardrail does not run after the failure of one with a lower number.
+- `asm session guardrails <name>` prints them for each hook, in the order in which they run. `--guardrails-disable` and `--guardrails-enable` change them for one session.
 - `use: command` runs a command on the hook in `on`. An exit code that is not 0 blocks. `fix` runs first.
 - `use: protected-files` restores changed files after each tool call and when the agent stops.
 - `use: coverage-floor`, `python-tests`, `csharp-tests` and `cdec` are described in [Built-in checks](guardrails/built-in-checks.md).
@@ -35,6 +36,7 @@ A person selects checks that control the agent during a session. A failed check 
 - `src/infrastructure/guardrails/` contains no OpenCode type. A different harness must be able to use it.
 - Give each built-in guardrail and each option a text with `.describe()`. Without it, `npm run docs` and `npm test` fail.
 - An error in a guardrail blocks. It never allows.
+- A guardrail that did not run keeps its number of blocks. If not, two checks that fail in turn would never end the session.
 - The event `start` runs before OpenCode starts. OpenCode can load the plugin again during a session, and that must not record changed files as the first state.
 - An unattended session fails when the guardrails did not run.
 - `prune` deletes only packages that the tool added. It must never delete a package of the project.

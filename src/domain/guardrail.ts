@@ -95,7 +95,22 @@ export interface GuardrailSettings {
   /** The tools that start a before-tool or after-tool guardrail. Without a list, all tools do. */
   onlyTools?: string[]
   maxBlocks: number
+  /** The lowest number runs first on each hook. A guardrail does not run after a failure with a lower number. The default is 0. */
+  priority?: number
   options: Record<string, unknown>
+}
+
+/** Restores the files first, so that the other guardrails check the restored files. */
+export const PROTECTED_FILES = 'protected-files'
+
+export function priorityOf({ priority = 0 }: GuardrailSettings): number {
+  return priority
+}
+
+/** The order in which the guardrails of a hook run. */
+export function inRunningOrder<Settings extends GuardrailSettings>(guardrails: readonly Settings[]): Settings[] {
+  const isProtection = ({ use }: Settings) => Number(use === PROTECTED_FILES)
+  return guardrails.toSorted((a, b) => isProtection(b) - isProtection(a) || priorityOf(a) - priorityOf(b))
 }
 
 export interface EngineSettings {
@@ -138,6 +153,8 @@ export interface GuardrailUse {
   name: string
   /** Each option replaces the same option of guardrail.yml. */
   options: Record<string, unknown>
+  /** Replaces the priority of guardrail.yml. */
+  priority?: number
 }
 
 /** An entry of the key "guardrails": the name of a guardrail, or the object form. */

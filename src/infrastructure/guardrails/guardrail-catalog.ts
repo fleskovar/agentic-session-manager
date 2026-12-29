@@ -2,7 +2,7 @@ import { existsSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
-import type { GuardrailChanges, GuardrailDefinition, GuardrailDependencies, GuardrailReference, GuardrailUse } from '../../domain/guardrail.ts'
+import { PROTECTED_FILES, type GuardrailChanges, type GuardrailDefinition, type GuardrailDependencies, type GuardrailReference, type GuardrailUse } from '../../domain/guardrail.ts'
 import { UserError } from '../../domain/user-error.ts'
 import { NpmPackages } from '../packages/npm-packages.ts'
 import { PyprojectFile } from '../packages/pyproject-file.ts'
@@ -26,6 +26,7 @@ const guardrailFile = z.strictObject({
   on: z.union([hook.transform((name) => [name]), z.array(hook).min(1)]).optional(),
   only_tools: z.array(z.string()).optional(),
   max_blocks: z.number().int().min(0).default(3),
+  priority: z.number().int().optional(),
   options: z.record(z.string(), z.unknown()).default({}),
   dependencies: z.strictObject({ python: z.array(z.string()).default([]), npm: z.array(z.string()).default([]) }).prefault({}),
 })
@@ -79,9 +80,13 @@ export class GuardrailCatalog {
     return typeof reference === 'string' ? { use: reference, name: reference, options: {} } : reference
   }
 
-  #read({ use, name, options }: GuardrailUse): GuardrailDefinition {
+  #read({ use, ...entry }: GuardrailUse): GuardrailDefinition {
     const settings = this.names().includes(use) ? this.#readFile(use) : this.#builtIn(use)
-    const definition = { ...settings, name, options: { ...settings.options, ...options } }
+    const definition = { ...settings, ...entry, options: { ...settings.options, ...entry.options } }
+    const { name } = definition
+    if (definition.use === PROTECTED_FILES && definition.priority !== undefined) {
+      throw new UserError(`The guardrail "${name}" uses "${PROTECTED_FILES}", which always runs first. Remove its key "priority".`)
+    }
     const builtIn = BUILT_IN[definition.use]
     if (!builtIn) return definition
     this.#checkOptions(definition, `The guardrail "${name}"`)
@@ -100,13 +105,13 @@ export class GuardrailCatalog {
   #readFile(name: string): GuardrailDefinition {
     const folder = join(this.#project, GUARDRAILS, name)
     const file = join(folder, 'guardrail.yml')
-    const { description, use, on, only_tools, max_blocks, options, dependencies } = readYaml(file, guardrailFile)
+    const { description, use, on, only_tools, max_blocks, options, dependencies, ...order } = readYaml(file, guardrailFile)
     const builtIn = BUILT_IN[use]
     if (builtIn?.hooks && on) throw new UserError(`${file} is not valid:\n  on: "${use}" selects its hooks itself. Remove this key.`)
     if (use === 'command' && on?.includes('start')) throw new UserError(`${file} is not valid:\n  on: "command" does not support "start". Use "setup" in the session type.`)
     const source = builtIn ? use : resolve(folder, use)
     if (!builtIn && !existsSync(source)) throw new UserError(`${file} is not valid:\n  use: ${source} does not exist.`)
-    const definition = { name, description, use: source, hooks: builtIn?.hooks ?? on ?? ['stop'], onlyTools: only_tools, maxBlocks: max_blocks, options, dependencies }
+    const definition = { name, description, use: source, hooks: builtIn?.hooks ?? on ?? ['stop'], onlyTools: only_tools, maxBlocks: max_blocks, options, dependencies, ...order }
     // The commands for the packages read the file without an entry, so its own options must be complete.
     this.#checkOptions(definition, file)
     return definition

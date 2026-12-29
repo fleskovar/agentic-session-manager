@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { ALLOW, block, isBlocked, StartEvent, StopEvent, ToolEvent, type EngineOutcome, type EngineSettings, type Guardrail, type GuardrailEvent, type GuardrailFailure, type GuardrailResult, type GuardrailSettings } from '../domain/guardrail.ts'
+import { ALLOW, block, inRunningOrder, isBlocked, priorityOf, StartEvent, StopEvent, ToolEvent, type EngineOutcome, type EngineSettings, type Guardrail, type GuardrailEvent, type GuardrailFailure, type GuardrailResult, type GuardrailSettings } from '../domain/guardrail.ts'
 import { BUILT_IN } from '../infrastructure/guardrails/registry.ts'
 import { runCommand } from '../infrastructure/guardrails/run-command.ts'
 
@@ -33,9 +33,7 @@ export class GuardrailEngine {
   static async load(folder: string): Promise<GuardrailEngine> {
     const settings = JSON.parse(readFileSync(join(folder, 'settings.json'), 'utf8')) as EngineSettings
     const guardrails = await Promise.all(settings.guardrails.map((guardrail) => loadGuardrail(folder, guardrail)))
-    // Protected files come first, so that the other guardrails check the restored files.
-    guardrails.sort((a, b) => Number(b.use === 'protected-files') - Number(a.use === 'protected-files'))
-    return new GuardrailEngine(folder, settings, guardrails)
+    return new GuardrailEngine(folder, settings, inRunningOrder(guardrails))
   }
 
   private constructor(folder: string, settings: EngineSettings, guardrails: LoadedGuardrail[]) {
@@ -55,7 +53,10 @@ export class GuardrailEngine {
 
     const failures = await this.#run(new StopEvent())
     const failed = new Set(failures.map(({ name }) => name))
-    for (const { name } of this.#guardrails) {
+    for (const guardrail of this.#guardrails) {
+      // Its last result stays valid, because it did not run.
+      if (this.#mustWait(guardrail, failures)) continue
+      const { name } = guardrail
       const key = `${session} ${name}`
       this.#consecutiveBlocks.set(key, failed.has(name) ? (this.#consecutiveBlocks.get(key) ?? 0) + 1 : 0)
     }
@@ -88,6 +89,7 @@ export class GuardrailEngine {
     const applicable = this.#guardrails.filter((guardrail) => event.starts(guardrail))
     // One at a time: a guardrail can change files that the next one reads.
     for (const guardrail of applicable) {
+      if (this.#mustWait(guardrail, failures)) continue
       const result = await this.#check(guardrail, event)
       if (isBlocked(result)) failures.push({ name: guardrail.name, reason: result.reason })
       const counts = (this.#outcome.counts[guardrail.name] ??= { allow: 0, block: 0 })
@@ -95,6 +97,12 @@ export class GuardrailEngine {
     }
     if (applicable.length > 0) this.#saveOutcome({})
     return failures
+  }
+
+  /** True after the failure of a guardrail with a lower priority. */
+  #mustWait(guardrail: LoadedGuardrail, failures: readonly GuardrailFailure[]): boolean {
+    const failed = new Set(failures.map(({ name }) => name))
+    return this.#guardrails.some((other) => failed.has(other.name) && priorityOf(other) < priorityOf(guardrail))
   }
 
   async #check(guardrail: LoadedGuardrail, event: GuardrailEvent): Promise<GuardrailResult> {

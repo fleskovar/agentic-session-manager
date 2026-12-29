@@ -50,6 +50,7 @@ const guardrailUse = z.strictObject({
   use: z.string(),
   name: z.string().regex(/^\w[\w-]*$/).optional(),
   options: z.record(z.string(), z.unknown()).default({}),
+  priority: z.number().int().optional(),
 }).transform(({ name, ...entry }) => ({ ...entry, name: name ?? entry.use }))
 
 const autonomy = z.enum(AUTONOMIES)
@@ -68,7 +69,7 @@ const sessionLayer = z.strictObject({
   mcp: z.array(z.union([z.string(), z.record(z.string(), z.unknown())])).default([]),
   permissions: z.array(permissionRule).default([]),
   setup: z.array(z.string()).default([]),
-  guardrails: z.array(z.union([z.string(), guardrailUse], 'write the name of a guardrail, or an entry with the key "use". Its "name" has only letters, digits, "-" and "_"')).default([]),
+  guardrails: z.array(z.union([z.string(), guardrailUse], 'write the name of a guardrail, or an entry with the key "use". Its "name" has only letters, digits, "-" and "_". Its "priority" is a whole number')).default([]),
 })
 
 const sessionSettings = sessionLayer.extend({

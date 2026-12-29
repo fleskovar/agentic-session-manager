@@ -10,7 +10,7 @@ import { SkillPackage } from '../application/skill-package.ts'
 import { SquadRunner } from '../application/squad-runner.ts'
 import { runWorker } from '../application/worker.ts'
 import { createWorktree, findSettings, findWorktree, mainProjectFolder, workspaceFolder } from '../application/worktree.ts'
-import type { GuardrailReference } from '../domain/guardrail.ts'
+import { inRunningOrder, priorityOf, type GuardrailReference, type GuardrailSettings, type Hook } from '../domain/guardrail.ts'
 import type { Interviewer, Person } from '../domain/interviewer.ts'
 import type { SessionResult, SessionType } from '../domain/session.ts'
 import { SessionReference } from '../domain/session-reference.ts'
@@ -35,7 +35,7 @@ import { WorkerInterview } from './worker-interview.ts'
 
 const USAGE = `Usage
   asm session list                      Print the session types of the project
-  asm session guardrails <name>         Print the guardrails of a session type
+  asm session guardrails <name>         Print the guardrails of a session type for each hook, in the order in which they run
   asm session templates                 Print the ready-made session types
   asm session add [name...]             Copy ready-made session types and their guardrails into the project, to change them.
                                         Without a name, select one from a list
@@ -367,8 +367,19 @@ function flavorsText({ flavors }: SessionType): string {
   return Object.keys(flavors).map((name) => `+${name}`).join(' ')
 }
 
+const HOOKS: Hook[] = ['start', 'before-tool', 'after-tool', 'stop']
+
+/** Prints one line for each hook of a guardrail, because a priority compares only the guardrails of one hook. */
 function printGuardrails(project: string, references: GuardrailReference[]): void {
-  printTable(new GuardrailCatalog(project).load(references).map(({ name, hooks, description }) => [name, hooks.join(','), description]))
+  const guardrails = inRunningOrder(new GuardrailCatalog(project).load(references))
+  printTable(HOOKS.flatMap((hook) => guardrails
+    .filter(({ hooks }) => hooks.includes(hook))
+    .map((guardrail) => [guardrail.name, hookText(hook, guardrail), guardrail.description])))
+}
+
+function hookText(hook: Hook, guardrail: GuardrailSettings): string {
+  const priority = priorityOf(guardrail)
+  return priority === 0 ? hook : `${hook} (priority ${priority})`
 }
 
 function printTable(rows: string[][]): void {
