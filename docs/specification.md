@@ -80,7 +80,7 @@ flavors:                      # settings that a session adds only when a person 
 
 ```yaml
 use: command                  # a built-in guardrail, or ./guardrail.ts
-on: stop                      # stop | before-tool | after-tool
+on: stop                      # start | stop | before-tool | after-tool
 max_blocks: 3
 priority: 0                   # the lowest number runs first on each hook
 options:
@@ -222,6 +222,7 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 - **W20.** The agent of a worker does not have the tool `question`, because nobody can answer.
 - **W21.** Only the main agent can declare the result. A sub-agent gets an error.
 - **W22.** The `lpm` commands of an agent have the identity of its worker file or of its squad file.
+- **W23.** The `setup` commands and the guardrails of a worker get the id of the ticket in `ASM_TICKET`. The ready-made guardrails `ticket-start`, `ticket-done` and `review-done` use it. They record the start of the work, check the conditions of the ticket with `lpm`, and close it after all other guardrails pass. They do nothing in a session without a ticket or without a board.
 
 ### 5.3.1 Autonomy
 

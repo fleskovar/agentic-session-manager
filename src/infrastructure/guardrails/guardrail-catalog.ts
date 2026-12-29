@@ -108,7 +108,6 @@ export class GuardrailCatalog {
     const { description, use, on, only_tools, max_blocks, options, dependencies, ...order } = readYaml(file, guardrailFile)
     const builtIn = BUILT_IN[use]
     if (builtIn?.hooks && on) throw new UserError(`${file} is not valid:\n  on: "${use}" selects its hooks itself. Remove this key.`)
-    if (use === 'command' && on?.includes('start')) throw new UserError(`${file} is not valid:\n  on: "command" does not support "start". Use "setup" in the session type.`)
     const source = builtIn ? use : resolve(folder, use)
     if (!builtIn && !existsSync(source)) throw new UserError(`${file} is not valid:\n  use: ${source} does not exist.`)
     const definition = { name, description, use: source, hooks: builtIn?.hooks ?? on ?? ['stop'], onlyTools: only_tools, maxBlocks: max_blocks, options, dependencies, ...order }

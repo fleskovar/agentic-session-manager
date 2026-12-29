@@ -1,0 +1,10 @@
+description: The conditions of the reviewed feature pass, and the feature closes
+# A feature with a correction ticket is not in review now. It stays open, and the reviewer can finish.
+use: command
+priority: 10                # only after all other guardrails pass
+options:
+  run: |
+    if [ -z "$ASM_TICKET" ] || [ -z "$LPM_BOARD_PATH" ]; then exit 0; fi
+    if ! lpm task current | grep "$ASM_TICKET " | grep -q in_review; then exit 0; fi
+    lpm conditions approve "$ASM_TICKET"
+    lpm task done "$ASM_TICKET"

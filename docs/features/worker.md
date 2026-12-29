@@ -22,6 +22,7 @@ A person starts a worker, and the worker does the tickets of a queue with no per
 - `board` names the folder with the light-plan board. It has priority over the board of the session type. The provider and the agent use the same board. The [session](agent-sessions.md) document has the defaults.
 - A route cannot change the board.
 - The `lpm` commands of the agent, of the guardrails and of `setup` have the identity of the worker, in `LPM_USER`.
+- The `setup` commands and the guardrails get the id of the ticket in `ASM_TICKET`. A session of a person does not have it.
 - `route` changes session settings for tickets with matching metadata, for example `when: { type: bug }`. Each key in `set` replaces the full value, so `set: { opencode: ... }` must repeat the other OpenCode settings.
 
 ## Result of a ticket
@@ -38,6 +39,24 @@ A ticket closes only after its agent declares the result. An answer in the chat,
 - When a `stop` guardrail blocks, the agent continues and must declare the result again.
 - Only the main agent can declare the result. A sub-agent gets an error.
 - The agent does not have the tool `question` of OpenCode, because nobody can answer.
+
+## Conditions of a ticket
+
+A ticket on a light-plan board can have conditions, for example a file that must change or a command that must pass. Three ready-made guardrails check them. `asm` does not read the conditions. It only runs the commands in the files `guardrail.yml`.
+
+| Guardrail | Hook | Work |
+| --- | --- | --- |
+| `ticket-start` | `start` | Records the start of the work. Conditions such as "this file changes" compare with it. Each attempt has a new start |
+| `ticket-done` | `stop`, priority 10 | Checks the conditions with `lpm task done`. When they pass, `lpm` closes the ticket. When one fails, the agent gets the report and continues |
+| `review-done` | `stop`, priority 10 | Does the same for a feature in review. A feature with a correction ticket stays open |
+
+- `developer`, `senior-developer`, `bug-fixer` and `software-architect` use the first two. `supervisor` uses `review-done`.
+- Because of the [priority](guardrails/session-options.md#priority), a ticket closes only after all other guardrails pass.
+- The commands of the conditions run without an approval by a person. `lpm conditions approve` in the two files does this. Remove that line to approve them yourself.
+- The agent cannot run `lpm task done` or change conditions. The `permissions` of the session types deny it.
+- `lpm` 0.1.16 or later has conditions. An earlier version closes the ticket without a check.
+- Without a ticket or a board, the guardrails do nothing.
+- A project that copied its session types earlier does not get these guardrails. Copy the three folders from `templates/.asm/guardrails`, and add the names to `guardrails`.
 
 ## Reviews
 
@@ -98,7 +117,9 @@ Both settings are optional. Without them, the worker has no limit.
 - The limit `max_turns` goes to a person and not to the next agent, because an agent would only take another turn.
 - A review goes only to its assignee, because a finished review approves the work of other agents.
 - A ticket stays in progress when the worker process is killed. A person must return it to the queue.
-- Board actions that `lpm` fires do not run at the time of a change by the provider.
+- `ticket-done` closes the ticket before the commit. If the commit then fails, the ticket is done, and the worker stops with an error. A person must correct it.
+- Board actions that `lpm` fires do not run at the time of a change by the provider. Actions on the status `done` run when `ticket-done` closes the ticket.
+- `asm` contains no code for conditions. A different tool can use the same hooks and `ASM_TICKET`.
 
 ## Related
 

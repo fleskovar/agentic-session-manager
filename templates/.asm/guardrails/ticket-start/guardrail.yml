@@ -1,0 +1,11 @@
+description: The board knows when the work on the ticket started
+# The conditions of a ticket compare with this start, for example "docs/guide.md must change".
+# Only a worker sets ASM_TICKET. Without it, or without a board, there is nothing to do.
+use: command
+on: start
+options:
+  run: |
+    if [ -z "$ASM_TICKET" ] || [ -z "$LPM_BOARD_PATH" ]; then exit 0; fi
+    lpm conditions approve "$ASM_TICKET"
+    lpm conditions begin "$ASM_TICKET" --replace
+    lpm task start "$ASM_TICKET"

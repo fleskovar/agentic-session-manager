@@ -107,4 +107,7 @@ The tool copies these guardrails into your project with the session types that u
 | --- | --- | --- | --- |
 | [`published`](../templates/.asm/guardrails/published/guardrail.yml) | Each commit that the supervisor reviewed is in main | `command` | `supervisor` |
 | [`read-only`](../templates/.asm/guardrails/read-only/guardrail.yml) | The supervisor changed no file | `command` | `supervisor` |
+| [`review-done`](../templates/.asm/guardrails/review-done/guardrail.yml) | The conditions of the reviewed feature pass, and the feature closes | `command` | `supervisor` |
 | [`tests`](../templates/.asm/guardrails/tests/guardrail.yml) | The tests and the checks of the project pass | `command` | `bug-fixer`, `developer`, `senior-developer` |
+| [`ticket-done`](../templates/.asm/guardrails/ticket-done/guardrail.yml) | The conditions of the ticket pass, and the ticket closes | `command` | `bug-fixer`, `developer`, `senior-developer`, `software-architect` |
+| [`ticket-start`](../templates/.asm/guardrails/ticket-start/guardrail.yml) | The board knows when the work on the ticket started | `command` | `bug-fixer`, `developer`, `senior-developer`, `software-architect` |

@@ -18,9 +18,13 @@ apm_commands: [asm apm install]             # the skills of asm, for example to 
 permissions:
   - { action: shell, resource: "git push *", effect: deny }
   - { action: shell, resource: "gh *", effect: deny }
+  # In a worker, the guardrail ticket-done closes the ticket. The agent must not change the conditions of its own work.
+  - { action: shell, resource: "lpm task done*", effect: deny }
+  - { action: shell, resource: "lpm conditions *", effect: deny }
+  - { action: shell, resource: "lpm conditions check*", effect: allow }
 setup:
   - if [ -f .git ]; then git fetch --quiet origin && git merge --quiet --ff-only origin/main || true; fi
-guardrails: [tests]
+guardrails: [ticket-start, tests, ticket-done]
 flavors:                                      # select them after the name, for example bug-fixer+csharp+game-dev
   python:
     description: Python code

@@ -8,7 +8,7 @@ A person selects checks that control the agent during a session. A failed check 
 - An entry can have [options](guardrails/session-options.md). One session can use a guardrail more than one time, with different options.
 - [`priority`](guardrails/session-options.md#priority) sets the order of the guardrails on each hook. A guardrail does not run after the failure of one with a lower number.
 - `asm session guardrails <name>` prints them for each hook, in the order in which they run. `--guardrails-disable` and `--guardrails-enable` change them for one session.
-- `use: command` runs a command on the hook in `on`. An exit code that is not 0 blocks. `fix` runs first.
+- `use: command` runs a command on the hook in `on`. On `start`, it runs after the `setup` commands, and a failure stops the start. An exit code that is not 0 blocks. `fix` runs first.
 - `use: protected-files` restores changed files after each tool call and when the agent stops.
 - `use: coverage-floor`, `python-tests`, `csharp-tests` and `cdec` are described in [Built-in checks](guardrails/built-in-checks.md).
 - The tool checks the [packages](guardrails/packages.md) of the guardrails when a session, a worker or a squad starts, and offers to install what is missing.

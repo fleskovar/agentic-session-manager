@@ -185,6 +185,8 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
     const timeout = AbortSignal.timeout(worker.ticket_timeout)
     const signal = AbortSignal.any([interrupt.signal, timeout])
     let start = repository.state()
+    // For the setup commands and the guardrails. Only a session of a worker has a ticket.
+    process.env.ASM_TICKET = ticket.id
     try {
       const { sessionType, guardrails } = prepare(ticket)
       runSetupCommands(sessionType.setup, project)

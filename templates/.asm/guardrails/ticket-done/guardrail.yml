@@ -1,0 +1,9 @@
+description: The conditions of the ticket pass, and the ticket closes
+# lpm checks the conditions, and closes the ticket only when all of them pass.
+use: command
+priority: 10                # only after all other guardrails pass
+options:
+  run: |
+    if [ -z "$ASM_TICKET" ] || [ -z "$LPM_BOARD_PATH" ]; then exit 0; fi
+    lpm conditions approve "$ASM_TICKET"
+    lpm task done "$ASM_TICKET"

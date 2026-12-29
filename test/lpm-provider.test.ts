@@ -4,6 +4,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import { cpSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
+import { parse } from 'yaml'
 import { startFakeModel, type FakeModel } from './fake-model.ts'
 import { createSessionProject } from './session-project.ts'
 import { createFolder } from './support.ts'
@@ -16,7 +17,7 @@ const LPM = join(ROOT, 'node_modules/.bin/lpm')
 type ProviderResult = { code: number | null; output: any; stderr: string }
 
 const HOME = createFolder({})
-// An agent calls the lpm of this project. A user of the computer can have a different version.
+// The guardrails call the lpm of this project. A user of the computer can have a different version.
 Object.assign(process.env, { LPM_HOME: HOME, PATH: `${dirname(LPM)}:${process.env.PATH}` })
 delete process.env.LPM_USER
 
@@ -361,7 +362,131 @@ describe('lpm provider', { concurrency: 5 }, () => {
   })
 })
 
-function worker(name: string, identity: string, escalate: string): Record<string, string> {
+const HAS_CONDITIONS = runLpm(ROOT, '--help').includes('conditions')
+const needsConditions = { skip: !HAS_CONDITIONS && 'this version of light-plan has no conditions' }
+
+/** The prompt of the fake model that makes a shell guardrail pass on the second attempt. */
+const asksFor = (file: string) => `test -f ${file} || { printf 'WRI%s ${file}' TE; exit 1; }`
+
+// W23. These tests use the ready-made guardrails.
+describe('guardrails that close a ticket', { concurrency: 4 }, () => {
+  /** Junior does T-4 and T-5, and T-5 waits for T-4. Senior reviews the feature T-3. */
+  function createProject(tests: string, body = 'Do the work.', settings = '') {
+    const readyMade = (name: string) => ({ [`.asm/guardrails/${name}/guardrail.yml`]: readFileSync(join(ROOT, `templates/.asm/guardrails/${name}/guardrail.yml`), 'utf8') })
+    const worktree = createSessionProject(model, {
+      settings: `guardrails: [ticket-done, ticket-start, { use: command, name: tests, options: { run: ${JSON.stringify(tests)} } }]\n${settings}`,
+      files: {
+        '.gitignore': '.lpm\n',
+        'docs/guide.md': 'text\n',
+        ...readyMade('ticket-start'), ...readyMade('ticket-done'), ...readyMade('review-done'),
+        ...worker('junior', 'RS-1', '{ to: RS-3, kind: person }'),
+        ...worker('senior', 'RS-2', '{ to: RS-3, kind: person }', 'guardrails: { disable: [ticket-start, ticket-done], enable: [review-done] }\n'),
+      },
+    })
+    const { project, git, agent } = worktree
+    const board = createBoard(project)
+    const lpm = (...args: string[]) => runLpm(project, ...args)
+    const setBody = (id: string, text: string) => lpm('set', id, '--body-file', join(createFolder({ 'body.md': `${text}\n` }), 'body.md'))
+    setBody('T-4', body)
+    lpm('link', 'T-5', '--depends-on', 'T-4')
+    lpm('move', 'T-3', '--assignee', 'RS-2')
+    git('add', '--all')
+    git('commit', '--quiet', '--message', 'start')
+    const work = async (name: string) => {
+      const result = await agent('run', name)
+      assert.equal(result.code, 0, result.stderr)
+    }
+    return { ...worktree, ...board, lpm, setBody, work }
+  }
+
+  test('the ticket closes after the other guardrails pass, and the next ticket starts', async () => {
+    const { work, issue, comments, git } = createProject(asksFor('ok.txt'))
+    await work('junior')
+    assert.deepEqual([issue('T-4').status, issue('T-5').status], ['done', 'done'])
+    assert.equal(comments('T-4').length, 1)
+    assert.match(git('log', '--format=%s'), /^T-4: First$/m)
+  })
+
+  test('the ticket stays open while another guardrail fails', async () => {
+    const { work, issue } = createProject('exit 1')
+    await work('junior')
+    const { status, flag, assignee } = issue('T-4')
+    assert.deepEqual({ status, flag, assignee }, { status: 'in_progress', flag: 'help', assignee: 'RS-3' })
+    assert.equal(issue('T-5').status, 'ready')
+  })
+
+  test('a session of a person does not close the ticket of that person', async () => {
+    const { project, issue, run, lpm } = createProject('true')
+    lpm('me', 'RS-1')
+    lpm('task', 'start', 'T-4')
+    const result = await run('hello')
+    assert.equal(result.code, 0, result.stderr)
+    assert.equal(issue('T-4').status, 'in_progress', project)
+  })
+
+  test('an approved review closes the feature', async () => {
+    const { work, issue } = createProject('true')
+    await work('junior')
+    await work('senior')
+    assert.equal(issue('T-3').status, 'done')
+  })
+
+  test('a feature with a correction ticket stays open, and the reviewer can finish', async () => {
+    const { work, issue, setBody } = createProject('true')
+    await work('junior')
+    setBody('T-3', 'RUN lpm new bug Fix --parent T-3 --assignee RS-1 --status ready')
+    await work('senior')
+    assert.deepEqual([issue('T-3').status, issue('T-3').flag, issue('T-3').assignee], ['in_progress', null, 'RS-2'])
+  })
+
+  // The agent must not close its own ticket or change its conditions.
+  for (const [command, isDenied] of [['lpm task done T-4', true], ['lpm conditions rm T-4 note', true], ['lpm conditions check T-4', false]] as const) {
+    test(`the permissions of the ready-made type developer ${isDenied ? 'deny' : 'allow'} "${command}"`, async () => {
+      const { permissions } = parse(readFileSync(join(ROOT, 'templates/.asm/session_types/developer.session.yml'), 'utf8')) as { permissions: object[] }
+      const { work } = createProject('true', `RUN ${command}`, `permissions: ${JSON.stringify(permissions)}\n`)
+      await work('junior')
+      assert.equal(/denied|not allowed|permission/i.test(model.toolResult(command)), isDenied, model.toolResult(command))
+    })
+  }
+
+  test('the agent gets the report of a failed condition and corrects the work', needsConditions, async () => {
+    const { work, issue, lpm, git } = createProject('true')
+    lpm('conditions', 'add', 'T-4', 'note', '--title', 'The note exists', '--run', asksFor('note.txt'))
+    await work('junior')
+    assert.deepEqual([issue('T-4').status, issue('T-5').status], ['done', 'done'])
+    assert.match(git('ls-files'), /^note\.txt$/m)
+    assert.match(lpm('check'), /board is valid/)
+  })
+
+  test('a condition that never passes escalates the ticket', needsConditions, async () => {
+    const { work, issue, comments, lpm } = createProject('true')
+    lpm('conditions', 'add', 'T-4', 'never', '--run', 'false')
+    await work('junior')
+    assert.deepEqual([issue('T-4').status, issue('T-4').flag, issue('T-5').status], ['in_progress', 'help', 'ready'])
+    assert.match(comments('T-4').join('\n'), /ticket-done[^]*FAILED `never`/)
+  })
+
+  test('commits of a setup command are not the work of the ticket', needsConditions, async () => {
+    const { work, issue, lpm } = createProject('true', 'Do the work.', 'setup: ["echo merged >> docs/guide.md && git commit --quiet --all --message merged"]\n')
+    lpm('conditions', 'add', 'T-4', 'guide', '--changed', 'docs/guide.md')
+    await work('junior')
+    assert.deepEqual([issue('T-4').status, issue('T-4').flag], ['in_progress', 'help'])
+  })
+
+  test('a second attempt has a new start, so commits between the attempts do not count', needsConditions, async () => {
+    const { project, work, issue, lpm, git } = createProject('true')
+    lpm('conditions', 'add', 'T-4', 'guide', '--changed', 'docs/guide.md')
+    await work('junior')
+    lpm('flag', 'clear', 'T-4', '--comment', 'Try again.')
+    lpm('move', 'T-4', '--assignee', 'RS-1', '--status', 'ready')
+    writeFileSync(join(project, 'docs/guide.md'), 'a colleague\n')
+    git('commit', '--quiet', '--all', '--message', 'colleague')
+    await work('junior')
+    assert.deepEqual([issue('T-4').status, issue('T-4').flag], ['in_progress', 'help'])
+  })
+})
+
+function worker(name: string, identity: string, escalate: string, more = ''): Record<string, string> {
   return {
     [`.asm/workers/${name}.yml`]: `session_type: dev
 identity: ${identity}
@@ -369,6 +494,6 @@ provider: { command: [asm, provider, lpm] }
 poll_interval: 1s
 idle_timeout: 1s
 escalate: ${escalate}
-`,
+${more}`,
   }
 }

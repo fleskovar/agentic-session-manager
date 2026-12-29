@@ -15,7 +15,7 @@ You need Node 24 or later, `git`, and:
 | `asm` | In the folder of this repository: `npm install`, then `npm link` | All |
 | `apm` | See <https://github.com/microsoft/apm> | All |
 | `claude` | See <https://claude.com/claude-code> | The session types that use Claude Opus |
-| `lpm` | `npm install --global light-plan` | Workers and squads |
+| `lpm` | `npm install --global light-plan`. The conditions of a ticket need version 0.1.16 or later | Workers and squads |
 | `opencode` | `npm install --global @opencode/cli@2.6.7` | To read the full text of an earlier conversation. The sessions use the OpenCode in `asm` |
 | `gh` | See <https://cli.github.com>. Then run `gh auth login` | Squads |
 

@@ -67,7 +67,7 @@ describe('ready-made session types', { concurrency: 4 }, () => {
     const project = createFolder({ 'pyproject.toml': '' })
     const { code, stderr } = await runAgent(project, ['session', 'add', 'developer+python'])
     assert.equal(code, 0, stderr)
-    assert.deepEqual(loadSessionType(project, 'developer').guardrails, ['tests'])
+    assert.deepEqual(loadSessionType(project, 'developer').guardrails, ['ticket-start', 'tests', 'ticket-done'])
     assert.match(String(new GuardrailCatalog(project).load(['tests'])[0]?.options.run), /python3 -m pytest/)
   })
 

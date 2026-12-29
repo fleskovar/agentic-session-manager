@@ -20,8 +20,12 @@ permissions:
   - { action: edit, resource: "docs/*", effect: allow }       # also the folders in docs
   - { action: edit, resource: "*GLOSSARY*.md", effect: allow }   # the skill domain-modeling writes this file
   - { action: shell, resource: "git push *", effect: deny }
+  # In a worker, the guardrail ticket-done closes the ticket. The agent must not change the conditions of its own work.
+  - { action: shell, resource: "lpm task done*", effect: deny }
+  - { action: shell, resource: "lpm conditions *", effect: deny }
+  - { action: shell, resource: "lpm conditions check*", effect: allow }
 setup: []
-guardrails: []                                # this type writes no code
+guardrails: [ticket-start, ticket-done]       # this type writes no code, so it runs no tests
 flavors:                                      # select them after the name, for example software-architect+csharp+game-dev
   python:
     description: Python systems
