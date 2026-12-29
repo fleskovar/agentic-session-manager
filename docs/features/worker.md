@@ -57,6 +57,7 @@ A ticket on a light-plan board can have conditions, for example a file that must
 - Because of the [priority](guardrails/session-options.md#priority), a ticket closes only after all other guardrails pass.
 - The commands of the conditions run without an approval by a person. The provider approves them when it takes the ticket, and the two files approve them again with `lpm conditions approve`.
 - The command of an action needs the approval of a person, because it can do more than a check, for example deploy. Without it, the command does not run, and the ticket goes to a person. A command that somebody adds with `lpm actions add` is approved on that computer.
+- Use the mode `manual`, the default of `lpm`, for a prompt that the agent must get. `lpm` fires an action with the mode `auto` after the next change of any ticket. In a squad, a different agent can make this change and get the prompt.
 - An action that failed does not fire again. The agent gets its output one time.
 - The agent cannot run `lpm task done`, change conditions, or change and approve actions. The `permissions` of the session types deny it.
 - `lpm` 0.1.16 or later has conditions. An earlier version closes the ticket without a check.
@@ -125,7 +126,7 @@ Both settings are optional. Without them, the worker has no limit.
 - A review goes only to its assignee, because a finished review approves the work of other agents.
 - A ticket stays in progress when the worker process is killed. A person must return it to the queue.
 - `ticket-done` closes the ticket before the commit. If the commit then fails, the ticket is done, and the worker stops with an error. A person must correct it.
-- The provider fires no board action, because nobody would read its prompt. Actions on the status `done` with the mode `auto` run when `ticket-done` closes the ticket. The agent does not get their prompts, because its work is complete.
+- The provider and `ticket-start` fire no board action, because nobody would read its prompt. Actions on the status `done` with the mode `auto` run when `ticket-done` closes the ticket. The agent does not get their prompts, because its work is complete.
 - `asm` does not read or check conditions. A different tool can use the same hooks and `ASM_TICKET`.
 - Do not add `light-plan` to `package.json`. A person can use a different work queue, and `asm` must then work without `lpm`.
 

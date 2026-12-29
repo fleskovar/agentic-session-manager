@@ -429,16 +429,19 @@ describe('guardrails that close a ticket', { concurrency: 4, skip: NO_LPM }, () 
   })
 
   // W24
-  test('the agent does the prompt of an action one time, before the ticket closes', async () => {
-    const { work, issue, lpm, git } = createProject('true')
-    lpm('actions', 'add', 'T-4', 'note', '--status', 'in_progress', '--prompt', 'WRITE action-note.txt')
-    await work('junior')
-    assert.equal(issue('T-4').status, 'done')
-    assert.match(git('ls-files'), /^action-note\.txt$/m)
-    assert.equal(lpm('actions', 'show', 'T-4').match(/note  delivered$/gm)?.length, 1)
-  })
+  // lpm fires an action with the mode "auto" at each change of the board, also when a guardrail makes the change.
+  for (const mode of ['manual', 'auto']) {
+    test(`W24: the agent does the prompt of an action with the mode "${mode}" one time, before the ticket closes`, async () => {
+      const { work, issue, lpm, git } = createProject('true')
+      lpm('actions', 'add', 'T-4', 'note', '--mode', mode, '--status', 'in_progress', '--prompt', 'WRITE action-note.txt')
+      await work('junior')
+      assert.equal(issue('T-4').status, 'done')
+      assert.match(git('ls-files'), /^action-note\.txt$/m)
+      assert.equal(lpm('actions', 'show', 'T-4').match(/note  delivered$/gm)?.length, 1)
+    })
+  }
 
-  // lpm fires such an action at each change of the board. Nobody would read a prompt that fires in the provider.
+  // Nobody would read a prompt that fires in the provider.
   test('the provider fires no action with the mode "auto"', async () => {
     const { call, issue, lpm } = createProject('true')
     lpm('actions', 'add', 'T-4', 'note', '--mode', 'auto', '--status', 'in_progress', '--prompt', 'Write a note.')

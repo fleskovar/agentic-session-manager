@@ -6,6 +6,7 @@ on: start
 options:
   run: |
     if [ -z "$ASM_TICKET" ] || [ -z "$LPM_BOARD_PATH" ]; then exit 0; fi
+    export LPM_AUTO_ACTIONS=0   # the agent does not see this output, so "ticket-actions" must fire the actions
     lpm conditions approve "$ASM_TICKET"
     lpm conditions begin "$ASM_TICKET" --replace
     lpm task start "$ASM_TICKET"
