@@ -3,17 +3,18 @@ import { execFileSync } from 'node:child_process'
 import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
-import { parse } from 'yaml'
+import { parse, stringify } from 'yaml'
 import { Templates } from '../src/infrastructure/templates.ts'
 import { startFakeModel, type FakeModel } from './fake-model.ts'
 import { createSessionProject } from './session-project.ts'
-import { createFolder, runAgent } from './support.ts'
+import { createFolder, runAgent, sessionFile } from './support.ts'
 
 // Requirements K3 to K6 of docs/specification.md, with the real apm.
 
 const ROOT = join(import.meta.dirname, '..')
 const PACKAGE = join(ROOT, 'packages/asm')
 const CLI = join(ROOT, 'src/entry/cli.ts')
+const LPM = join(ROOT, 'node_modules/.bin/lpm')
 const SKILL = 'skills/asm-conversations/SKILL.md'
 
 type Manifest = { targets?: string[]; dependencies: { apm: string[] } }
@@ -95,6 +96,33 @@ describe('asm apm', { concurrency: 4 }, () => {
     const without = new Templates().sessionTypes().filter((type) => !type.apm_commands.includes('asm apm install'))
     assert.deepEqual(without.map((type) => type.name), [])
   })
+
+  // K8. The planner package of lpm says that the project uses a board, so only a project with a board gets it.
+  for (const [name, hasBoard, hasLpm, getsPlanner] of [
+    ['product-manager', true, true, true],
+    ['technical-product-manager', true, true, true],
+    ['technical-product-manager', false, true, false],
+    ['technical-product-manager', true, false, false],
+    ['supervisor', true, true, false],
+  ] as const) {
+    test(`K8: ${name} ${hasBoard ? 'with' : 'without'} a board and ${hasLpm ? 'with' : 'without'} lpm gets the skill for conditions${getsPlanner ? ' and the planner package' : ''}`, async () => {
+      const bin = createFolder({ asm: `#!/bin/sh\nexec "${process.execPath}" "${CLI}" "$@"\n` })
+      chmodSync(join(bin, 'asm'), 0o755)
+      symlinkSync(process.execPath, join(bin, 'node'))
+      symlinkSync(execFileSync('which', ['apm'], { encoding: 'utf8' }).trim(), join(bin, 'apm'))
+      if (hasLpm) symlinkSync(LPM, join(bin, 'lpm'))
+      const base = createSessionProject(model)
+      const { opencode } = parse(readFileSync(join(base.project, sessionFile('dev')), 'utf8')) as { opencode: object }
+      writeFileSync(join(base.project, 'fake.yml'), stringify({ model: 'fake/fake', effort: 'high', apm: [], opencode, setup: [], guardrails: [] }))
+      const env = { ...base.env, LPM_HOME: createFolder({}), LPM_BOARD_PATH: '', PATH: `${bin}:/usr/bin:/bin` }
+      if (hasBoard) execFileSync(LPM, ['init', '--template', 'scrum', '--prefix', 'T', '--local', '--no-git'], { cwd: base.project, env: { ...process.env, ...env, PATH: process.env.PATH }, stdio: 'pipe' })
+      const prompt = `prompt-${name}-${hasBoard}-${hasLpm}`
+      const result = await runAgent(base.project, ['session', 'new', name, '--prompt', prompt, '-of', 'fake.yml'], env)
+      assert.equal(result.code, 0, result.stderr)
+      const text = base.sentText(prompt)
+      assert.deepEqual([text.includes('asm-conditions'), text.includes('lpm-planning')], [true, getsPlanner])
+    })
+  }
 
   test('K4: the path starts with "~/" below the home folder, and with "./" in the project', () => {
     const home = createFolder({ 'shop/a.txt': '' })

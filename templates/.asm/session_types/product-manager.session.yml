@@ -9,13 +9,17 @@ instructions: |
   To examine an idea, load the skill grilling. For a requirements document, load the skill prd-development. For stories, load the skill user-story.
   Do not invent a need, a number or a date. Give each story acceptance criteria that are true or false.
   Write the documents in docs/product.
+  To create a ticket on a light-plan board, load the skill asm-conditions before the ticket gets the status ready.
   In your last message, name the decisions, the changed documents and the open questions.
 autonomy: ask                               # ask: asks when a requirement is not clear. auto: decides, and reports each assumption
 apm:
   - fleskovar/agent_assets/packages/product-management
   - fleskovar/agent_assets/packages/product-management-artifacts       # PRDs, user stories and roadmaps
   - fleskovar/agent_assets/packages/dev-flow-plan                      # specifications and tickets
-apm_commands: [asm apm install]             # the skills of asm, for example to look up an earlier conversation
+apm_commands:
+  - asm apm install                         # the skills of asm, for example to look up an earlier conversation
+  # The skills of light-plan for planners. Only for a project with a board, and a computer with lpm.
+  - if [ -n "$LPM_BOARD_PATH" ] && command -v lpm > /dev/null; then lpm apm install --type pm; fi
 permissions:
   - { action: edit, resource: "*", effect: deny }
   - { action: edit, resource: "docs/*", effect: allow }       # also the folders in docs

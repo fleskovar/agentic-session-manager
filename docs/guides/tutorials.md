@@ -879,6 +879,7 @@ ls .claude/skills
 | `asm-conversations` | Find and read an earlier conversation |
 | `asm-set-up-squad` | Create, start, change or correct a squad |
 | `asm-assign-tickets` | Select the member of a squad for a ticket |
+| `asm-conditions` | Write the conditions that a ticket must pass before it closes |
 | `asm-review-feature` | Review a finished feature of a squad |
 | `asm-help-developer` | Answer an agent that asked for help |
 

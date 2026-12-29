@@ -184,6 +184,7 @@ If the architecture shows that a requirement is wrong, change the PRD first.
 | --- | --- |
 | Test the largest risk first | "Which assumption can stop this product? Describe the smallest experiment that tests it." |
 | Divide the PRD into stories | "Write the user stories for the first version to `docs/product/stories.md`. Name the requirement of each story." |
+| Put the stories on a light-plan board | "Create a ticket on the board for each story in `docs/product/stories.md`. Add the conditions that prove its result." This needs `lpm` and a board in the project. Then read the conditions on the board |
 | Compare Fable with a different model | Change `planning` in `.asm/models.yml`, for example to `claude-agent/opus#high`. This model uses your Claude subscription and needs [Claude Code](https://claude.com/claude-code). Then start a new session, and compare the documents and the tokens in `asm stats`. A subscription reports no cost |
 | Build the product | Continue with the [quick start for squads](squad-quick-start.md#3-create-a-squad) |
 

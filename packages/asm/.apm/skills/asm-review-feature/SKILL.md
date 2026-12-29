@@ -13,8 +13,9 @@ Your folder is a git worktree with the newest `main`. The comments of the child 
 2. If there is a conflict, run `git merge --abort`. Request this correction: "Run `git merge origin/main`, correct the files with conflicts, and run `git add` on them. Do not commit."
 3. Read `git diff origin/main`. Compare it with each acceptance criterion of the feature and of its tickets.
 4. Run the tests.
-5. Look for critical work that a developer did, and not the Senior Developer: sign-in, permissions, payments, encryption, parallel work, or the deletion of data. Examine it line by line.
-6. Check that the documents describe the new behaviour.
+5. Run `lpm conditions list <feature id>`. If `lpm` does not know this command, continue with step 6. If the feature has conditions, run `lpm conditions approve <feature id>` and `lpm conditions check <feature id>`. A condition that does not pass needs a correction. If a condition itself is wrong, call `ask_for_help`.
+6. Look for critical work that a developer did, and not the Senior Developer: sign-in, permissions, payments, encryption, parallel work, or the deletion of data. Examine it line by line.
+7. Check that the documents describe the new behaviour.
 
 ## 2. Publish a correct feature
 
@@ -27,7 +28,7 @@ If a command fails, call `ask_for_help` with its output.
 
 ## 3. Request a correction
 
-Do not push. Create one ticket for each problem:
+Do not push. Do not change a condition to publish the feature. Create one ticket for each problem:
 
 1. Write the file, the problem and the expected behaviour in a temporary file.
 2. `lpm new bug "<title>" --parent <feature id>`

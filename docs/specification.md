@@ -283,7 +283,8 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 - **K4.** `apm.yml` records the path of the package in the installed `asm`: with `./` in the project, with `~/` below the home folder, and absolute in other cases. An `asm` in a temporary cache does not install its package.
 - **K5.** An install replaces the package of an `asm` in a different folder. The tool first tries the install in an empty folder, so a failed trial does not change the project.
 - **K6.** `asm apm uninstall` removes the skills and the entry in `apm.yml`. If there is no entry, it stops with exit code 1.
-- **K7.** The package has the skills `asm-set-up-squad`, `asm-assign-tickets`, `asm-review-feature` and `asm-help-developer` for a squad. The ready-made types `supervisor` and `senior-developer` get them with `asm apm install`.
+- **K7.** The package has the skills `asm-set-up-squad`, `asm-assign-tickets`, `asm-conditions`, `asm-review-feature` and `asm-help-developer` for a squad. The ready-made types `supervisor` and `senior-developer` get them with `asm apm install`.
+- **K8.** The ready-made types `product-manager`, `technical-product-manager` and `supervisor` get the skill `asm-conditions`. The two product managers also get the planner package of `lpm`, but only in a project with a board and on a computer with `lpm`.
 
 ### 5.10 Records
 

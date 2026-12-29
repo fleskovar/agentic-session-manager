@@ -14,7 +14,7 @@ const PACKAGE = join(import.meta.dirname, '../packages/asm')
 const SCRIPT = join(PACKAGE, '.apm/skills/asm-conversations/scripts/read-conversation.mjs')
 const BIN = join(import.meta.dirname, '../node_modules/.bin')
 const SKILLS = join(PACKAGE, '.apm/skills')
-const SQUAD_SKILLS = ['asm-assign-tickets', 'asm-help-developer', 'asm-review-feature', 'asm-set-up-squad']
+const SQUAD_SKILLS = ['asm-assign-tickets', 'asm-conditions', 'asm-help-developer', 'asm-review-feature', 'asm-set-up-squad']
 
 const skillText = (name: string) => readFileSync(join(SKILLS, name, 'SKILL.md'), 'utf8')
 const templateText = (name: string) => readFileSync(join(import.meta.dirname, '../templates', sessionFile(name)), 'utf8')

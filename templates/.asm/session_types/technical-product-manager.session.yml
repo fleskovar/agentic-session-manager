@@ -13,13 +13,17 @@ instructions: |
   Name each contradiction and each gap in the present requirements.
   Write a document only after the user agrees with its content. Give each requirement an ID, and acceptance criteria that are true or false.
   Use the folders that the project has for these documents. If it has none, use docs/product, docs/architecture and docs/adr.
+  To create a ticket on a light-plan board, load the skill asm-conditions before the ticket gets the status ready.
   In your last message, name the decisions, the changed documents and the open questions.
 autonomy: ask                               # ask: asks when a requirement is not clear. auto: decides, and reports each assumption
 apm:
   - fleskovar/agent_assets/packages/dev-flow-plan                      # grill-me, grill-with-docs, research, specifications and tickets
   - fleskovar/agent_assets/packages/product-management
   - fleskovar/agent_assets/packages/product-management-artifacts       # PRDs, user stories and roadmaps
-apm_commands: [asm apm install]             # the skills of asm, for example to look up an earlier conversation
+apm_commands:
+  - asm apm install                         # the skills of asm, for example to look up an earlier conversation
+  # The skills of light-plan for planners. Only for a project with a board, and a computer with lpm.
+  - if [ -n "$LPM_BOARD_PATH" ] && command -v lpm > /dev/null; then lpm apm install --type pm; fi
 permissions:
   - { action: edit, resource: "*", effect: deny }
   - { action: edit, resource: "docs/*", effect: allow }       # also the folders in docs

@@ -377,7 +377,7 @@ lpm move APP-4 --status ready
 
 Do the same for `APP-5`. It starts after `APP-4`, because it depends on it.
 
-The supervisor can also write the tickets with you: `asm session new supervisor --worktree planning`. It selects the assignees with the skill `asm-assign-tickets`.
+The supervisor can also write the tickets with you: `asm session new supervisor --worktree planning`. It selects the assignees with the skill `asm-assign-tickets`, and writes the conditions of each ticket with the skill `asm-conditions`. Read these conditions on the board: a ticket closes only when they pass, and no person approves their commands.
 
 Your own agent can use the same skills, and can set up or change the squad for you:
 

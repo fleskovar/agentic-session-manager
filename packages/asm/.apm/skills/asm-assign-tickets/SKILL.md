@@ -77,8 +77,9 @@ For each ticket:
 
 1. Write the body in a temporary file: the goal, acceptance criteria that are true or false, and the tests. A developer needs exact criteria and the names of the files.
 2. `lpm set <id> --body-file <file>`
-3. `lpm comment <id> "Assigned to <member>, because <the row of the table>."`
-4. `lpm move <id> --status ready`. A ticket with a different status does not start.
+3. Add the conditions that prove its result. Load the skill `asm-conditions`.
+4. `lpm comment <id> "Assigned to <member>, because <the row of the table>."`
+5. `lpm move <id> --status ready`. A ticket with a different status does not start.
 
 ## Change the assignee later
 

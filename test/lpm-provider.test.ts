@@ -502,6 +502,17 @@ describe('guardrails that close a ticket', { concurrency: 4 }, () => {
     assert.match(lpm('check'), /board is valid/)
   })
 
+  test('each command in the skill asm-conditions is correct', needsConditions, () => {
+    const { lpm, project } = createProject('true')
+    const text = readFileSync(join(ROOT, 'packages/asm/.apm/skills/asm-conditions/SKILL.md'), 'utf8')
+    const definitions = /```yaml\n([^]*?)```/.exec(text)?.[1] ?? ''
+    writeFileSync(join(project, '.lpm/config.yml'), `${readFileSync(join(project, '.lpm/config.yml'), 'utf8')}\n${definitions}`)
+    const commands = text.match(/^ *lpm conditions add .*$/gm) ?? []
+    assert.ok(commands.length > 3)
+    for (const command of commands) execFileSync('sh', ['-c', command.replaceAll('APP-7', 'T-4')], { cwd: project, stdio: 'pipe' })
+    assert.match(lpm('conditions', 'list', 'T-4'), new RegExp(`${commands.length} conditions`))
+  })
+
   test('a condition that never passes escalates the ticket', needsConditions, async () => {
     const { work, issue, comments, lpm } = createProject('true')
     lpm('conditions', 'add', 'T-4', 'never', '--run', 'false')
@@ -509,6 +520,16 @@ describe('guardrails that close a ticket', { concurrency: 4 }, () => {
     assert.deepEqual([issue('T-4').status, issue('T-4').flag, issue('T-5').status], ['in_progress', 'help', 'ready'])
     assert.match(comments('T-4').join('\n'), /ticket-done[^]*FAILED `never`/)
   })
+
+  for (const [command, status] of [['true', 'done'], ['false', 'in_review']] as const) {
+    test(`a reviewed feature with the condition "${command}" gets the status ${status}`, needsConditions, async () => {
+      const { work, issue, lpm } = createProject('true')
+      lpm('conditions', 'add', 'T-3', 'journey', '--run', command)
+      await work('junior')
+      await work('senior')
+      assert.equal(issue('T-3').status, status)
+    })
+  }
 
   test('commits of a setup command are not the work of the ticket', needsConditions, async () => {
     const { work, issue, lpm } = createProject('true', 'Do the work.', 'setup: ["echo merged >> docs/guide.md && git commit --quiet --all --message merged"]\n')
