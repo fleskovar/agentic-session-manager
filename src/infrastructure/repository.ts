@@ -1,10 +1,13 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { UserError } from '../domain/user-error.ts'
 
 /** The lpm provider changes the board while the agent works, so the board is not a part of the ticket. */
 const WORK = ['--', ':/', ':(exclude,glob)**/.lpm', ':(exclude,glob)**/.lpm/**']
+
+/** This line comes before each path that the tool hides from git. */
+const HIDDEN = '# Added by asm'
 
 /** The state of the project before a ticket. */
 export interface StartState {
@@ -19,8 +22,14 @@ export class Repository {
     this.#folder = folder
   }
 
+  /** The top folder of the checkout, or nothing outside a git repository. */
+  root(): string | undefined {
+    const { status, stdout } = this.#try('rev-parse', '--show-toplevel')
+    return status === 0 ? stdout.trim() : undefined
+  }
+
   requireClean(): void {
-    if (this.#try('rev-parse', '--show-toplevel').status !== 0) throw new UserError(`${this.#folder} is not a git repository. A worker needs one.`)
+    if (this.root() === undefined) throw new UserError(`${this.#folder} is not a git repository. A worker needs one.`)
     if (this.#try('rev-parse', '--verify', 'HEAD').status !== 0) throw new UserError('The repository has no commit. A worker needs one.')
     const changes = this.changes()
     if (changes) throw new UserError(`The project folder has uncommitted changes:\n${changes}\nCommit them, or use --worktree to work in a new worktree.`)
@@ -64,6 +73,35 @@ export class Repository {
       this.#git('switch', '--detach', start.commit)
     }
     return branch
+  }
+
+  /** True if a commit of a branch, or the index, has or had this file. */
+  everTracked(path: string): boolean {
+    return this.#git('ls-files', '--', path) !== '' || this.#git('log', '--all', '--max-count=1', '--format=%h', '--', path) !== ''
+  }
+
+  /** Lets git ignore this path on this computer, in all worktrees. It changes nothing when git ignores the path already. */
+  hide(path: string): void {
+    if (this.#try('check-ignore', '--quiet', path).status === 0) return
+    const file = this.#excludeFile()
+    const text = existsSync(file) ? readFileSync(file, 'utf8') : ''
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, `${text}${text === '' || text.endsWith('\n') ? '' : '\n'}${this.#hiddenLines(path)}`)
+  }
+
+  /** Removes the lines of hide(). A line of the person stays. */
+  show(path: string): void {
+    const file = this.#excludeFile()
+    if (existsSync(file)) writeFileSync(file, readFileSync(file, 'utf8').replace(this.#hiddenLines(path), ''))
+  }
+
+  /** Without the last "/", the pattern also hides a link to a folder. */
+  #hiddenLines(path: string): string {
+    return `${HIDDEN}\n/${this.#git('rev-parse', '--show-prefix')}${path.replace(/\/+$/, '')}\n`
+  }
+
+  #excludeFile(): string {
+    return this.#git('rev-parse', '--path-format=absolute', '--git-path', 'info/exclude')
   }
 
   #commitWork(message: string, ...options: string[]): string | undefined {

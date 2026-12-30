@@ -1,0 +1,345 @@
+import assert from 'node:assert/strict'
+import { execFile, execFileSync } from 'node:child_process'
+import { chmodSync, existsSync, globSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { join } from 'node:path'
+import { describe, test } from 'node:test'
+import { createFolder, runAgent, sessionFile } from './support.ts'
+
+// Requirements H1 to H20 of docs/specification.md, with the real apm.
+
+const SETTINGS = '.claude/settings.local.json'
+const RULES = '.claude/rules/asm-session'
+
+const PACKAGE = {
+  'kit/apm.yml': 'name: kit\nversion: 1.0.0\ndescription: Test package\nincludes: auto\n',
+  'kit/.apm/skills/session-skill/SKILL.md': '---\nname: session-skill\ndescription: A skill of the session. Use when testing.\n---\nHello\n',
+  'kit/.apm/agents/session-agent.agent.md': '---\nname: session-agent\ndescription: An agent of the session.\n---\nHello\n',
+  'kit/.apm/instructions/always.instructions.md': '---\ndescription: Always\n---\nRULE-FOR-ALL [skill](../skills/session-skill/SKILL.md)\n',
+  'kit/.apm/instructions/python.instructions.md': '---\ndescription: Python\napplyTo: "**/*.py"\n---\nRULE-FOR-PYTHON\n',
+}
+const DEV = 'model: anthropic/some-model\ninstructions: TEXT-OF-THE-TYPE\napm: [../../kit]\n'
+const PLAIN = 'model: anthropic/some-model\ninstructions: TEXT-OF-THE-TYPE\n'
+
+interface ProjectOptions {
+  /** The content of the session type "dev". */
+  type?: string
+  files?: Record<string, string>
+  /** The files in the home folder of the person. */
+  home?: Record<string, string>
+  isRepository?: boolean
+}
+
+/** A committed project and an empty home folder, so no test reads or changes the files of the person. */
+function createProject({ type = DEV, files = {}, home = {}, isRepository = true }: ProjectOptions = {}) {
+  const project = createFolder({ ...PACKAGE, [sessionFile('dev')]: type, 'CLAUDE.md': 'PROJECT-TEXT\n', ...files })
+  const homeFolder = createFolder(home)
+  const env: Record<string, string> = { HOME: homeFolder, CLAUDE_CONFIG_DIR: '', GIT_CONFIG_GLOBAL: '/dev/null' }
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: project, env: { ...process.env, ...env }, encoding: 'utf8' })
+  if (isRepository) {
+    git('init', '--quiet', '--initial-branch=main')
+    git('add', '--all')
+    git('-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '--quiet', '--message', 'Start')
+  }
+  const readJson = (path: string) => JSON.parse(readFileSync(path, 'utf8')) as Record<string, any>
+  return {
+    project,
+    home: homeFolder,
+    env,
+    git,
+    asm: (...args: string[]) => runAgent(project, ['claude', 'session', ...args], env),
+    has: (path: string) => existsSync(join(project, path)),
+    read: (path: string) => readFileSync(join(project, path), 'utf8'),
+    write: (path: string, text: string) => writeFileSync(join(project, path), text),
+    settings: () => readJson(join(project, SETTINGS)),
+    state: () => readJson(join(homeFolder, '.claude.json')),
+    /** The files of asm in the home folder. */
+    installed: () => globSync('.asm/claude/**/*', { cwd: homeFolder }),
+  }
+}
+
+/** A folder for PATH with only these programs. A text is the output of a stand-in. */
+function programs(...names: (string | { name: string; output: string })[]): string {
+  const folder = createFolder({})
+  for (const program of ['node', ...names]) {
+    if (typeof program === 'string') {
+      symlinkSync(program === 'node' ? process.execPath : execFileSync('/usr/bin/which', [program], { encoding: 'utf8' }).trim(), join(folder, program))
+    } else {
+      writeFileSync(join(folder, program.name), `#!/bin/sh\necho '${program.output}'\n`)
+      chmodSync(join(folder, program.name), 0o755)
+    }
+  }
+  return folder
+}
+
+describe('asm claude session', { concurrency: 4 }, () => {
+  test('H1, H2, H10, H17, H18: new installs the package outside the project, lists its folder and records its trust', async () => {
+    const { asm, settings, state, git, project, home } = createProject({ home: { '.claude.json': JSON.stringify({ projects: { '/other': { x: 1 } }, theme: 'dark' }) } })
+    const { code, stderr, stdout } = await asm('new', 'dev')
+    assert.equal(code, 0, stderr)
+
+    const [folder] = settings().permissions.additionalDirectories as [string]
+    assert.ok(folder.startsWith(join(home, '.asm/claude/')), folder)
+    assert.ok(existsSync(join(folder, '.claude/skills/session-skill/SKILL.md')))
+    assert.ok(existsSync(join(folder, '.claude/agents/session-agent.md')))
+    assert.deepEqual(state(), { projects: { '/other': { x: 1 }, [folder]: { hasTrustDialogAccepted: true } }, theme: 'dark' })
+    assert.equal(git('status', '--porcelain'), '')
+    assert.ok(!existsSync(join(project, 'apm.yml')))
+    assert.match(stdout + stderr, /dev/)
+    assert.match(stdout + stderr, /new conversation/i)
+  })
+
+  test('H19: the name of the folder with the skills is the name of the session type, because it becomes a prefix', async () => {
+    const { asm, settings } = createProject({ type: `${PLAIN}flavors:\n  python: {}\n` })
+    assert.equal((await asm('new', 'dev+python')).code, 0)
+    assert.match((settings().permissions.additionalDirectories as string[])[0] ?? '', /\/python-dev$/)
+  })
+
+  test('H20: the instructions are in a private folder, with their conditions, and CLAUDE.md stays the same', async () => {
+    const { asm, read, project, git } = createProject()
+    assert.equal((await asm('new', 'dev')).code, 0)
+    const texts = globSync('*.md', { cwd: join(project, RULES) }).map((name) => read(`${RULES}/${name}`))
+    assert.ok(texts.some((text) => text.includes('RULE-FOR-ALL') && !text.includes('paths:')))
+    assert.ok(texts.some((text) => text.includes('RULE-FOR-PYTHON') && text.includes('**/*.py')))
+    const own = texts.find((text) => text.includes('TEXT-OF-THE-TYPE')) ?? ''
+    assert.match(own, /AskUserQuestion/)
+    assert.doesNotMatch(own, /tool `question`/)
+    assert.equal(read('CLAUDE.md'), 'PROJECT-TEXT\n')
+    assert.equal(git('status', '--porcelain'), '')
+  })
+
+  test('H20: a link in the instructions of a package names a file that exists', async () => {
+    const { asm, read } = createProject()
+    assert.equal((await asm('new', 'dev')).code, 0)
+    const [, target = ''] = /\[skill\]\((.+)\)/.exec(read(`${RULES}/always.md`)) ?? []
+    assert.match(readFileSync(target, 'utf8'), /name: session-skill/)
+  })
+
+  test('H5, H10, H11: end puts the settings and the state of the person back, and deletes the files of asm', async () => {
+    const own = { permissions: { allow: ['Bash(ls)'], additionalDirectories: ['/mine'] }, env: { A: '1' } }
+    const state = { projects: { '/other': { hasTrustDialogAccepted: true } } }
+    const project = createProject({ home: { '.claude.json': JSON.stringify(state) } })
+    mkdirSync(join(project.project, '.claude'))
+    project.write(SETTINGS, JSON.stringify(own))
+    const exclude = project.read('.git/info/exclude')
+
+    assert.equal((await project.asm('new', 'dev')).code, 0)
+    assert.notDeepEqual(project.settings(), own)
+    const { code, stderr } = await project.asm('end')
+    assert.equal(code, 0, stderr)
+    assert.deepEqual(project.settings(), own)
+    assert.deepEqual(project.state(), state)
+    assert.ok(!project.has('.claude/rules'))
+    assert.deepEqual(project.installed().filter((path) => path.endsWith('.md') || path.endsWith('.json')), [])
+    assert.equal(project.read('.git/info/exclude'), exclude)
+  })
+
+  test('H5, H11: end leaves no folder .claude in a project that had none', async () => {
+    const { asm, has, git } = createProject({ type: PLAIN })
+    assert.equal((await asm('new', 'dev')).code, 0)
+    assert.equal((await asm('end')).code, 0)
+    assert.ok(!has('.claude'))
+    assert.equal(git('status', '--porcelain', '--ignored'), '')
+  })
+
+  test('H10: git still tracks the skills and the rules of the project', async () => {
+    const files = { '.claude/skills/mine/SKILL.md': 'MINE', '.claude/rules/mine.md': 'MINE' }
+    const { asm, read, write, git } = createProject({ type: PLAIN, files })
+    assert.equal((await asm('new', 'dev')).code, 0)
+    write('.claude/rules/mine.md', 'CHANGED')
+    assert.equal(git('status', '--porcelain').trim(), 'M .claude/rules/mine.md')
+    assert.equal((await asm('end')).code, 0)
+    assert.equal(read('.claude/skills/mine/SKILL.md'), 'MINE')
+    assert.equal(read('.claude/rules/mine.md'), 'CHANGED')
+  })
+
+  test('H10: git still ignores the private settings after end, when the person approved a command during the session', async () => {
+    const { asm, git, settings, write } = createProject({ type: PLAIN })
+    assert.equal((await asm('new', 'dev')).code, 0)
+    write(SETTINGS, JSON.stringify({ permissions: { ...settings().permissions, allow: ['Bash(ls)'] } }))
+    assert.equal((await asm('end')).code, 0)
+    assert.deepEqual(settings(), { permissions: { allow: ['Bash(ls)'] } })
+    assert.equal(git('status', '--porcelain'), '')
+  })
+
+  test('H12: end keeps an entry that the person changed, and names it', async () => {
+    const { asm, settings, write } = createProject({ type: PLAIN })
+    assert.equal((await asm('new', 'dev')).code, 0)
+    write(SETTINGS, JSON.stringify({ permissions: { additionalDirectories: ['/changed'] } }))
+    const { code, stderr } = await asm('end')
+    assert.equal(code, 0, stderr)
+    assert.deepEqual(settings(), { permissions: { additionalDirectories: ['/changed'] } })
+    assert.match(stderr, /permissions\.additionalDirectories/)
+  })
+
+  test('H13: end keeps a copy of a changed and of a new file, and prints the paths', async () => {
+    const { asm, project, settings, has } = createProject()
+    assert.equal((await asm('new', 'dev')).code, 0)
+    const folder = (settings().permissions.additionalDirectories as string[])[0] ?? ''
+    writeFileSync(join(folder, '.claude/skills/session-skill/SKILL.md'), 'MY-CHANGE')
+    writeFileSync(join(project, RULES, 'mine.md'), 'MY-RULE')
+    const { code, stderr } = await asm('end')
+    assert.equal(code, 0, stderr)
+    const copies = [...stderr.matchAll(/^\s*(\/.*\.md)$/gm)].map(([, path = '']) => readFileSync(path, 'utf8'))
+    assert.deepEqual(copies.sort(), ['MY-CHANGE', 'MY-RULE'])
+    assert.ok(!has(RULES))
+    assert.ok(!existsSync(folder))
+  })
+
+  test('H5: end without an active session says so and changes nothing', async () => {
+    const { asm, git, installed } = createProject()
+    const { code, stdout, stderr } = await asm('end')
+    assert.equal(code, 0)
+    assert.match(stdout + stderr, /no .*session/i)
+    assert.equal(git('status', '--porcelain', '--ignored'), '')
+    assert.deepEqual(installed(), [])
+  })
+
+  test('H6: status prints the session type, and reports a missing trust', async () => {
+    const { asm, home } = createProject({ type: PLAIN })
+    assert.match((await asm('status')).stdout, /no .*session/i)
+    assert.equal((await asm('new', 'dev')).code, 0)
+    const active = await asm('status')
+    assert.match(active.stdout, /dev/)
+    assert.doesNotMatch(active.stdout + active.stderr, /trust/i)
+    writeFileSync(join(home, '.claude.json'), '{}')
+    const untrusted = await asm('status')
+    assert.match(untrusted.stdout + untrusted.stderr, /trust/i)
+  })
+
+  test('H40: new names the keys that have no effect', async () => {
+    const { asm } = createProject({ type: `${PLAIN}effort: high\npermission_mode: plan\n` })
+    const { code, stderr } = await asm('new', 'dev')
+    assert.equal(code, 0, stderr)
+    for (const key of ['model', 'effort', 'permission_mode']) assert.match(stderr, new RegExp(`\\b${key}\\b`))
+    assert.doesNotMatch(stderr, /\binstructions\b/)
+  })
+
+  test('H1: an option that has no effect stops the command, because it could change the wrong checkout', async () => {
+    const { asm, has } = createProject({ type: PLAIN })
+    const { code, stderr } = await asm('new', 'dev', '--worktree', 'other')
+    assert.equal(code, 1)
+    assert.match(stderr, /--worktree/)
+    assert.ok(!has('.claude'))
+  })
+
+  test('H10: two worktrees have their own session, and git ignores the files until the last one ends', async () => {
+    const { asm, git, env, project, has } = createProject({ type: PLAIN })
+    const other = join(createFolder({}), 'other')
+    git('worktree', 'add', '--quiet', other)
+    const status = () => execFileSync('git', ['status', '--porcelain'], { cwd: other, encoding: 'utf8' })
+    assert.equal((await asm('new', 'dev')).code, 0)
+    assert.equal((await runAgent(other, ['claude', 'session', 'new', 'dev'], env)).code, 0)
+    assert.equal((await asm('end')).code, 0)
+    assert.ok(!has('.claude'))
+    assert.equal(status(), '')
+    assert.equal((await runAgent(other, ['claude', 'session', 'end'], env)).code, 0)
+    assert.doesNotMatch(readFileSync(join(project, '.git/info/exclude'), 'utf8'), /asm/)
+  })
+
+  test('P2, H10: new adds a ready-made session type to the project', async () => {
+    const { asm, git } = createProject()
+    const { code, stderr } = await asm('new', 'product-manager', '--yes')
+    // The packages of this type are on the internet, so only the copy of the file is certain.
+    assert.ok(code === 0 || /apm/.test(stderr), stderr)
+    assert.match(git('status', '--porcelain'), /product-manager\.session\.yml/)
+  })
+
+  describe('requirements', () => {
+    test('H8: one message names each missing requirement, and no file changes', async () => {
+      const { project, home, env } = createProject({ isRepository: false })
+      const { code, stderr } = await runAgent(project, ['claude', 'session', 'new', 'dev'], { ...env, PATH: programs('git', { name: 'claude', output: '2.1.348 (Claude Code)' }) })
+      assert.equal(code, 1)
+      assert.match(stderr, /git repository/)
+      assert.match(stderr, /2\.1\.349/)
+      assert.match(stderr, /2\.1\.348/)
+      assert.match(stderr, /\bapm\b/)
+      assert.ok(!existsSync(join(project, '.claude')))
+      assert.deepEqual(globSync('**/*', { cwd: home }), [])
+    })
+
+    test('H8: a type without packages needs no apm, and 2.1.349 is sufficient', async () => {
+      const { project, env } = createProject({ type: PLAIN })
+      const { code, stderr } = await runAgent(project, ['claude', 'session', 'new', 'dev'], { ...env, PATH: programs('git', { name: 'claude', output: '2.1.349 (Claude Code)' }) })
+      assert.equal(code, 0, stderr)
+    })
+
+    test('H9: without the command claude, new prints a warning and continues', async () => {
+      const { project, env } = createProject({ type: PLAIN })
+      const { code, stderr } = await runAgent(project, ['claude', 'session', 'new', 'dev'], { ...env, PATH: programs('git') })
+      assert.equal(code, 0, stderr)
+      assert.match(stderr, /version of Claude Code/)
+    })
+
+    test('H8: a settings file that git tracked in the past stops the start', async () => {
+      const { asm, git, has, installed } = createProject({ files: { [SETTINGS]: '{}' } })
+      git('rm', '--quiet', SETTINGS)
+      git('-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '--quiet', '--message', 'Remove')
+      const { code, stderr } = await asm('new', 'dev')
+      assert.equal(code, 1)
+      assert.match(stderr, /settings\.local\.json/)
+      assert.ok(!has('.claude'))
+      assert.deepEqual(installed(), [])
+    })
+
+    test('H14: settings that are not valid JSON, and an own folder asm-session, stop the start', async () => {
+      const { asm, project, read, installed } = createProject()
+      mkdirSync(join(project, RULES), { recursive: true })
+      writeFileSync(join(project, RULES, 'mine.md'), 'MINE')
+      writeFileSync(join(project, SETTINGS), '{ "a": ')
+      const { code, stderr } = await asm('new', 'dev')
+      assert.equal(code, 1)
+      assert.match(stderr, /asm-session/)
+      assert.match(stderr, /settings\.local\.json/)
+      assert.equal(read(SETTINGS), '{ "a": ')
+      assert.equal(read(`${RULES}/mine.md`), 'MINE')
+      assert.deepEqual(installed(), [])
+    })
+  })
+})
+
+const NO_CLAUDE = (() => {
+  try {
+    execFileSync('claude', ['--version'], { stdio: 'pipe' })
+    return false
+  } catch {
+    return 'The program claude is not in the PATH.'
+  }
+})()
+
+test('H17 to H20: the real Claude Code loads the skill, the agent and the instructions of the session', { skip: NO_CLAUDE }, async () => {
+  const project = createProject({ files: { '.claude/skills/session-skill/SKILL.md': '---\nname: session-skill\ndescription: SKILL-OF-THE-PROJECT\n---\nHello\n' } })
+  // Claude Code asks a person about each new project. In a project without this trust, it uses no folder of the settings.
+  writeFileSync(join(project.home, '.claude.json'), JSON.stringify({ projects: { [project.project]: { hasTrustDialogAccepted: true } } }))
+  const requests: string[] = []
+  const server = createServer((request, response) => {
+    let body = ''
+    request.on('data', (part) => { body += part }).on('end', () => {
+      requests.push(body)
+      response.writeHead(400, { 'content-type': 'application/json' }).end('{"type":"error","error":{"type":"invalid_request_error","message":"stand-in"}}')
+    })
+  })
+  await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
+  const ask = () => {
+    requests.length = 0
+    const inherited = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(CLAUDE|ANTHROPIC)/.test(name)))
+    const { HOME = '' } = project.env
+    const env = { ...inherited, HOME, ANTHROPIC_BASE_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, ANTHROPIC_API_KEY: 'x', CLAUDE_CODE_MAX_RETRIES: '0' }
+    return new Promise<string>((resolve) => {
+      execFile('claude', ['-p', 'hello'], { cwd: project.project, env, timeout: 40_000 }, () => resolve(requests.join('\n'))).stdin?.end()
+    })
+  }
+  try {
+    assert.equal((await project.asm('new', 'dev')).code, 0)
+    const during = await ask()
+    for (const text of ['dev:session-skill', 'SKILL-OF-THE-PROJECT', 'session-agent', 'TEXT-OF-THE-TYPE', 'RULE-FOR-ALL', 'PROJECT-TEXT']) assert.ok(during.includes(text), text)
+    assert.ok(!during.includes('RULE-FOR-PYTHON'), 'This rule is only for Python files.')
+    assert.equal((await project.asm('end')).code, 0)
+    const after = await ask()
+    assert.ok(after.includes('SKILL-OF-THE-PROJECT') && after.includes('PROJECT-TEXT'))
+    for (const text of ['dev:session-skill', 'session-agent', 'TEXT-OF-THE-TYPE', 'RULE-FOR-ALL']) assert.ok(!after.includes(text), text)
+  } finally {
+    server.close()
+  }
+})

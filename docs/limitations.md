@@ -15,6 +15,7 @@ The tests run the real OpenCode, `apm`, `git` and `lpm`. A small local server ta
 | Synopses | A scripted model | How well a real cheap model describes a conversation |
 | Costs | A scripted model with a price | The prices of OpenCode for a real model |
 | Pull requests | A local git repository and a stand-in for `gh` | GitHub |
+| Claude Code | The real command `claude` with a stand-in for the model | The window of VS Code |
 | Systems | macOS | Linux and Windows. Windows will probably not work, because the commands use the syntax of a POSIX shell |
 | C# tests | A sample with 4 projects | A large solution with conditions in the project files |
 | Duration | Runs of about 1 minute | A worker or a squad that runs for hours |
@@ -32,4 +33,5 @@ The tests run the real OpenCode, `apm`, `git` and `lpm`. A small local server ta
 - **The cost of a synopsis is not in the statistics.** OpenCode does not report the cost of this request. Thus `asm stats` and `max_cost` do not include it.
 - **The conversation index does not see shell commands.** A document that a command such as `cat` or `sed` opens is not in the lists.
 - **A squad needs an open terminal.** `asm squad up` has no background mode.
-- **One harness and one ready-made provider.** `asm` supports OpenCode and `light-plan`. A provider command of your own can connect a different work queue. `asm squad new` and the ready-made guardrails for tickets need `lpm`.
+- **Claude Code gets only a part of a session type.** `asm claude session new` installs the skills, the sub-agents and the instructions. It does not run guardrails, workers or squads there.
+- **One ready-made provider.** `asm` supports `light-plan`. A provider command of your own can connect a different work queue. `asm squad new` and the ready-made guardrails for tickets need `lpm`.

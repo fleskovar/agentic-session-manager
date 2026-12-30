@@ -1,8 +1,9 @@
 import { spawnSync } from 'node:child_process'
-import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, symlinkSync } from 'node:fs'
+import { cpSync, existsSync, lstatSync, mkdirSync, realpathSync, symlinkSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import type { WorktreeSettings } from '../domain/project.ts'
 import { UserError } from '../domain/user-error.ts'
+import { Repository } from '../infrastructure/repository.ts'
 import { findProject, lookForProject } from '../infrastructure/settings.ts'
 
 export interface WorktreeOptions {
@@ -69,7 +70,8 @@ function prepare({ project, settings, link }: WorktreeOptions, target: string): 
     for (const path of settings.copy) place(project, target, path, (source, destination) => cpSync(source, destination, { recursive: true, verbatimSymlinks: true }))
     for (const path of settings.link) {
       place(project, target, path, symlinkSync)
-      ignoreLink(target, path)
+      // A pattern such as "node_modules/" ignores a folder but not a link, and a worker would commit the link.
+      new Repository(target).hide(path)
     }
   }
   for (const command of [...(link ? [] : settings.install), ...settings.run]) {
@@ -89,16 +91,6 @@ function place(project: string, target: string, path: string, action: (source: s
   if (lstatSync(destination, { throwIfNoEntry: false })) throw new UserError(`Git already put ${path} in the worktree. Remove it from "worktree" in config.yml.`)
   mkdirSync(dirname(destination), { recursive: true })
   action(source, destination)
-}
-
-/** A pattern such as "node_modules/" ignores a folder but not a link, and a worker would commit the link. */
-function ignoreLink(target: string, path: string): void {
-  if (tryGit(target, 'check-ignore', '--quiet', path) !== undefined) return
-  const file = runGit(target, 'rev-parse', '--path-format=absolute', '--git-path', 'info/exclude')
-  const prefix = runGit(target, 'rev-parse', '--show-prefix')
-  const text = existsSync(file) ? readFileSync(file, 'utf8') : ''
-  mkdirSync(dirname(file), { recursive: true })
-  appendFileSync(file, `${text === '' || text.endsWith('\n') ? '' : '\n'}/${prefix}${path.replace(/\/+$/, '')}\n`)
 }
 
 function worktreeRoot({ project, name, settings }: Omit<WorktreeOptions, 'link'>): string {

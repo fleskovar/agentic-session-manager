@@ -14,6 +14,10 @@ export class Apm {
     this.#folder = folder
   }
 
+  isInstalled(): boolean {
+    return spawnSync('apm', ['--version'], { cwd: this.#folder }).error === undefined
+  }
+
   /** Returns the output. A failure of apm is an error with this output. */
   run(...args: string[]): string {
     const { error, status, signal, stdout, stderr } = spawnSync('apm', args, { cwd: this.#folder, encoding: 'utf8' })

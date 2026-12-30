@@ -326,7 +326,7 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 
 ### 5.12 Workspace sessions in Claude Code
 
-Status: planned. No code has these requirements yet.
+Status: in development. H1 to H20 have code, except the guardrails in H1, H6 and H8, and the recovery after a crash in H15. The other requirements have no code yet.
 
 #### Files
 
@@ -334,8 +334,8 @@ Status: planned. No code has these requirements yet.
 | --- | --- |
 | `~/.asm/claude/<checkout>/` | The agent package, the record of all changes, and the state of the guardrails. Only `asm` uses this folder. |
 | `.claude/settings.local.json` | The hooks, the variables and the entry for the folder above. The file is private to the person. |
-| `.claude/rules/asm-session.md` | The instructions of the session type and of its packages. |
-| `.git/info/exclude` | One line, so that git ignores `asm-session.md` on this computer. |
+| `.claude/rules/asm-session/` | The instructions of the session type and of its packages, as one file for each instruction. |
+| `.git/info/exclude` | The folder `asm-session` and a settings file that `asm` created, so that git ignores them on this computer. |
 | `~/.claude.json` | The trust for the folder of the workspace session, and its MCP servers. With `CLAUDE_CONFIG_DIR`, this file is in that folder. |
 
 A session type can have these keys for Claude Code. OpenCode ignores them:
@@ -360,18 +360,17 @@ claude:
   - a git repository
   - a `settings.local.json` that git never tracked
   - Claude Code 2.1.349 or later
-  - `apm` in the `PATH`
-  - `claude` in the `PATH`, when the session type has MCP servers
+  - `apm` in the `PATH`, when the session type has packages or MCP servers
   - the packages of the guardrails, after the question in G9
-- **H9.** Without the command `claude`, `asm` cannot read the version of Claude Code. It then prints a warning and continues, unless the session type has MCP servers.
+- **H9.** Without the command `claude`, `asm` cannot read the version of Claude Code. It then prints a warning and continues.
 
 #### Files of the person
 
 - **H10.** `asm` changes no file that git tracks. `git status` shows no difference after `new` and after `end`. The exceptions are the ready-made files of P2, the packages of G9 and files that `setup` commands write.
 - **H11.** The record has each entry that `asm` adds, and the value that the entry had before. `end` removes only these entries and puts the earlier values back.
 - **H12.** When the person changed an entry of `asm` in the settings, `end` keeps the value of the person and names it.
-- **H13.** When the person changed `asm-session.md` or a file of the agent package, `end` and `new` keep a copy and print its path.
-- **H14.** `new` stops before the first change when `settings.local.json` is not valid JSON, or when the project has its own file `asm-session.md`.
+- **H13.** When the person changed a file in `asm-session` or a file of the agent package, `end` and `new` keep a copy and print its path.
+- **H14.** `new` stops before the first change when `settings.local.json` is not valid JSON, or when the project has its own folder `asm-session`.
 - **H15.** `asm` writes each change in the record before it makes the change. After a crash, the next `new` or `end` first removes the incomplete workspace session. Two commands for one checkout do not run at the same time.
 - **H16.** `asm` writes `~/.claude.json` only while it holds the lock of Claude Code, and it replaces the file in one step. All other values stay the same.
 
@@ -380,8 +379,8 @@ claude:
 - **H17.** `apm` installs the skills and the sub-agents in the folder of the workspace session, with the target `claude`. `apm_commands` run there as in S19.
 - **H18.** `asm` records in `~/.claude.json` that the person trusts this folder. It records no other folder. The person does no step for this. `end` removes the entry.
 - **H19.** A skill of the project stays available when the session has a skill with the same name. The skill of the session then has a prefix.
-- **H20.** `asm-session.md` has the instructions of the packages, of the session type and of its flavors, and the text for `autonomy`. `CLAUDE.md` does not change.
-- **H21.** `asm` registers the MCP servers with `claude mcp add-json`, private to the person and the project. When the person has a server with the same name, that server stays, and `asm` prints a warning.
+- **H20.** The folder `asm-session` has the instructions of the packages, of the session type and of its flavors, and the text for `autonomy`. An instruction for some files, such as `**/*.py`, applies only to these files. `CLAUDE.md` does not change.
+- **H21.** `asm` writes the MCP servers in `~/.claude.json`, private to the person and the project. The command `claude` is not necessary. When the person has a server with the same name, that server stays, and `asm` prints a warning.
 - **H22.** Claude Code shares these servers between all worktrees of a repository. `asm` removes a server only when no workspace session of the repository uses it.
 
 #### Guardrails
@@ -410,7 +409,7 @@ claude:
 #### Permissions and other keys
 
 - **H35.** The last rule in `permissions` that matches a tool call decides. `deny` refuses the call, and `ask` asks the person. `allow` approves nothing: the permission mode of Claude Code then decides.
-- **H36.** The agent cannot start or end a workspace session with `asm`. It cannot edit `settings.local.json`, `asm-session.md`, the folder of the workspace session, or the files of an active guardrail or session type. It can write a new guardrail. This prevents accidents. It is not a sandbox, because a shell command can go around it.
+- **H36.** The agent cannot start or end a workspace session with `asm`. It cannot edit `settings.local.json`, the folder `asm-session`, the folder of the workspace session, or the files of an active guardrail or session type. It can write a new guardrail. This prevents accidents. It is not a sandbox, because a shell command can go around it.
 - **H37.** With `autonomy: auto`, the agent has no tool `AskUserQuestion`.
 - **H38.** `board` sets `LPM_BOARD_PATH`, as in S20 and S21.
 - **H39.** `claude.subagent_model` and `claude.background_model` accept the model names of Claude Code. Aliases of `models.yml` do not apply. A flavor cannot have the key `claude`.

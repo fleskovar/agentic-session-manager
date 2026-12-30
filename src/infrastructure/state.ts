@@ -11,6 +11,10 @@ export function stateFolder(...path: string[]): string {
 }
 
 export function projectStateFolder(project: string): string {
-  const id = createHash('sha256').update(project).digest('hex').slice(0, 12)
-  return stateFolder('projects', `${basename(project)}-${id}`)
+  return stateFolder('projects', folderId(project))
+}
+
+/** A short name for a folder, different for each path. */
+export function folderId(folder: string): string {
+  return `${basename(folder)}-${createHash('sha256').update(folder).digest('hex').slice(0, 12)}`
 }

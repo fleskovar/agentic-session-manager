@@ -30,6 +30,7 @@ import { runLpmProvider } from '../infrastructure/tickets/lpm.ts'
 import { Roster } from '../infrastructure/tickets/roster.ts'
 import { SquadFile } from '../infrastructure/tickets/squad-file.ts'
 import { loadWorker, WORKERS } from '../infrastructure/tickets/worker-file.ts'
+import { ClaudeCommands } from './claude-commands.ts'
 import { Terminal } from './terminal.ts'
 import { WorkerInterview } from './worker-interview.ts'
 
@@ -42,6 +43,10 @@ const USAGE = `Usage
   asm session new [name] [options]      Start OpenCode with a session type of the project. Without a name, select it from
                                         a list. The tool first adds a ready-made type that the project does not have.
                                         Add flavors to the name with "+", for example developer+csharp+game-dev
+  asm claude session new [name]         Use a session type in Claude Code: install its skills, sub-agents and instructions for
+                                        this checkout. It replaces the active one. Then start a new conversation
+  asm claude session end                Remove all that the active session type installed for Claude Code
+  asm claude session status             Print the active session type of this checkout
   asm login <provider>                  Connect or replace the account of a model provider, for example anthropic. The
                                         other commands start this login themselves when an account is missing
   asm worker new <name>                 Create a worker file to fill in. With --interactive, answer questions instead
@@ -200,6 +205,13 @@ async function main(argv: string[]): Promise<number> {
     if (!terminal.isPresent) throw new UserError('A login needs a terminal.')
     await prepareDatabase(OpenCode.path, OpenCode.version)
     await ModelAccount.for(command, new OpenCode(process.env)).connect()
+    return 0
+  }
+  if (group === 'claude' && command === 'session' && (name === 'new' || name === 'end' || name === 'status')) {
+    if (values.worktree !== undefined || values['overrides-file'] !== undefined) throw new UserError('--worktree and --overrides-file have no effect in Claude Code. Run the command in the folder of the worktree, and change the file of the session type.')
+    const claude = new ClaudeCommands(interviewer)
+    if (name === 'new') await claude.start(positionals[3] ?? await terminal.choose('Session type', selectableNames(new ProjectSetup(process.cwd(), interviewer).project)))
+    else await claude[name]()
     return 0
   }
   if (group === 'run' && command) return startWorker(command, values, terminal)

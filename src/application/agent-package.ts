@@ -6,29 +6,44 @@ import type { PackageReference, SessionType } from '../domain/session.ts'
 import { UserError } from '../domain/user-error.ts'
 import { Apm } from '../infrastructure/apm.ts'
 
+/** The coding agent that reads the package. The names are targets of apm. */
+export type Harness = 'opencode' | 'claude'
+
 /** The packages of a session, in its own folder. */
 export class AgentPackage {
   readonly #folder: string
   readonly #sessionType: SessionType
+  readonly #harness: Harness
   readonly #apm: Apm
 
-  constructor(folder: string, sessionType: SessionType) {
+  constructor(folder: string, sessionType: SessionType, harness: Harness = 'opencode') {
     this.#folder = folder
     this.#sessionType = sessionType
+    this.#harness = harness
     this.#apm = new Apm(folder)
+  }
+
+  /** False when the session type has packages and the program apm is absent. */
+  canInstall(): boolean {
+    return this.#isEmpty() || this.#apm.isInstalled()
   }
 
   /** Writes apm.yml, runs the package commands, then runs "apm install" and "apm compile". */
   install(): void {
     const { name, apm, apm_commands, mcp } = this.#sessionType
-    if (apm.length + apm_commands.length + mcp.length === 0) return
+    if (this.#isEmpty()) return
     const dependencies = { apm: apm.map((dependency) => this.#absoluteDependency(dependency)), mcp }
     // A package command, such as "cdec apm install", adds its package to this file and reads the target from it.
-    writeFileSync(join(this.#folder, 'apm.yml'), stringify({ name, version: '1.0.0', targets: ['opencode'], dependencies }))
+    writeFileSync(join(this.#folder, 'apm.yml'), stringify({ name, version: '1.0.0', targets: [this.#harness], dependencies }))
     for (const command of apm_commands) this.#runCommand(command)
-    this.#apm.run('install', '--target', 'opencode')
+    this.#apm.run('install', '--target', this.#harness)
     // "apm install" does not install instructions for OpenCode. "apm compile" writes them to AGENTS.md.
-    if (apm.length + apm_commands.length > 0) this.#apm.run('compile', '--target', 'opencode')
+    if (this.#harness === 'opencode' && apm.length + apm_commands.length > 0) this.#apm.run('compile', '--target', 'opencode')
+  }
+
+  #isEmpty(): boolean {
+    const { apm, apm_commands, mcp } = this.#sessionType
+    return apm.length + apm_commands.length + mcp.length === 0
   }
 
   #runCommand(command: string): void {

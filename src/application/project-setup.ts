@@ -56,7 +56,7 @@ export class ProjectSetup {
    * select flavors. An unknown flavor stops the command before the first copy.
    */
   async addSessionType(text: string): Promise<void> {
-    const { name, guardrails } = this.#findSessionType(text)
+    const { name, guardrails } = this.findSessionType(text)
     if (listSessionTypes(this.project).some((type) => type.name === name)) return
     const needsCommand = guardrails.some((reference) => GuardrailCatalog.toUse(reference).use === TESTS) && !new GuardrailCatalog(this.project).names().includes(TESTS)
     // The question comes first. Without an answer, the project gets no file.
@@ -79,7 +79,7 @@ export class ProjectSetup {
     if (existsSync(join(this.project, SQUADS, `${name}${SQUAD_FILE_END}`))) throw new UserError(`The squad "${name}" exists. Change ${SQUADS}/${name}${SQUAD_FILE_END}, or use a different name.`)
     const references = developers.map((text) => new SessionReference(text))
     if (references.some(({ type }) => type === SENIOR || type === SUPERVISOR)) throw new UserError(`Each squad has a ${SENIOR} and a ${SUPERVISOR} already. Name only the other developers.`)
-    for (const text of developers) this.#findSessionType(text)
+    for (const text of developers) this.findSessionType(text)
     const mainProject = mainProjectFolder(this.project)
     const roster = new Roster(new BoardLocation(mainProject, board).folder)
     const decider = roster.members().find(({ id }) => id === person)
@@ -113,7 +113,7 @@ export class ProjectSetup {
 
   /** The senior developer helps the other developers, so it gets their flavors that its session type also has. */
   #withFlavorsOf(developers: SessionReference[], name: string): string {
-    const { flavors } = this.#findSessionType(name)
+    const { flavors } = this.findSessionType(name)
     const selected = developers.flatMap((developer) => developer.flavors).filter((flavor) => Object.hasOwn(flavors, flavor))
     return new SessionReference([name, ...selected].join('+')).toString()
   }
@@ -136,7 +136,7 @@ export class ProjectSetup {
   }
 
   /** A session type of the project has priority over the ready-made type with the same name. */
-  #findSessionType(text: string): SessionType {
+  findSessionType(text: string): SessionType {
     const reference = new SessionReference(text)
     const types = [...listSessionTypes(this.project), ...this.#templates.sessionTypes()]
     const type = types.find(({ name }) => name === reference.type)
