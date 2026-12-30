@@ -28,6 +28,12 @@ export class Repository {
     return status === 0 ? stdout.trim() : undefined
   }
 
+  /** True in a worktree of "git worktree add". The main checkout and a submodule are not linked worktrees. */
+  isLinkedWorktree(): boolean {
+    const folder = (name: string) => this.#git('rev-parse', '--path-format=absolute', name)
+    return folder('--git-dir') !== folder('--git-common-dir')
+  }
+
   requireClean(): void {
     if (this.root() === undefined) throw new UserError(`${this.#folder} is not a git repository. A worker needs one.`)
     if (this.#try('rev-parse', '--verify', 'HEAD').status !== 0) throw new UserError('The repository has no commit. A worker needs one.')

@@ -28,7 +28,7 @@ export class ClaudeCommands {
     const sessionType = loadSessionType(findSettings(process.cwd()), name)
     for (const message of await this.#session.start(sessionType)) console.error(message)
     console.log(`The session type "${sessionType.reference}" is active for Claude Code in this checkout.`)
-    this.#printVariables()
+    this.#printChanges()
     console.log(NEW_CONVERSATION)
   }
 
@@ -41,11 +41,14 @@ export class ClaudeCommands {
   status(): void {
     const active = this.#session.active()
     console.log(active ? `Session type: ${active.sessionType}` : NO_SESSION)
-    this.#printVariables()
+    this.#printChanges()
     for (const problem of this.#session.problems()) console.log(problem)
   }
 
-  #printVariables(): void {
+  /** The parts of the session that the files of the project do not show. */
+  #printChanges(): void {
+    const servers = this.#session.servers()
+    if (servers.length > 0) console.log(`  MCP servers in all worktrees of this repository: ${servers.join(', ')}`)
     for (const [name, value] of Object.entries(this.#session.variables())) console.log(`  ${name}=${value}`)
   }
 }

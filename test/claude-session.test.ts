@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import { createFolder, runAgent, sessionFile } from './support.ts'
 
-// Requirements H1 to H20 of docs/specification.md, with the real apm.
+// Requirements H1 to H22 of docs/specification.md, with the real apm.
 
 const SETTINGS = '.claude/settings.local.json'
 const RULES = '.claude/rules/asm-session'
@@ -19,6 +19,11 @@ const PACKAGE = {
   'kit/.apm/instructions/always.instructions.md': '---\ndescription: Always\n---\nRULE-FOR-ALL [skill](../skills/session-skill/SKILL.md)\n',
   'kit/.apm/instructions/python.instructions.md': '---\ndescription: Python\napplyTo: "**/*.py"\n---\nRULE-FOR-PYTHON\n',
 }
+/** A server that a session type describes, and its form in the files of Claude Code. */
+const mcpServer = (name: string, command: string) => ({
+  setting: `{ name: ${name}, registry: false, transport: stdio, command: ${command}, args: [serve], env: { TOKEN: "\${MY_TOKEN}" } }`,
+  entry: { type: 'stdio', command, args: ['serve'], env: { TOKEN: '${MY_TOKEN}' } },
+})
 const DEV = 'model: anthropic/some-model\ninstructions: TEXT-OF-THE-TYPE\napm: [../../kit]\n'
 const PLAIN = 'model: anthropic/some-model\ninstructions: TEXT-OF-THE-TYPE\n'
 
@@ -232,6 +237,109 @@ describe('asm claude session', { concurrency: 4 }, () => {
     assert.match((await asm('status')).stdout, /CLAUDE_CODE_SUBAGENT_MODEL=haiku/)
   })
 
+  describe('MCP servers', { concurrency: 4 }, () => {
+    const tracker = mcpServer('tracker', 'tracker-program')
+    const search = mcpServer('search', 'search-program')
+    const types = { [sessionFile('both')]: `${PLAIN}mcp: [${tracker.setting}, ${search.setting}]\n`, [sessionFile('other')]: `${PLAIN}mcp: [${mcpServer('tracker', 'other-program').setting}]\n` }
+    const withTracker = `${PLAIN}mcp: [${tracker.setting}]\n`
+
+    /** A project with a second worktree. Claude Code stores the servers of all worktrees for the main checkout. */
+    function createWorktrees() {
+      const project = createProject({ type: withTracker, files: types })
+      const folder = join(createFolder({}), 'other')
+      project.git('worktree', 'add', '--quiet', folder)
+      return {
+        ...project,
+        folder,
+        servers: () => project.state().projects?.[project.project]?.mcpServers as Record<string, unknown> | undefined,
+        asmInOther: (...args: string[]) => runAgent(folder, ['claude', 'session', ...args], project.env),
+      }
+    }
+
+    test('H21: new adds the servers of the type and of its packages for this person only, and end removes them', async () => {
+      const { project, home, asm, state, git, read } = createProject({
+        type: `${DEV}mcp: [${tracker.setting}]\n`,
+        files: {
+          'kit/apm.yml': `${PACKAGE['kit/apm.yml']}dependencies: { mcp: [${search.setting}] }\n`,
+          '.mcp.json': '{ "mcpServers": {} }',
+        },
+      })
+      const before = { projects: { [project]: { allowedTools: [], mcpServers: {}, hasTrustDialogAccepted: true } } }
+      writeFileSync(join(home, '.claude.json'), JSON.stringify(before))
+
+      const { code, stderr, stdout } = await asm('new', 'dev')
+      assert.equal(code, 0, stderr)
+      assert.deepEqual(state().projects[project].mcpServers, { tracker: tracker.entry, search: search.entry })
+      assert.equal(read('.mcp.json'), '{ "mcpServers": {} }')
+      assert.equal(git('status', '--porcelain'), '')
+      assert.doesNotMatch(stderr, /mcp/i)
+      assert.match(stdout, /tracker, search/)
+      assert.equal((await asm('status')).stdout, 'Session type: dev\n  MCP servers in all worktrees of this repository: tracker, search\n')
+
+      assert.equal((await asm('end')).code, 0)
+      assert.deepEqual(state(), before)
+    })
+
+    test('H21: a server of the person with the same name stays, and a warning names it', async () => {
+      const { project, home, asm, state } = createProject({ type: `${PLAIN}mcp: [${tracker.setting}, ${search.setting}, ${mcpServer('free', 'free-program').setting}]\n` })
+      // Claude Code reads the first server in this project only, and the second one in all projects.
+      const before = { projects: { [project]: { mcpServers: { tracker: { command: 'mine' } } } }, mcpServers: { search: { command: 'mine' } } }
+      writeFileSync(join(home, '.claude.json'), JSON.stringify(before))
+      const { code, stderr } = await asm('new', 'dev')
+      assert.equal(code, 0, stderr)
+      assert.deepEqual(Object.keys(state().projects[project].mcpServers as object), ['tracker', 'free'])
+      assert.deepEqual(state().projects[project].mcpServers.tracker, { command: 'mine' })
+      for (const name of ['tracker', 'search']) assert.match(stderr, new RegExp(`"${name}"`))
+      assert.doesNotMatch(stderr, /"free"/)
+      assert.equal((await asm('end')).code, 0)
+      assert.deepEqual(state(), before)
+    })
+
+    test('H22: a server of two worktrees stays until the last session that uses it ends', async () => {
+      const { asm, asmInOther, servers } = createWorktrees()
+      assert.equal((await asm('new', 'dev')).code, 0)
+      const second = await asmInOther('new', 'both')
+      assert.equal(second.code, 0, second.stderr)
+      assert.doesNotMatch(second.stderr, /"tracker"/)
+      assert.deepEqual(servers(), { tracker: tracker.entry, search: search.entry })
+      assert.equal((await asm('end')).code, 0)
+      assert.deepEqual(servers(), { tracker: tracker.entry, search: search.entry })
+      assert.equal((await asmInOther('status')).stdout.split('\n').length, 3, 'The second session has no problem.')
+      assert.equal((await asmInOther('end')).code, 0)
+      assert.equal(servers(), undefined)
+    })
+
+    test('H22: a different server with the same name in a second worktree does not replace the first one', async () => {
+      const { asm, asmInOther, servers } = createWorktrees()
+      assert.equal((await asm('new', 'dev')).code, 0)
+      assert.match((await asmInOther('new', 'other')).stderr, /"tracker"/)
+      assert.deepEqual(servers(), { tracker: tracker.entry })
+      assert.equal((await asmInOther('end')).code, 0)
+      assert.deepEqual(servers(), { tracker: tracker.entry })
+    })
+
+    test('H22: the next session removes a server of a worktree that a person deleted', async () => {
+      const { asm, asmInOther, servers, git, folder } = createWorktrees()
+      assert.equal((await asmInOther('new', 'dev')).code, 0)
+      assert.deepEqual(servers(), { tracker: tracker.entry })
+      git('worktree', 'remove', '--force', folder)
+      assert.doesNotMatch((await asm('new', 'dev')).stderr, /"tracker"/)
+      assert.equal((await asm('end')).code, 0)
+      assert.equal(servers(), undefined)
+    })
+
+    test('H21: in a submodule, the servers are for the folder of the submodule', async () => {
+      const { project, state, env } = createProject({ type: withTracker })
+      const outer = createFolder({})
+      const inOuter = (...args: string[]) => execFileSync('git', args, { cwd: outer, env: { ...process.env, ...env }, stdio: 'pipe' })
+      inOuter('init', '--quiet')
+      inOuter('-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', project, 'inner')
+      const { code, stderr } = await runAgent(join(outer, 'inner'), ['claude', 'session', 'new', 'dev'], env)
+      assert.equal(code, 0, stderr)
+      assert.deepEqual(state().projects[join(outer, 'inner')].mcpServers, { tracker: tracker.entry })
+    })
+  })
+
   // Only the file config.yml makes a folder a board, so these tests need no lpm.
   const BOARDS = { 'boards/plan/.lpm/config.yml': 'x: 1\n', '.lpm/config.yml': 'x: 1\n' }
 
@@ -382,24 +490,38 @@ const NO_CLAUDE = (() => {
   }
 })()
 
-test('H17 to H20: the real Claude Code loads the skill, the agent and the instructions of the session', { skip: NO_CLAUDE }, async () => {
-  const project = createProject({ files: { '.claude/skills/session-skill/SKILL.md': '---\nname: session-skill\ndescription: SKILL-OF-THE-PROJECT\n---\nHello\n' } })
+/** An MCP server with one tool. The name of the tool has the value of the variable. */
+const REAL_SERVER = `import { createInterface } from 'node:readline'
+createInterface({ input: process.stdin }).on('line', (line) => {
+  const { id, method, params } = JSON.parse(line)
+  const results = {
+    initialize: { protocolVersion: params?.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'real', version: '1' } },
+    'tools/list': { tools: [{ name: 'tool_' + process.env.TOKEN, description: 'Test', inputSchema: { type: 'object' } }] },
+  }
+  if (id !== undefined) console.log(JSON.stringify({ jsonrpc: '2.0', id, result: results[method] ?? {} }))
+})
+`
+
+test('H17 to H21: the real Claude Code loads the skill, the agent, the instructions and the MCP server of the session', { skip: NO_CLAUDE }, async () => {
+  const tools = createFolder({ 'server.mjs': REAL_SERVER })
+  const server = `{ name: real, registry: false, transport: stdio, command: node, args: ["${join(tools, 'server.mjs')}"], env: { TOKEN: "\${MY_TOKEN}" } }`
+  const project = createProject({ type: `${DEV}mcp: [${server}]\n`, files: { '.claude/skills/session-skill/SKILL.md': '---\nname: session-skill\ndescription: SKILL-OF-THE-PROJECT\n---\nHello\n' } })
   // Claude Code asks a person about each new project. In a project without this trust, it uses no folder of the settings.
   writeFileSync(join(project.home, '.claude.json'), JSON.stringify({ projects: { [project.project]: { hasTrustDialogAccepted: true } } }))
   const requests: string[] = []
-  const server = createServer((request, response) => {
+  const model = createServer((request, response) => {
     let body = ''
     request.on('data', (part) => { body += part }).on('end', () => {
       requests.push(body)
       response.writeHead(400, { 'content-type': 'application/json' }).end('{"type":"error","error":{"type":"invalid_request_error","message":"stand-in"}}')
     })
   })
-  await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
+  await new Promise<void>((resolve) => { model.listen(0, '127.0.0.1', resolve) })
   const ask = () => {
     requests.length = 0
     const inherited = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(CLAUDE|ANTHROPIC)/.test(name)))
     const { HOME = '' } = project.env
-    const env = { ...inherited, HOME, ANTHROPIC_BASE_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, ANTHROPIC_API_KEY: 'x', CLAUDE_CODE_MAX_RETRIES: '0' }
+    const env = { ...inherited, HOME, ANTHROPIC_BASE_URL: `http://127.0.0.1:${(model.address() as AddressInfo).port}`, ANTHROPIC_API_KEY: 'x', CLAUDE_CODE_MAX_RETRIES: '0', MY_TOKEN: 'secret' }
     return new Promise<string>((resolve) => {
       execFile('claude', ['-p', 'hello'], { cwd: project.project, env, timeout: 40_000 }, () => resolve(requests.join('\n'))).stdin?.end()
     })
@@ -407,13 +529,13 @@ test('H17 to H20: the real Claude Code loads the skill, the agent and the instru
   try {
     assert.equal((await project.asm('new', 'dev')).code, 0)
     const during = await ask()
-    for (const text of ['dev:session-skill', 'SKILL-OF-THE-PROJECT', 'session-agent', 'TEXT-OF-THE-TYPE', 'RULE-FOR-ALL', 'PROJECT-TEXT']) assert.ok(during.includes(text), text)
+    for (const text of ['dev:session-skill', 'SKILL-OF-THE-PROJECT', 'session-agent', 'TEXT-OF-THE-TYPE', 'RULE-FOR-ALL', 'PROJECT-TEXT', 'mcp__real__tool_secret']) assert.ok(during.includes(text), text)
     assert.ok(!during.includes('RULE-FOR-PYTHON'), 'This rule is only for Python files.')
     assert.equal((await project.asm('end')).code, 0)
     const after = await ask()
     assert.ok(after.includes('SKILL-OF-THE-PROJECT') && after.includes('PROJECT-TEXT'))
-    for (const text of ['dev:session-skill', 'session-agent', 'TEXT-OF-THE-TYPE', 'RULE-FOR-ALL']) assert.ok(!after.includes(text), text)
+    for (const text of ['dev:session-skill', 'session-agent', 'TEXT-OF-THE-TYPE', 'RULE-FOR-ALL', 'mcp__real']) assert.ok(!after.includes(text), text)
   } finally {
-    server.close()
+    model.close()
   }
 })

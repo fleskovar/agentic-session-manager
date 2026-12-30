@@ -3,12 +3,13 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { homedir } from 'node:os'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { isDeepStrictEqual } from 'node:util'
 import { SessionControl } from '../domain/session-control.ts'
 import type { SessionType } from '../domain/session.ts'
 import { UserError } from '../domain/user-error.ts'
-import type { WorkspaceRecord } from '../domain/workspace.ts'
+import type { JsonEdit, WorkspaceRecord } from '../domain/workspace.ts'
 import { ClaudeCode } from '../infrastructure/claude/claude-code.ts'
-import { ClaudeConfiguration, ENVIRONMENT, type ClaudeInstallation } from '../infrastructure/claude/claude-configuration.ts'
+import { ClaudeConfiguration, ENVIRONMENT, MCP_SERVERS, type ClaudeInstallation } from '../infrastructure/claude/claude-configuration.ts'
 import { Repository } from '../infrastructure/repository.ts'
 import { findProject } from '../infrastructure/settings.ts'
 import { folderId } from '../infrastructure/state.ts'
@@ -55,12 +56,17 @@ export class WorkspaceSession {
     return Object.fromEntries(edits.map(({ path, value }) => [path.at(-1), value]))
   }
 
+  /** The names of the MCP servers that the active session added. */
+  servers(): string[] {
+    return this.active()?.edits.filter(({ path }) => path.at(-2) === MCP_SERVERS).map(({ path }) => path.at(-1) ?? '') ?? []
+  }
+
   /** What prevents that Claude Code uses all of the active session type. */
   problems(): string[] {
     const { edits = [], isComplete = true } = this.active() ?? {}
     const missing = edits.filter(({ file, path, value, isListEntry }) => {
       const present = this.#claude.file(file).valueAt(path)
-      return isListEntry ? !(Array.isArray(present) && present.includes(value)) : present !== value
+      return isListEntry ? !(Array.isArray(present) && present.includes(value)) : !isDeepStrictEqual(present, value)
     })
     return [
       ...(isComplete ? [] : ['The last change did not finish. Run "asm claude session new" or "asm claude session end".']),
@@ -88,9 +94,10 @@ export class WorkspaceSession {
     return this.#alone(async () => {
       const installation = this.#prepare(sessionType)
       const removed = await this.#remove()
-      await this.#activate(sessionType, installation)
+      const takenServers = await this.#activate(sessionType, installation)
       return [
         ...removed,
+        ...takenServers.map((name) => `asm did not add the MCP server "${name}", because Claude Code already has a server with this name. That server stays.`),
         ...(this.#claude.version() ? [] : ['The command "claude" is not in the PATH, so asm cannot check the version of Claude Code. '
           + `The session needs ${ClaudeCode.minimumVersion} or later.`]),
         ...new ClaudeConfiguration(sessionType, installation).ignoredKeys().map((key) => `"${key}" of the session type has no effect in Claude Code.`),
@@ -139,15 +146,18 @@ export class WorkspaceSession {
   async #remove(): Promise<string[]> {
     const record = this.active()
     if (!record) return []
+    const others = this.#otherSessions(record.repository).filter(({ checkout }) => existsSync(checkout))
+    const isShared = (edit: JsonEdit) => others.some(({ edits }) => edits.some((other) => isDeepStrictEqual(other, edit)))
+    const edits = record.edits.filter((edit) => !isShared(edit))
     const changedValues: string[] = []
-    for (const [file, edits] of [...Map.groupBy(record.edits, (edit) => edit.file)].reverse()) {
-      const changed = await this.#claude.file(file).undo(edits)
+    for (const [file, fileEdits] of [...Map.groupBy(edits, (edit) => edit.file)].reverse()) {
+      const changed = await this.#claude.file(file).undo(fileEdits)
       changedValues.push(...changed.map(({ path }) => `${file} has a different value in ${path.join('.')} now. asm does not change it.`))
     }
     const copies = this.#keepChangedFiles(record)
     const rules = join(this.#checkout, RULES)
     rmSync(rules, { recursive: true, force: true })
-    if (!this.#hasSessionInOtherWorktree(record)) {
+    if (others.length === 0) {
       this.#repository.show(RULES)
       // The file can have private settings that the person added during the session.
       if (!existsSync(join(this.#checkout, SETTINGS))) this.#repository.show(SETTINGS)
@@ -169,7 +179,7 @@ export class WorkspaceSession {
 
   /** Makes the edits and does not write them. An edit of a file that is not valid is an error. */
   #fileProblems(sessionType: SessionType): string[] {
-    const configuration = new ClaudeConfiguration(sessionType, { folder: this.#folder, packageFolder: this.#folder, board: this.#folder })
+    const configuration = new ClaudeConfiguration(sessionType, { folder: this.#folder, packageFolder: this.#folder, board: this.#folder, project: this.#checkout, otherEdits: [] })
     const attempts = [() => configuration.settings(this.#claude.settings(this.#checkout)), () => configuration.state(this.#claude.state())]
     return attempts.flatMap((attempt) => {
       try {
@@ -194,13 +204,21 @@ export class WorkspaceSession {
     mkdirSync(packageFolder)
     new AgentPackage(packageFolder, sessionType, HARNESS).install()
     runSetupCommands(sessionType.setup, workspaceFolder(project, this.#checkout))
-    return { folder, packageFolder, board: process.env.LPM_BOARD_PATH }
+    const repository = mainProjectFolder(this.#checkout)
+    return {
+      folder,
+      packageFolder,
+      board: process.env.LPM_BOARD_PATH,
+      project: this.#repository.isLinkedWorktree() ? repository : this.#checkout,
+      otherEdits: this.#otherSessions(repository).flatMap(({ edits }) => edits),
+    }
   }
 
-  /** The record comes first, so that a later command can remove a session that is not complete. */
-  async #activate(sessionType: SessionType, installation: ClaudeInstallation): Promise<void> {
+  /** The record comes first, so that a later command can remove a session that is not complete. Returns the MCP servers that it could not add. */
+  async #activate(sessionType: SessionType, installation: ClaudeInstallation): Promise<string[]> {
     const configuration = new ClaudeConfiguration(sessionType, installation)
     const rules = this.#rules(sessionType, installation.packageFolder)
+    const takenServers = configuration.takenServers(this.#claude.state())
     const record: WorkspaceRecord = {
       sessionType: `${sessionType.reference}`,
       checkout: this.#checkout,
@@ -223,6 +241,7 @@ export class WorkspaceSession {
     }
     for (const [file, edits] of Map.groupBy(record.edits, (edit) => edit.file)) await this.#claude.file(file).apply(edits)
     this.#writeRecord({ ...record, isComplete: true })
+    return takenServers
   }
 
   /** The path and the text of each file with instructions. A rule of a package keeps its condition for some files. */
@@ -248,11 +267,11 @@ export class WorkspaceSession {
     return changed.map(({ copy }) => copy)
   }
 
-  /** All worktrees of a repository share the list of the files that git ignores. */
-  #hasSessionInOtherWorktree({ repository, checkout }: WorkspaceRecord): boolean {
+  /** All worktrees of a repository share the MCP servers and the list of the files that git ignores. A person can delete a worktree without "end". */
+  #otherSessions(repository: string): WorkspaceRecord[] {
     const all = dirname(this.#folder)
     const records = readdirSync(all).map((name) => join(all, name, RECORD)).filter(existsSync).map((file) => this.#readRecord(file))
-    return records.some((other) => other.repository === repository && other.checkout !== checkout && existsSync(other.checkout))
+    return records.filter((other) => other.repository === repository && other.checkout !== this.#checkout)
   }
 
   #removeUnusedFolders(): void {

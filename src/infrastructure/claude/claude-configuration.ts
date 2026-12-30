@@ -1,13 +1,16 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import type { SessionType } from '../../domain/session.ts'
 import type { JsonEdit } from '../../domain/workspace.ts'
-import type { JsonFile } from '../json-file.ts'
+import { JsonFile } from '../json-file.ts'
 
 /** The key of the settings file with the variables of a conversation. */
 export const ENVIRONMENT = 'env'
+/** The key with the MCP servers, in the state file and in ".mcp.json". */
+export const MCP_SERVERS = 'mcpServers'
 
-/** The folders of one workspace session, and its board. */
+/** The folders of one workspace session, its board, and the other sessions of the repository. */
 export interface ClaudeInstallation {
   /** Only the tool uses this folder. */
   folder: string
@@ -15,6 +18,10 @@ export interface ClaudeInstallation {
   packageFolder: string
   /** The light-plan board of the project, if it has one. */
   board?: string
+  /** Claude Code stores the private MCP servers for this folder. All worktrees of a repository have the same one. */
+  project: string
+  /** The changes of the sessions in the other worktrees. */
+  otherEdits: readonly JsonEdit[]
 }
 
 /** What a session type means for Claude Code, as edits of its files. */
@@ -35,18 +42,42 @@ export class ClaudeConfiguration {
     ]
   }
 
-  /** The trust for the folder with the skills. Without it, Claude Code ignores them and prints no warning. */
+  /** The trust for the folder with the skills, and the MCP servers. Without the trust, Claude Code ignores the skills and prints no warning. */
   state(file: JsonFile): JsonEdit[] {
-    return [file.edit(['projects', this.#installation.packageFolder, 'hasTrustDialogAccepted'], true, false)]
+    return [
+      file.edit(['projects', this.#installation.packageFolder, 'hasTrustDialogAccepted'], true, false),
+      ...Object.keys(this.#servers()).flatMap((name) => this.#serverEdit(file, name) ?? []),
+    ]
+  }
+
+  /** The names of the MCP servers that the session cannot add, because a different server has the name. */
+  takenServers(file: JsonFile): string[] {
+    return Object.keys(this.#servers()).filter((name) => !this.#serverEdit(file, name))
   }
 
   /** The keys of the session type that have no effect in Claude Code. */
   ignoredKeys(): string[] {
-    const { effort, opencode, mcp, permissions, guardrails, folder, name } = this.#sessionType
+    const { effort, opencode, permissions, guardrails, folder, name } = this.#sessionType
     const plugins = existsSync(join(folder, name, 'plugins')) || undefined
-    const optional = { effort, opencode, mcp, permissions, guardrails, plugins }
+    const optional = { effort, opencode, permissions, guardrails, plugins }
     const used = Object.entries(optional).filter(([, value]) => typeof value === 'object' ? Object.keys(value).length > 0 : value !== undefined)
     return ['model', 'project_assets', 'permission_mode', ...used.map(([key]) => key)]
+  }
+
+  /** The servers of the session type and of its packages, as apm writes them for Claude Code. */
+  #servers(): Record<string, unknown> {
+    return new JsonFile(join(this.#installation.packageFolder, '.mcp.json')).valueAt([MCP_SERVERS]) as Record<string, unknown> | undefined ?? {}
+  }
+
+  /** Nothing when a different server has the name. Two sessions with the same server have the same edit, so the last one removes the server. */
+  #serverEdit(file: JsonFile, name: string): JsonEdit | undefined {
+    const { project, otherEdits } = this.#installation
+    const edit = file.edit(['projects', project, MCP_SERVERS, name], this.#servers()[name], false)
+    const isAbsent = edit.earlier === undefined
+    const shared = otherEdits.find((other) => other.file === edit.file && isDeepStrictEqual(other.path, edit.path) && isDeepStrictEqual(other.value, edit.value))
+    if (shared && (isAbsent || isDeepStrictEqual(edit.earlier, edit.value))) return shared
+    // The person can also have the server for all projects.
+    return isAbsent && file.valueAt([MCP_SERVERS, name]) === undefined ? edit : undefined
   }
 
   #variables(): Record<string, string> {

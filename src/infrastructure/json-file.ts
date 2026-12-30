@@ -30,7 +30,8 @@ export class JsonFile {
     if (wrong) throw new UserError(`${this.#path} is not valid: "${wrong.join('.')}" must be an object.`)
     const earlier = this.#valueIn(content, path)
     if (isListEntry && earlier !== undefined && !Array.isArray(earlier)) throw new UserError(`${this.#path} is not valid: "${path.join('.')}" must be a list.`)
-    return { file: this.#path, path, value, isListEntry, earlier }
+    const existingParents = parents.filter((parent) => this.#valueIn(content, parent) !== undefined).length
+    return { file: this.#path, path, value, isListEntry, earlier, existingParents }
   }
 
   async apply(edits: readonly JsonEdit[]): Promise<void> {
@@ -50,7 +51,7 @@ export class JsonFile {
         const present = this.#valueIn(content, edit.path)
         const index = edit.isListEntry && Array.isArray(present) ? present.findIndex((entry) => isDeepStrictEqual(entry, edit.value)) : -1
         if (index >= 0) this.#restoreList(content, edit, (present as unknown[]).toSpliced(index, 1))
-        else if (!edit.isListEntry && isDeepStrictEqual(present, edit.value)) this.#setValue(content, edit.path, edit.earlier)
+        else if (!edit.isListEntry && isDeepStrictEqual(present, edit.value)) this.#setValue(content, edit.path, edit.earlier, edit.existingParents)
         // After a crash, some edits were never written.
         else if (!isDeepStrictEqual(present, edit.earlier)) changedByPerson.push(edit)
       }
@@ -115,19 +116,19 @@ export class JsonFile {
     return path.reduce<unknown>((value, key) => (this.#isObject(value) && Object.hasOwn(value, key) ? value[key] : undefined), content)
   }
 
-  /** Creates the objects on the path. An undefined value deletes the key, and then each object on the path that is empty. */
-  #setValue(content: JsonObject, [key = '', ...rest]: readonly string[], value: unknown): void {
+  /** Creates the objects on the path. An undefined value deletes the key, and then each empty object on the path after the first `existingParents`. */
+  #setValue(content: JsonObject, [key = '', ...rest]: readonly string[], value: unknown, existingParents = 0): void {
     if (rest.length > 0) {
       const child = this.#isObject(content[key]) ? content[key] : {}
-      this.#setValue(child, rest, value)
-      if (value === undefined && Object.keys(child).length === 0) delete content[key]
+      this.#setValue(child, rest, value, existingParents - 1)
+      if (value === undefined && existingParents <= 0 && Object.keys(child).length === 0) delete content[key]
       else content[key] = child
     } else if (value === undefined) delete content[key]
     else content[key] = value
   }
 
   /** An empty list stays when the person had an empty list. */
-  #restoreList(content: JsonObject, { path, earlier }: JsonEdit, list: unknown[]): void {
-    this.#setValue(content, path, list.length === 0 && earlier === undefined ? undefined : list)
+  #restoreList(content: JsonObject, { path, earlier, existingParents }: JsonEdit, list: unknown[]): void {
+    this.#setValue(content, path, list.length === 0 && earlier === undefined ? undefined : list, existingParents)
   }
 }

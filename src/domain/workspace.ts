@@ -8,6 +8,8 @@ export interface JsonEdit {
   isListEntry: boolean
   /** The value or the full list before the edit. Undefined when the key was absent. */
   earlier?: unknown
+  /** The number of objects on the path that existed before the edit. */
+  existingParents: number
 }
 
 /** All that one workspace session changed on the computer. The tool writes it before the first change. */

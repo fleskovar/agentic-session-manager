@@ -328,7 +328,7 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 
 ### 5.12 Workspace sessions in Claude Code
 
-Status: in development. H1 to H20 and H38 to H40 have code, except the guardrails in H1, H6 and H8, and `guardrail_timeout`. The other requirements have no code yet.
+Status: in development. H1 to H22 and H38 to H40 have code, except the guardrails in H1, H6 and H8, and `guardrail_timeout`. The other requirements have no code yet.
 
 #### Files
 
@@ -382,8 +382,8 @@ claude:
 - **H18.** `asm` records in `~/.claude.json` that the person trusts this folder. It records no other folder. The person does no step for this. `end` removes the entry.
 - **H19.** A skill of the project stays available when the session has a skill with the same name. The skill of the session then has a prefix.
 - **H20.** The folder `asm-session` has the instructions of the packages, of the session type and of its flavors, and the text for `autonomy`. An instruction for some files, such as `**/*.py`, applies only to these files. `CLAUDE.md` does not change.
-- **H21.** `asm` writes the MCP servers in `~/.claude.json`, private to the person and the project. The command `claude` is not necessary. When the person has a server with the same name, that server stays, and `asm` prints a warning.
-- **H22.** Claude Code shares these servers between all worktrees of a repository. `asm` removes a server only when no workspace session of the repository uses it.
+- **H21.** `asm` writes the MCP servers in `~/.claude.json`, private to the person and the project. The command `claude` is not necessary. When the person has a private server with the same name, that server stays, and `asm` prints a warning. A server of the session has priority over a server in `.mcp.json`.
+- **H22.** Claude Code shares these servers between all worktrees of a repository. `asm` removes a server only when no workspace session of the repository uses it. When a session in a different worktree has a different server with the same name, that server stays, and `asm` prints a warning.
 
 #### Guardrails
 

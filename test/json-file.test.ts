@@ -21,6 +21,7 @@ describe('JsonFile', () => {
   const cases = [
     { name: 'a new key', before: { a: 1 }, path: ['b'], value: 2, isListEntry: false, after: { a: 1, b: 2 } },
     { name: 'a new value for a key', before: { env: { X: 'old' } }, path: ['env', 'X'], value: 'new', isListEntry: false, after: { env: { X: 'new' } } },
+    { name: 'a key in an empty object', before: { env: {} }, path: ['env', 'X'], value: 'new', isListEntry: false, after: { env: { X: 'new' } } },
     { name: 'a key in a new object', before: { a: 1 }, path: ['env', 'X'], value: 'new', isListEntry: false, after: { a: 1, env: { X: 'new' } } },
     { name: 'an entry of a list', before: { list: ['a'] }, path: ['list'], value: 'b', isListEntry: true, after: { list: ['a', 'b'] } },
     { name: 'an entry of an empty list', before: { list: [] }, path: ['list'], value: 'b', isListEntry: true, after: { list: ['b'] } },

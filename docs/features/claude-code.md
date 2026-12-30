@@ -1,6 +1,6 @@
 # Sessions in Claude Code
 
-A person uses a session type in Claude Code, in the terminal or in VS Code. `asm` installs the skills, the sub-agents and the instructions of the type, and removes them later. The files of the project do not change.
+A person uses a session type in Claude Code, in the terminal or in VS Code. `asm` installs the skills, the sub-agents, the instructions and the MCP servers of the type, and removes them later. The files of the project do not change.
 
 ## Behavior
 
@@ -20,7 +20,8 @@ A person uses a session type in Claude Code, in the terminal or in VS Code. `asm
 - When the project and the session have a skill with the same name, both stay available. The skill of the session has a prefix, for example `developer:review`.
 - `claude.subagent_model` selects the model of the sub-agents, and `claude.background_model` selects the model for small internal work. See [Smaller models](#smaller-models).
 - `board` names the light-plan board, as in a session of OpenCode. Without the key, `asm` uses `LPM_BOARD_PATH`, and then the board of the main checkout. The conversation, the package commands and the `setup` commands get it in `LPM_BOARD_PATH`.
-- `new` and `status` print the variables that the session sets.
+- The MCP servers of the type and of its packages are private to the person. `.mcp.json` does not change. See [MCP servers](#mcp-servers).
+- `new` and `status` print the MCP servers that the session added, and the variables that it sets.
 - `autonomy` works as in a session of OpenCode, but only as an instruction.
 
 | Place | Content |
@@ -29,7 +30,7 @@ A person uses a session type in Claude Code, in the terminal or in VS Code. `asm
 | `.claude/settings.local.json` | The folder with the skills and the sub-agents, and the variables |
 | `.claude/rules/asm-session/` | The instructions of the packages and of the session type |
 | `.git/info/exclude` | The two paths above, so that git ignores them. A settings file that existed before gets no line |
-| `~/.claude.json` | The trust for the folder with the skills |
+| `~/.claude.json` | The trust for the folder with the skills, and the MCP servers. With `CLAUDE_CONFIG_DIR`, this file is in that folder |
 
 ### Smaller models
 
@@ -46,9 +47,19 @@ claude:
 - A variable stays in an open conversation until it starts again.
 - A command that you run in a conversation has the variables of its session. Thus `asm claude session new` in a conversation can keep `LPM_BOARD_PATH`, when the new type has no key `board`. Run it in a different terminal.
 
+### MCP servers
+
+- Claude Code has one list of private servers for all worktrees of a repository. Thus a conversation in a different worktree also gets the servers of the session, also when that worktree has no session.
+- When two worktrees use the same server, it stays until the last of their sessions ends.
+- When the person already has a private server with the same name, that server stays. `new` prints a warning with the name. This applies to a server for the project and to a server for all projects.
+- When a session in a different worktree has a different server with the same name, the first server stays. `new` prints the same warning.
+- A server of the session has priority over a server with the same name in `.mcp.json`. After `end`, Claude Code uses the server in `.mcp.json` again.
+- A reference such as `${API_TOKEN}` stays a reference in all files. Claude Code reads the variable when it starts the server.
+- `asm` needs `apm` for a type with MCP servers, but not the command `claude`.
+
 ### Not available now
 
-`new` prints one line for each part of the session type that has no effect. These are `model`, `effort`, `project_assets`, `permission_mode`, `opencode`, `guardrails`, `permissions`, `mcp` and the OpenCode plugins.
+`new` prints one line for each part of the session type that has no effect. These are `model`, `effort`, `project_assets`, `permission_mode`, `opencode`, `guardrails`, `permissions` and the OpenCode plugins.
 
 ## Code
 
@@ -66,6 +77,8 @@ claude:
 - Each step of the removal must work a second time, because a command can stop after it. `test/claude-session-change.test.ts` stops the commands before each change of a file.
 - Hold the lock during each change. The file `~/.asm/claude/commands.lock` is empty and stays, because a different command can wait for it.
 - Change `~/.claude.json` only through `ClaudeCode.state()` or `ClaudeCode.file()`. They hold the lock of Claude Code, so no change of a different program is lost.
+- Two sessions with the same MCP server must have the same `JsonEdit` in their records. `end` compares the records to find out if a different session uses the server.
+- Claude Code stores the private servers for the main checkout. For a submodule, it uses the folder of the submodule, but `git worktree list` prints a folder in `.git/modules`.
 - Record the trust only for the folder that `asm` created. The person decides about the project: Claude Code asks this question at the first start. Until then, it ignores the skills of the session and prints no warning.
 - The name of the package folder becomes the prefix of a skill. Do not give it a random name.
 - A relative link in a rule starts from the package. `asm` changes it to a full path, because the rule moves to a different folder.
