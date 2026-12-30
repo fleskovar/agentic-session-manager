@@ -37,6 +37,8 @@ const KEPT = 'kept'
 export interface WorkspaceOptions {
   sessionType: SessionType
   guardrails: GuardrailDefinition[]
+  /** The folders of these guardrails in the project. The agent must not change them. */
+  guardrailFolders: string[]
   /** The commands from "tools" in config.yml. */
   tools: Record<string, string>
 }
@@ -72,7 +74,9 @@ export class WorkspaceSession {
 
   /** What prevents that Claude Code uses all of the active session type. */
   problems(): string[] {
-    const { edits = [], isComplete = true, engine } = this.active() ?? {}
+    const active = this.active()
+    if (!active) return []
+    const { edits, isComplete } = active
     const missing = edits.filter(({ file, path, value, isListEntry }) => {
       const present = this.#claude.file(file).valueAt(path)
       return isListEntry ? !(Array.isArray(present) && present.some((entry) => isDeepStrictEqual(entry, value))) : !isDeepStrictEqual(present, value)
@@ -82,7 +86,7 @@ export class WorkspaceSession {
       ...missing.map(({ file, path }) => path.at(-1) === 'hasTrustDialogAccepted'
         ? `${file} has no trust for the folder with the skills, so Claude Code ignores them. Run "asm claude session new" again.`
         : `${file} does not have the value of the session in ${path.join('.')}. Run "asm claude session new" again.`),
-      ...(engine?.guardrails.length && this.#claude.hasDisabledHooks(this.#checkout) ? ['The guardrails do not run, because the settings of Claude Code have "disableAllHooks". Remove this key.'] : []),
+      ...(this.#claude.hasDisabledHooks(this.#checkout) ? ['The guardrails do not run and the permission rules have no effect, because the settings of Claude Code have "disableAllHooks". Remove this key.'] : []),
     ]
   }
 
@@ -168,7 +172,7 @@ export class WorkspaceSession {
 
   /** Makes the edits and does not write them. An edit of a file that is not valid is an error. */
   #fileProblems(sessionType: SessionType): string[] {
-    const configuration = new ClaudeConfiguration(sessionType, { folder: this.#records.folder, packageFolder: this.#records.folder, checkout: this.#checkout, engine: ANY_ENGINE, board: this.#records.folder, project: this.#checkout, otherEdits: [] })
+    const configuration = new ClaudeConfiguration(sessionType, { folder: this.#records.folder, packageFolder: this.#records.folder, checkout: this.#checkout, engine: ANY_ENGINE, guardrailFolders: [], board: this.#records.folder, project: this.#checkout, otherEdits: [] })
     const attempts = [() => configuration.settings(this.#claude.settings(this.#checkout)), () => configuration.state(this.#claude.state())]
     return attempts.flatMap((attempt) => {
       try {
@@ -182,7 +186,7 @@ export class WorkspaceSession {
   }
 
   /** Installs the packages in a new folder and runs the setup commands. It changes nothing that Claude Code reads. */
-  async #prepare({ sessionType, guardrails, tools }: WorkspaceOptions): Promise<ClaudeInstallation> {
+  async #prepare({ sessionType, guardrails, guardrailFolders, tools }: WorkspaceOptions): Promise<ClaudeInstallation> {
     const project = findProject(sessionType.folder)
     // The packages and the setup commands get the board too.
     new BoardLocation(mainProjectFolder(project), sessionType.board).share()
@@ -202,6 +206,7 @@ export class WorkspaceSession {
       packageFolder,
       checkout: this.#checkout,
       engine: { project: workspace, tools, guardrails, timeLimit: sessionType.claude.guardrail_timeout },
+      guardrailFolders,
       board: process.env.LPM_BOARD_PATH,
       project: this.#repository.isLinkedWorktree() ? repository : this.#checkout,
       otherEdits: this.#otherSessions(repository).flatMap(({ edits }) => edits),
@@ -224,6 +229,8 @@ export class WorkspaceSession {
         ...Object.fromEntries(Object.entries(rules).map(([path, text]) => [path, this.#hash(text)])),
       },
       engine: installation.engine,
+      permissions: sessionType.permissions,
+      protection: configuration.protection(),
       isComplete: false,
     }
     this.#records.save(record)

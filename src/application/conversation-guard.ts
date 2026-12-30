@@ -1,8 +1,10 @@
 import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isBlocked, ToolEvent, type EngineSettings, type GuardrailEvent, type GuardrailResult } from '../domain/guardrail.ts'
+import { PermissionRules } from '../domain/permission-rules.ts'
+import type { PermissionEffect, PermissionRule } from '../domain/session.ts'
 import type { WorkspaceRecord } from '../domain/workspace.ts'
-import type { HookCall } from '../infrastructure/claude/hook-call.ts'
+import type { HookCall, PermissionTarget } from '../infrastructure/claude/hook-call.ts'
 import { ProcessLock } from '../infrastructure/process-lock.ts'
 import { Repository } from '../infrastructure/repository.ts'
 import { folderId } from '../infrastructure/state.ts'
@@ -23,7 +25,7 @@ export interface HookPlace {
   startFolder: string
 }
 
-/** Answers one hook of Claude Code with the guardrails of the workspace session. */
+/** Answers one hook of Claude Code with the permission rules and the guardrails of the workspace session. */
 export class ConversationGuard {
   readonly #place: HookPlace
   readonly #call: HookCall
@@ -51,7 +53,33 @@ export class ConversationGuard {
   }
 
   async #check(): Promise<PermissionAnswer> {
-    const { folder, engine } = this.#workspace()
+    const workspace = this.#workspace()
+    const permission = this.#checkRules(workspace)
+    if (permission.effect === 'deny') return permission
+    const answer = await this.#checkGuardrails(workspace)
+    // A person must not get a question about a call that a guardrail refuses.
+    return answer.effect === 'allow' && permission.effect === 'ask' ? permission : answer
+  }
+
+  /** The strictest rule for a part of the call decides. "allow" approves nothing, because Claude Code then uses its own permissions. */
+  #checkRules({ sessionType, permissions, protection, engine }: WorkspaceRecord): PermissionAnswer {
+    const changes = this.#targetsWith('deny', protection, this.#call.resources())
+    if (changes) return { effect: 'deny', message: `Only a person can change the active session type and its files. asm refuses this call: ${changes}.` }
+    const targets = this.#call.resources(engine.project)
+    const refused = this.#targetsWith('deny', permissions, targets)
+    if (refused) return { effect: 'deny', message: `The session type "${sessionType}" refuses this call: ${refused}. Do the work in a different way.` }
+    const questions = this.#targetsWith('ask', permissions, targets)
+    if (questions) return { effect: 'ask', message: `The session type "${sessionType}" needs your approval for this call: ${questions}.` }
+    return { effect: 'allow' }
+  }
+
+  /** The parts of the call that get this effect from the rules, as text. */
+  #targetsWith(effect: PermissionEffect, rules: PermissionRule[], targets: PermissionTarget[]): string {
+    const permissions = new PermissionRules(rules)
+    return targets.filter(({ action, resource }) => permissions.effectFor(action, resource) === effect).map(({ action, resource }) => `${action} ${resource}`).join(', ')
+  }
+
+  async #checkGuardrails({ folder, engine }: WorkspaceRecord): Promise<PermissionAnswer> {
     const event = this.#call.event()
     const conversation = join(folder, CONVERSATIONS, this.#call.conversation())
     const engineFolder = join(conversation, folderId(engine.project))

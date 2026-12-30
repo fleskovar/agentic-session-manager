@@ -1,4 +1,5 @@
 import type { PermissionMode } from './control.ts'
+import { PermissionRules } from './permission-rules.ts'
 import type { PermissionEffect, PermissionRule } from './session.ts'
 
 /** A tool call that OpenCode wants to approve. */
@@ -37,22 +38,17 @@ const UNSAFE_ARGUMENT = /[ :=][/~]|[ :=/]\.\.(\/| |$)|\.env\b| --(ou|ext)/
 
 /** The table of the permission modes. */
 export class ModeRules {
-  readonly #rules: PermissionRule[]
+  readonly #rules: PermissionRules
 
   constructor(rules: readonly PermissionRule[]) {
-    this.#rules = [...ENV_FILES, ...rules]
+    this.#rules = new PermissionRules([...ENV_FILES, ...rules])
   }
 
   decide(mode: PermissionMode, { action, resources, effect }: PermissionCall): ModeDecision {
     if (mode === 'plan' && action === 'edit') return 'deny'
     if (effect === 'allow') return 'allow'
-    const decisions = (resources.length > 0 ? resources : ['*']).map((resource) => this.#ruleFor(action, resource) ?? this.#decideWithoutRule(mode, action, resource))
+    const decisions = (resources.length > 0 ? resources : ['*']).map((resource) => this.#rules.effectFor(action, resource) ?? this.#decideWithoutRule(mode, action, resource))
     return STRICTEST_FIRST.find((decision) => decisions.includes(decision)) ?? 'allow'
-  }
-
-  /** The last rule that matches decides. */
-  #ruleFor(action: string, resource: string): PermissionEffect | undefined {
-    return this.#rules.findLast((rule) => this.#matches(rule.action, action) && this.#matches(rule.resource, resource))?.effect
   }
 
   #decideWithoutRule(mode: PermissionMode, action: string, resource: string): ModeDecision {
@@ -65,11 +61,5 @@ export class ModeRules {
 
   #onlyReads(command: string): boolean {
     return READ_COMMAND.test(command) && PLAIN_TEXT.test(command) && !UNSAFE_ARGUMENT.test(command)
-  }
-
-  /** As OpenCode: "*" is any text, "?" is one character, and " *" at the end also matches the text without arguments. */
-  #matches(pattern: string, text: string): boolean {
-    const expression = pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.').replace(/ \.\*$/, '( .*)?')
-    return new RegExp(`^${expression}$`, 's').test(text)
   }
 }

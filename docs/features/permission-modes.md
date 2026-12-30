@@ -24,6 +24,7 @@ A person selects with one key which tool calls of an agent need an approval. No 
 - **Sub-agents** have the mode of the main agent. The tools in an agent file limit the agent, but they do not replace an approval.
 - **Change the mode:** in an open session, `/mode accept_edits` applies to the next call. The agent reads the new mode in its next turn. The command does not exist when nobody is present.
 - **Plan:** the last message of the agent is the plan. `plan` also works with `--prompt`.
+- **Claude Code:** `permission_mode` has no effect there, and an `allow` rule approves nothing. See [Permissions in Claude Code](claude-code/permissions.md).
 - **Workers:** a worker with `manual` or `plan` stops with the reason before it takes a ticket. With `accept_edits`, it needs `allow` rules for commands, for example for the tests. With `auto`, the approval model judges them.
 - **Places for the key:** the same as for [Autonomy](autonomy.md), with the option `--permission-mode`. A flavor cannot have the key.
 
@@ -38,7 +39,8 @@ A person selects with one key which tool calls of an agent need an approval. No 
 
 ## Code
 
-- `src/domain/mode-rules.ts`, `ModeRules`: the table, the fixed list, and the priority of the rules.
+- `src/domain/mode-rules.ts`, `ModeRules`: the table and the fixed list.
+- `src/domain/permission-rules.ts`, `PermissionRules`: the priority of the rules. Claude Code uses it too.
 - `src/application/permission-gate.ts`, `PermissionGate`: the present mode, and the answer after a judgement or when nobody is present.
 - `src/infrastructure/opencode/approval-judge.ts`, `ApprovalJudge`: the text for the approval model, its answer, and the earlier decisions.
 - `src/infrastructure/opencode/text-model.ts`, `TextModel`: one request to a model. The synopsis uses it too.
@@ -47,7 +49,7 @@ A person selects with one key which tool calls of an agent need an approval. No 
 - `src/domain/control.ts`, `PERMISSION_MODES`: the values.
 - `src/infrastructure/settings.ts`, `controlSettings`: the validation of the key and of the option.
 - `src/application/session.ts`, `runSession`: the settings of the gate. Only `allow_all` starts OpenCode with `--auto`.
-- Tests: `test/mode-rules.test.ts`, `test/permission-gate.test.ts`, `test/approval-judge.test.ts`, `test/permission-modes.test.ts`, `test/worker.test.ts`, `test/config.test.ts`, `test/squad.test.ts`
+- Tests: `test/mode-rules.test.ts`, `test/permission-rules.test.ts`, `test/permission-gate.test.ts`, `test/approval-judge.test.ts`, `test/permission-modes.test.ts`, `test/worker.test.ts`, `test/config.test.ts`, `test/squad.test.ts`
 
 ## Rules
 

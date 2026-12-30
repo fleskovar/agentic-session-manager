@@ -1,6 +1,6 @@
 import { parse, stringify } from 'yaml'
 import type { PermissionRule } from '../../domain/session.ts'
-import { toOpenCodeTool } from './tool-names.ts'
+import { toAction, toOpenCodeTool } from './tool-names.ts'
 
 interface ConvertedAgent {
   text: string
@@ -28,7 +28,7 @@ export function toOpenCodeAgent(text: string, sessionModel?: string): ConvertedA
   }
   return {
     text: `---\n${stringify(converted)}---${text.slice(match.length)}`,
-    unknownTools: toolNames?.filter((name) => toAction(name) === undefined) ?? [],
+    unknownTools: toolNames?.filter((name) => toOpenCodeTool(name) === undefined) ?? [],
   }
 }
 
@@ -38,16 +38,10 @@ function parseToolNames(tools: unknown): string[] | undefined {
 }
 
 function allowOnlyTools(toolNames: string[]): PermissionRule[] {
-  const actions = toolNames.map(toAction).filter((action) => action !== undefined)
+  const actions = toolNames.map(toOpenCodeTool).filter((tool) => tool !== undefined).map(toAction)
   return [
     { action: '*', resource: '*', effect: 'deny' },
     // A tools list in Claude Code does not limit the folders.
     ...[...new Set(['external_directory', ...actions])].map((action) => ({ action, resource: '*', effect: 'allow' as const })),
   ]
-}
-
-/** OpenCode has one permission for the tools "edit" and "write". */
-function toAction(toolName: string): string | undefined {
-  const tool = toOpenCodeTool(toolName)
-  return tool === 'write' ? 'edit' : tool
 }

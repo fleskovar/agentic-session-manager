@@ -1,4 +1,5 @@
 import type { EngineSettings, GuardrailDefinition } from './guardrail.ts'
+import type { PermissionRule } from './session.ts'
 
 /** The guardrails of a workspace session. Each conversation has its own engine with these settings. */
 export interface WorkspaceEngine extends EngineSettings {
@@ -32,6 +33,10 @@ export interface WorkspaceRecord {
   /** The path and the hash of each installed file. */
   files: Record<string, string>
   engine: WorkspaceEngine
+  /** The rules of the session type. */
+  permissions: PermissionRule[]
+  /** The rules that protect the workspace session from the agent. They have priority, and their paths are absolute. */
+  protection: PermissionRule[]
   /** False during a change, and after a crash. */
   isComplete: boolean
 }

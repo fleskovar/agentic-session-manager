@@ -21,6 +21,7 @@ A person selects with one key if an agent asks or decides when a requirement is 
 - `asm squad up` does not accept `--autonomy`. Write the key in the squad file.
 - A flavor cannot have the key.
 - The agent has the tool `question` only with `ask` and a person at the terminal.
+- In Claude Code, a person is always present. The name of the tool is `AskUserQuestion`, and `auto` removes it.
 
 ## Code
 

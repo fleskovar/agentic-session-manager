@@ -1,6 +1,6 @@
 # Sessions in Claude Code
 
-A person uses a session type in Claude Code, in the terminal or in VS Code. `asm` installs the skills, the sub-agents, the instructions, the MCP servers and the guardrails of the type, and removes them later. The files of the project do not change.
+A person uses a session type in Claude Code, in the terminal or in VS Code. `asm` installs the skills, the sub-agents, the instructions, the MCP servers, the guardrails and the permission rules of the type, and removes them later. The files of the project do not change.
 
 ## Behavior
 
@@ -23,12 +23,13 @@ A person uses a session type in Claude Code, in the terminal or in VS Code. `asm
 - The MCP servers of the type and of its packages are private to the person. `.mcp.json` does not change. See [MCP servers](#mcp-servers).
 - `new` and `status` print the MCP servers that the session added, and the variables that it sets.
 - The guardrails run in the hooks of Claude Code. See [Guardrails in Claude Code](claude-code/guardrails.md).
-- `autonomy` works as in a session of OpenCode, but only as an instruction.
+- The rules in `permissions` apply to each tool call, but `allow` approves nothing. The agent cannot change its own session. See [Permissions in Claude Code](claude-code/permissions.md).
+- `autonomy` works as in a session of OpenCode. With `auto`, the agent has no tool `AskUserQuestion`.
 
 | Place | Content |
 | --- | --- |
 | `~/.asm/claude/<checkout>/` | The packages, the record of all changes, the records of the guardrails, and the copies in `kept/` |
-| `.claude/settings.local.json` | The folder with the skills and the sub-agents, the hooks and the variables |
+| `.claude/settings.local.json` | The folder with the skills and the sub-agents, the hooks, the variables and the tools that the agent does not have |
 | `.claude/rules/asm-session/` | The instructions of the packages and of the session type |
 | `.git/info/exclude` | The two paths above, so that git ignores them. A settings file that existed before gets no line |
 | `~/.claude.json` | The trust for the folder with the skills, and the MCP servers. With `CLAUDE_CONFIG_DIR`, this file is in that folder |
@@ -60,7 +61,7 @@ claude:
 
 ### Not available now
 
-`new` prints one line for each part of the session type that has no effect. These are `model`, `effort`, `project_assets`, `permission_mode`, `opencode`, `permissions` and the OpenCode plugins.
+`new` prints one line for each part of the session type that has no effect. These are `model`, `effort`, `project_assets`, `permission_mode`, `opencode` and the OpenCode plugins.
 
 ## Code
 
@@ -96,3 +97,4 @@ claude:
 ## Details
 
 - [Guardrails in Claude Code](claude-code/guardrails.md): the events, the time limit, the records of a conversation, worktrees and limits.
+- [Permissions in Claude Code](claude-code/permissions.md): the effect of each rule, the files that the agent cannot change, and limits.

@@ -78,12 +78,22 @@ export class GuardrailCatalog {
 
   /** The guardrails with a folder in the project that none of these entries uses. */
   unused(references: readonly GuardrailReference[]): string[] {
-    const used = references.map((reference) => GuardrailCatalog.toUse(reference).use)
+    const used = this.#usesOf(references)
     return this.names().filter((name) => !used.includes(name))
+  }
+
+  /** The folders in the project that these entries use. A built-in check can work without one. */
+  folders(references: readonly GuardrailReference[]): string[] {
+    const used = this.#usesOf(references)
+    return this.names().filter((name) => used.includes(name)).map((name) => join(this.#project, GUARDRAILS, name))
   }
 
   static toUse(reference: GuardrailReference): GuardrailUse {
     return typeof reference === 'string' ? { use: reference, name: reference, options: {} } : reference
+  }
+
+  #usesOf(references: readonly GuardrailReference[]): string[] {
+    return references.map((reference) => GuardrailCatalog.toUse(reference).use)
   }
 
   #read({ use, ...entry }: GuardrailUse): GuardrailDefinition {

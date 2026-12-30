@@ -42,11 +42,11 @@ The guardrails of a session type also run in Claude Code. The same `guardrail.ts
 
 ## Limits
 
-- The start folder of a conversation decides which hooks exist. When the session of the start folder has only `stop` guardrails, no `before-tool` guardrail runs in a worktree that the agent enters.
+- The start folder of a conversation decides which hooks exist. When the session of the start folder has only `before-tool` guardrails, no `stop` guardrail runs in a worktree that the agent enters.
 - In a linked worktree, start Claude Code in the top folder. In a subfolder, Claude Code does not read the settings of the worktree.
 - The time limit cannot stop a guardrail that never gives control back, for example an endless loop or `execSync`. Claude Code stops such a hook 10 minutes after the limits of all guardrails. To run a command, use `context.run`.
-- The key `disableAllHooks` in the settings of Claude Code turns off all guardrails. `new` and `status` tell you.
-- Each hook starts a process, which adds approximately 0.1 seconds to a tool call. `asm` writes a hook only for the events that a guardrail needs.
+- The key `disableAllHooks` in the settings of Claude Code turns off all guardrails and permission rules. `new` and `status` tell you.
+- Each hook starts a process, which adds approximately 0.1 seconds to a tool call. The hook before a tool call always exists, because it also checks [the permissions](permissions.md). `asm` writes each other hook only when a guardrail needs it.
 
 ## Code
 

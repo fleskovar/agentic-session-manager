@@ -328,14 +328,14 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 
 ### 5.12 Workspace sessions in Claude Code
 
-Status: in development. H1 to H34, H38 to H40 and H42 have code. The other requirements have no code yet.
+Status: in development. All requirements have code. H41 is a limit and needs no code. The test in the window of VS Code is not done.
 
 #### Files
 
 | Place | What `asm` writes |
 | --- | --- |
 | `~/.asm/claude/<checkout>/` | The agent package, the record of all changes, and the state of the guardrails. Only `asm` uses this folder. |
-| `.claude/settings.local.json` | The hooks, the variables and the entry for the folder above. The file is private to the person. |
+| `.claude/settings.local.json` | The hooks, the variables, the entry for the folder above, and the tool that H37 removes. The file is private to the person. |
 | `.claude/rules/asm-session/` | The instructions of the session type and of its packages, as one file for each instruction. |
 | `.git/info/exclude` | The folder `asm-session` and a settings file that `asm` created, so that git ignores them on this computer. |
 | `~/.claude.json` | The trust for the folder of the workspace session, and its MCP servers. With `CLAUDE_CONFIG_DIR`, this file is in that folder. |
@@ -410,7 +410,7 @@ claude:
 
 #### Permissions and other keys
 
-- **H35.** The last rule in `permissions` that matches a tool call decides. `deny` refuses the call, and `ask` asks the person. `allow` approves nothing: the permission mode of Claude Code then decides.
+- **H35.** The last rule in `permissions` that matches a tool call decides. `deny` refuses the call, and `ask` asks the person. `allow` approves nothing: the permission mode of Claude Code then decides. `asm` checks each part of a shell command, and the strictest effect applies. The refusal of a guardrail has priority over a question.
 - **H36.** The agent cannot start or end a workspace session with `asm`. It cannot edit `settings.local.json`, the folder `asm-session`, the folder of the workspace session, or the files of an active guardrail or session type. It can write a new guardrail. This prevents accidents. It is not a sandbox, because a shell command can go around it.
 - **H37.** With `autonomy: auto`, the agent has no tool `AskUserQuestion`.
 - **H38.** `board` sets `LPM_BOARD_PATH`, as in S20 and S21.

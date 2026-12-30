@@ -1,6 +1,9 @@
+import { existsSync, realpathSync } from 'node:fs'
+import { basename, dirname, join, relative } from 'node:path'
 import { StopEvent, ToolEvent, type GuardrailEvent } from '../../domain/guardrail.ts'
 import type { PermissionEffect } from '../../domain/session.ts'
-import { toOpenCodeTool } from '../opencode/tool-names.ts'
+import { toAction, toOpenCodeTool } from '../opencode/tool-names.ts'
+import { ShellCommand } from './shell-command.ts'
 
 /** The text that Claude Code gives to a hook, as JSON. */
 interface HookInput {
@@ -14,8 +17,16 @@ interface HookInput {
   stop_hook_active?: boolean
 }
 
-/** These tools have no equivalent in OpenCode, but they do the same as one of its tools. */
-const SIMILAR_TOOLS: Record<string, string> = { Monitor: 'shell', PowerShell: 'shell', NotebookEdit: 'edit' }
+/** What a permission rule checks, in the form of OpenCode. */
+export interface PermissionTarget {
+  /** For example "edit", "shell" or "<server>_<tool>". */
+  action: string
+  /** For example a path or one command. */
+  resource: string
+}
+
+/** These tools do the same as a tool of OpenCode with a different name. */
+const SIMILAR_TOOLS: Record<string, string> = { Monitor: 'shell', PowerShell: 'shell', NotebookEdit: 'edit', AskUserQuestion: 'question' }
 
 const INPUT_NAMES: Record<string, string> = {
   file_path: 'path',
@@ -28,6 +39,9 @@ const INPUT_NAMES: Record<string, string> = {
   skill: 'id',
   run_in_background: 'background',
 }
+
+/** The input that OpenCode compares with a rule. A different tool has the resource "*". */
+const RESOURCE_INPUTS: Record<string, string> = { webfetch: 'url', websearch: 'query', skill: 'id', subagent: 'agent', grep: 'pattern', glob: 'pattern' }
 
 /** One call of a hook. It translates between Claude Code and the guardrails. */
 export class HookCall {
@@ -61,6 +75,18 @@ export class HookCall {
     }
   }
 
+  /** What the permission rules check before a tool call. A path in the project is relative, as in OpenCode. Without a project, it is absolute. */
+  resources(project = ''): PermissionTarget[] {
+    const event = this.event()
+    if (!(event instanceof ToolEvent) || event.hook !== 'before-tool') return []
+    const action = toAction(event.tool)
+    const input = event.input as Record<string, unknown>
+    if (typeof input.path === 'string' && (action === 'edit' || action === 'read')) return this.#fileTargets(action, this.#realPath(input.path), project)
+    const commands = action === 'shell' ? new ShellCommand(String(input.command ?? '')).parts() : []
+    if (commands.length > 0) return commands.map((resource) => ({ action, resource }))
+    return [{ action, resource: String(input[RESOURCE_INPUTS[action] ?? ''] ?? '*') }]
+  }
+
   /** True when the agent ends its answer. */
   isEnd(): boolean {
     return this.#input.hook_event_name === 'Stop'
@@ -77,6 +103,18 @@ export class HookCall {
     if (effect === 'allow') return message && JSON.stringify({ systemMessage: message })
     if (hook_event_name !== 'PreToolUse') return JSON.stringify({ decision: 'block', reason: message })
     return JSON.stringify({ hookSpecificOutput: { hookEventName: hook_event_name, permissionDecision: effect, permissionDecisionReason: message } })
+  }
+
+  #fileTargets(action: string, path: string, project: string): PermissionTarget[] {
+    if (!project) return [{ action, resource: path }]
+    if (path.startsWith(join(project, '/'))) return [{ action, resource: relative(project, path) }]
+    return [{ action, resource: path }, { action: 'external_directory', resource: join(dirname(path), '*') }]
+  }
+
+  /** The path without links. The last parts of the path of a new file do not exist. */
+  #realPath(path: string): string {
+    if (existsSync(path)) return realpathSync(path)
+    return dirname(path) === path ? path : join(this.#realPath(dirname(path)), basename(path))
   }
 
   #toolEvent(hook: ToolEvent['hook']): ToolEvent {

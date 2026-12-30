@@ -1,8 +1,8 @@
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, isAbsolute, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { Hook } from '../../domain/guardrail.ts'
-import type { SessionType } from '../../domain/session.ts'
+import type { PermissionRule, SessionType } from '../../domain/session.ts'
 import type { JsonEdit, WorkspaceEngine } from '../../domain/workspace.ts'
 import { JsonFile } from '../json-file.ts'
 
@@ -14,6 +14,8 @@ export const MCP_SERVERS = 'mcpServers'
 const HOOK_FILE = join(import.meta.dirname, '../../entry/claude-hook.ts')
 /** In seconds, for the work of the tool itself and for the hooks that wait for a different hook of the conversation. */
 const HOOK_RESERVE = 600
+/** The forms of the command "asm" in a shell. */
+const ASM = ['asm', '*/asm', 'npx asm', '*/cli.ts']
 
 /** An entry of a hook event in the settings of Claude Code. */
 interface HookEntry {
@@ -28,6 +30,8 @@ export interface ClaudeInstallation {
   packageFolder: string
   checkout: string
   engine: WorkspaceEngine
+  /** The folders of the active guardrails in the project. */
+  guardrailFolders: string[]
   /** The light-plan board of the project, if it has one. */
   board?: string
   /** Claude Code stores the private MCP servers for this folder. All worktrees of a repository have the same one. */
@@ -46,10 +50,11 @@ export class ClaudeConfiguration {
     this.#installation = installation
   }
 
-  /** The folder with the skills and the sub-agents, the hooks and the variables. */
+  /** The folder with the skills and the sub-agents, the hooks and the variables. With `autonomy: auto`, the agent has no tool for questions. */
   settings(file: JsonFile): JsonEdit[] {
     return [
       file.edit(['permissions', 'additionalDirectories'], this.#installation.packageFolder, true),
+      ...(this.#sessionType.autonomy === 'auto' ? [file.edit(['permissions', 'deny'], 'AskUserQuestion', true)] : []),
       ...this.#hookEvents().map((event) => file.edit(['hooks', event], this.#hookEntry(), true)),
       ...Object.entries(this.#variables()).map(([name, value]) => file.edit([ENVIRONMENT, name], value, false)),
     ]
@@ -68,11 +73,32 @@ export class ClaudeConfiguration {
     return Object.keys(this.#servers()).filter((name) => !this.#serverEdit(file, name))
   }
 
+  /** The agent must not change or end its own session. A new guardrail is permitted, because it is not active. */
+  protection(): PermissionRule[] {
+    const { folder, engine, guardrailFolders } = this.#installation
+    const { folder: types, name } = this.#sessionType
+    const files = [
+      '*/.claude/settings.local.json',
+      '*/.claude/rules/asm-session/*',
+      // The folder of all workspace sessions.
+      join(dirname(dirname(folder)), '*'),
+      join(types, `${name}.session.yml`),
+      join(types, name, '*'),
+      ...guardrailFolders.map((path) => join(path, '*')),
+      // The file of a guardrail can be outside its folder. A built-in check has only a name.
+      ...engine.guardrails.map(({ use }) => use).filter(isAbsolute),
+    ]
+    return [
+      ...files.map((resource): PermissionRule => ({ action: 'edit', resource, effect: 'deny' })),
+      ...ASM.flatMap((program) => ['new', 'end'].map((command): PermissionRule => ({ action: 'shell', resource: `${program} claude session ${command} *`, effect: 'deny' }))),
+    ]
+  }
+
   /** The keys of the session type that have no effect in Claude Code. */
   ignoredKeys(): string[] {
-    const { effort, opencode, permissions, folder, name } = this.#sessionType
+    const { effort, opencode, folder, name } = this.#sessionType
     const plugins = existsSync(join(folder, name, 'plugins')) || undefined
-    const optional = { effort, opencode, permissions, plugins }
+    const optional = { effort, opencode, plugins }
     const used = Object.entries(optional).filter(([, value]) => typeof value === 'object' ? Object.keys(value).length > 0 : value !== undefined)
     return ['model', 'project_assets', 'permission_mode', ...used.map(([key]) => key)]
   }
@@ -93,13 +119,12 @@ export class ClaudeConfiguration {
     return isAbsent && file.valueAt([MCP_SERVERS, name]) === undefined ? edit : undefined
   }
 
-  /** Only the events that a guardrail needs, because each hook starts a process. */
+  /** The permission rules need the event before a tool call. Each other event is only for a guardrail, because each hook starts a process. */
   #hookEvents(): string[] {
     const has = (hook: Hook) => this.#installation.engine.guardrails.some(({ hooks }) => hooks.includes(hook))
     return [
+      'PreToolUse',
       ...(has('start') ? ['UserPromptSubmit'] : []),
-      // The "start" guardrails also run before the agent changes a file in a worktree that it entered during the conversation.
-      ...(has('start') || has('before-tool') ? ['PreToolUse'] : []),
       ...(has('after-tool') ? ['PostToolUse', 'PostToolUseFailure'] : []),
       ...(has('stop') ? ['Stop'] : []),
     ]

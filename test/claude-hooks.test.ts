@@ -7,7 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { NO_CLAUDE, runClaude } from './claude-code.ts'
 import { createFolder, runAgent, sessionFile } from './support.ts'
 
-// Requirements H6, H8 and H23 to H34 of docs/specification.md. The tests start the commands that "asm claude session new"
+// Requirements H6, H8 and H23 to H37 of docs/specification.md. The tests start the commands that "asm claude session new"
 // writes in the settings, with the input that Claude Code gives them. The last tests use the real Claude Code.
 
 const SETTINGS = '.claude/settings.local.json'
@@ -95,9 +95,9 @@ async function startProject(options: ProjectOptions) {
 const bash = (command: string) => ({ tool_name: 'Bash', tool_input: { command } })
 
 describe('the guardrails in the hooks of Claude Code', { concurrency: 4 }, () => {
-  test('H23, H27: new writes a hook only for the events that a guardrail needs, with absolute paths', async () => {
+  test('H23, H27, H35: new writes the hook before a tool call, and the hooks for the events that a guardrail needs, with absolute paths', async () => {
     const eventsFor = async (on: string) => Object.keys((await startProject({ guardrails: { own: { settings: `on: ${on}\n`, code: ALLOWS } } })).settings().hooks)
-    assert.deepEqual(await Promise.all(['stop', 'before-tool', 'after-tool', 'start'].map(eventsFor)), [['Stop'], ['PreToolUse'], ['PostToolUse', 'PostToolUseFailure'], ['UserPromptSubmit', 'PreToolUse']])
+    assert.deepEqual(await Promise.all(['stop', 'before-tool', 'after-tool', 'start'].map(eventsFor)), [['PreToolUse', 'Stop'], ['PreToolUse'], ['PreToolUse', 'PostToolUse', 'PostToolUseFailure'], ['PreToolUse', 'UserPromptSubmit']])
 
     const { settings, asm, project } = await startProject({ guardrails: { own: { code: ALLOWS } } })
     const [{ hooks: [{ command, args, onFailure }] }] = settings().hooks.Stop
@@ -316,6 +316,105 @@ export default async (_event, { state }) => { const calls = (state.calls ?? 0) +
   })
 })
 
+/** The answer to a tool call: the decision and its reason. */
+const decisionOf = ({ output }: HookAnswer) => ({ effect: output.hookSpecificOutput?.permissionDecision as string | undefined, reason: String(output.hookSpecificOutput?.permissionDecisionReason ?? '') })
+
+describe('the permission rules in the hooks of Claude Code', { concurrency: 4 }, () => {
+  const TYPE = `permissions:
+  - { action: edit, resource: "*", effect: deny }
+  - { action: edit, resource: "docs/*", effect: allow }
+  - { action: shell, resource: "git push *", effect: deny }
+  - { action: shell, resource: "npm publish *", effect: ask }
+  - { action: shell, resource: "npm publish --dry-run*", effect: allow }
+`
+
+  test('H35: the last rule that matches decides, and "allow" leaves the decision to Claude Code', async () => {
+    const { hook, project, addWorktree } = await startProject({ type: TYPE })
+    const worktree = addWorktree('feature')
+    const effectOf = async (tool_name: string, tool_input: Record<string, unknown>, cwd = project) => decisionOf(await hook('PreToolUse', { tool_name, tool_input, cwd }, { start: project })).effect
+    const cases: [string, Record<string, unknown>, string | undefined, string?][] = [
+      ['Write', { file_path: join(project, 'src/a.ts') }, 'deny'],
+      ['Edit', { file_path: join(project, 'src/a.ts') }, 'deny'],
+      ['Write', { file_path: join(project, 'docs/sub/a.md') }, undefined],
+      ['Edit', { file_path: join(project, 'docs/a.md') }, undefined],
+      ['Bash', { command: 'cd x && git push' }, 'deny'],
+      ['PowerShell', { command: 'git push origin main' }, 'deny'],
+      ['Bash', { command: 'npm publish' }, 'ask'],
+      ['Bash', { command: 'npm publish; git push' }, 'deny'],
+      ['Bash', { command: 'npm publish --dry-run' }, undefined],
+      ['Bash', { command: 'ls' }, undefined],
+      // The paths start from the worktree where the agent works.
+      ['Write', { file_path: join(worktree, 'docs/a.md') }, undefined, worktree],
+      ['Write', { file_path: join(worktree, 'src/a.ts') }, 'deny', worktree],
+    ]
+    assert.deepEqual(await Promise.all(cases.map(([tool, input, , cwd]) => effectOf(tool, input, cwd))), cases.map(([, , effect]) => effect))
+    assert.deepEqual((await hook('PreToolUse', bash('ls'))).output, {})
+  })
+
+  test('H35: the reason names the session type and the part of the call', async () => {
+    const { hook } = await startProject({ type: TYPE })
+    assert.match(decisionOf(await hook('PreToolUse', bash('ls && git push origin'))).reason, /"dev" refuses this call: shell git push origin\./)
+    assert.match(decisionOf(await hook('PreToolUse', bash('npm publish'))).reason, /"dev" needs your approval for this call: shell npm publish\./)
+  })
+
+  test('H35: a guardrail that blocks has priority over a question', async () => {
+    const { hook } = await startProject({ type: TYPE, guardrails: { own: { settings: 'on: before-tool\n', code: BLOCKS } } })
+    assert.deepEqual(decisionOf(await hook('PreToolUse', bash('npm publish'))), { effect: 'deny', reason: 'Guardrail "own": not good' })
+  })
+
+  test('H36: the agent cannot start or end a session, and can read its status', async () => {
+    const { hook } = await startProject({})
+    const refused = ['asm claude session end', 'cd x && asm claude session end 2>&1', 'asm claude session new dev', 'npx asm claude session end', '/usr/bin/asm claude session end', 'node /x/src/entry/cli.ts claude session new dev']
+    for (const answer of await Promise.all(refused.map((command) => hook('PreToolUse', bash(command))))) {
+      assert.equal(decisionOf(answer).effect, 'deny')
+      assert.match(decisionOf(answer).reason, /Only a person/)
+    }
+    assert.equal(decisionOf(await hook('PreToolUse', { tool_name: 'PowerShell', tool_input: { command: 'asm claude session end' } })).effect, 'deny')
+    for (const command of ['asm claude session status', 'git commit -m "asm claude session end"', 'asm guardrails list']) assert.deepEqual((await hook('PreToolUse', bash(command))).output, {}, command)
+  })
+
+  test('H36: the agent cannot edit the files of the session, also when a rule permits it, and can write a new guardrail', async () => {
+    const { hook, project, env, settings, addWorktree } = await startProject({
+      type: 'permissions: [{ action: "*", resource: "*", effect: allow }]\n',
+      guardrails: { own: { code: ALLOWS } },
+      files: { '.asm/guardrails/builtin/guardrail.yml': 'use: command\noptions: { run: "true" }\n', [sessionFile('other')]: 'model: a/b\n' },
+    })
+    const [skills] = settings().permissions.additionalDirectories
+    const worktree = addWorktree('feature')
+    const refused = [
+      join(project, SETTINGS), join(worktree, SETTINGS), join(project, '.claude/rules/asm-session/new.md'), join(skills, '.claude/skills/x/SKILL.md'), join(env.HOME!, '.asm/claude/x/record.json'),
+      join(project, '.asm/guardrails/own/guardrail.ts'), join(project, '.asm/guardrails/own/guardrail.yml'), join(project, sessionFile('dev')),
+    ]
+    const permitted = [join(project, '.asm/guardrails/new/guardrail.ts'), join(project, '.asm/guardrails/builtin/guardrail.yml'), join(project, sessionFile('other')), join(project, '.claude/settings.json'), join(project, 'a.ts')]
+    for (const tool_name of ['Edit', 'Write']) {
+      const answers = (paths: string[]) => Promise.all(paths.map(async (file_path) => decisionOf(await hook('PreToolUse', { tool_name, tool_input: { file_path } }))))
+      assert.deepEqual((await answers(refused)).map(({ effect }) => effect), refused.map(() => 'deny'))
+      assert.deepEqual((await answers(permitted)).map(({ effect }) => effect), permitted.map(() => undefined))
+      assert.match((await answers(refused))[0]!.reason, /Only a person.*session type/s)
+    }
+    assert.deepEqual((await hook('PreToolUse', { tool_name: 'Read', tool_input: { file_path: refused[0] } })).output, {})
+  })
+
+  test('H36: the settings of a built-in check and a guardrail file in a different folder are protected too', async () => {
+    const { hook, project } = await startProject({
+      files: { '.asm/guardrails/builtin/guardrail.yml': 'use: command\noptions: { run: "true" }\n', '.asm/guardrails/outside/guardrail.yml': 'use: ./../../../checks/outside.ts\n', 'checks/outside.ts': ALLOWS, [sessionFile('dev')]: 'model: a/b\nguardrails: [{ use: builtin, name: renamed }, outside]\n' },
+    })
+    for (const path of ['.asm/guardrails/builtin/guardrail.yml', 'checks/outside.ts']) assert.equal(decisionOf(await hook('PreToolUse', { tool_name: 'Edit', tool_input: { file_path: join(project, path) } })).effect, 'deny', path)
+  })
+
+  test('H20, H37: with autonomy: auto, the settings remove the tool for questions, and the instructions tell the agent to decide', async () => {
+    const rule = (project: string) => readFileSync(join(project, '.claude/rules/asm-session/asm-session-type.md'), 'utf8')
+    const auto = await startProject({ type: 'autonomy: auto\n' })
+    assert.deepEqual(auto.settings().permissions.deny, ['AskUserQuestion'])
+    assert.match(rule(auto.project), /decide yourself.*Report each assumption/s)
+    assert.equal((await auto.asm('end')).code, 0)
+    assert.ok(!existsSync(join(auto.project, SETTINGS)))
+    const ask = await startProject({ type: 'autonomy: ask\n' })
+    assert.equal(ask.settings().permissions.deny, undefined)
+    assert.match(rule(ask.project), /AskUserQuestion/)
+  })
+})
+
 describe('the guardrails in the real Claude Code', { skip: NO_CLAUDE, concurrency: 2 }, () => {
   const trust = (home: string, project: string) => writeFileSync(join(home, '.claude.json'), JSON.stringify({ projects: { [project]: { hasTrustDialogAccepted: true } } }))
 
@@ -326,6 +425,17 @@ describe('the guardrails in the real Claude Code', { skip: NO_CLAUDE, concurrenc
     const { requests, output } = await runClaude(project, env.HOME!, [])
     assert.equal(requests, 12, 'the first answer, and one more for each of the 11 blocks')
     assert.match(output, /Stop says: The agent stopped, but these guardrails fail:.*- own: not good/)
+  })
+
+  test('H35, H36: Claude Code refuses the call, and the agent reads the reason', async () => {
+    const { project, env, asm } = createProject({ type: 'permissions: [{ action: shell, resource: "git push *", effect: deny }, { action: shell, resource: "touch *", effect: ask }]\n' })
+    trust(env.HOME!, project)
+    assert.equal((await asm('new', 'dev')).code, 0)
+    const commands = ['git push', 'touch made', 'asm claude session end']
+    const { messages } = await runClaude(project, env.HOME!, commands.map((command) => ({ tool: 'Bash', input: { command, description: 'Test' } })))
+    for (const reason of [/refuses this call: shell git push\./, /needs your approval for this call: shell touch made\./, /Only a person.*asm claude session end/]) assert.match(messages, reason)
+    // Nobody can answer the question in this run.
+    assert.ok(!existsSync(join(project, 'made')))
   })
 
   test('H33: the guardrails of the main checkout check a worktree that the agent enters', async () => {

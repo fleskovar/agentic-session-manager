@@ -38,7 +38,7 @@ export class ClaudeCommands {
     const guardrails = catalog.load(references)
     const config = loadProjectConfig(project)
     await new GuardrailPackages(guardrails, config, workspaceFolder(project, process.cwd()), this.#person).prepare()
-    for (const message of await this.#session.start({ sessionType, guardrails, tools: config.tools })) console.error(message)
+    for (const message of await this.#session.start({ sessionType, guardrails, guardrailFolders: catalog.folders(references), tools: config.tools })) console.error(message)
     console.log(`The session type "${sessionType.reference}" is active for Claude Code in this checkout.`)
     this.#printChanges()
     const unused = catalog.unused(references)
