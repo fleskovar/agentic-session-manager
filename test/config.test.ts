@@ -240,6 +240,8 @@ describe('the key claude', () => {
   const wrong = [
     { name: 'a model with a provider', text: 'claude: { subagent_model: anthropic/claude-haiku-5-5 }', message: /claude\.subagent_model: .*claude-haiku-5-5/ },
     { name: 'an alias for the background model', text: 'claude: { background_model: haiku }', message: /claude\.background_model: .*claude-haiku-5-5/ },
+    { name: 'a time limit without a unit', text: 'claude: { guardrail_timeout: 60 }', message: /claude\.guardrail_timeout: .*/ },
+    { name: 'a time limit with a wrong unit', text: 'claude: { guardrail_timeout: 60x }', message: /claude\.guardrail_timeout: .*30m or 1h/ },
     { name: 'an unknown key', text: 'claude: { model: haiku }', message: /claude: .*model/ },
     { name: 'a flavor with the key', text: 'flavors: { small: { claude: { subagent_model: haiku } } }', message: /flavors\.small: .*claude/ },
   ]
@@ -252,6 +254,12 @@ describe('the key claude', () => {
 
   test('the sub-agents can have an alias of Claude Code', () => {
     const project = createFolder({ [sessionFile('dev')]: `${MODEL}claude: { subagent_model: haiku, background_model: claude-haiku-5-5 }\n` })
-    assert.deepEqual(loadSessionType(project, 'dev').claude, { subagent_model: 'haiku', background_model: 'claude-haiku-5-5' })
+    assert.deepEqual(loadSessionType(project, 'dev').claude, { subagent_model: 'haiku', background_model: 'claude-haiku-5-5', guardrail_timeout: 3_600_000 })
+  })
+
+  // H31
+  test('guardrail_timeout has the format of ticket_timeout, and 60m is the default', () => {
+    const limit = (text: string) => loadSessionType(createFolder({ [sessionFile('dev')]: `${MODEL}${text}\n` }), 'dev').claude.guardrail_timeout
+    assert.deepEqual([limit(''), limit('claude: {}'), limit('claude: { guardrail_timeout: 1s }'), limit('claude: { guardrail_timeout: 5m }')], [3_600_000, 3_600_000, 1000, 300_000])
   })
 })

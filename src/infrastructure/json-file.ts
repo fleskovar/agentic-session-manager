@@ -18,6 +18,13 @@ export class JsonFile {
     this.#lock = lock
   }
 
+  /** Writes a file of the tool itself in one step, so that no process reads a part of it. */
+  static save(path: string, content: unknown): void {
+    const next = `${path}.next`
+    writeFileSync(next, JSON.stringify(content, null, 2))
+    renameSync(next, path)
+  }
+
   valueAt(path: readonly string[]): unknown {
     return this.#valueIn(this.#read(), path)
   }

@@ -15,6 +15,7 @@ A person selects checks that control the agent during a session. A failed check 
 - `asm guardrails install` and `asm guardrails prune` install and delete the packages for all guardrails of the project. `--yes` skips the question.
 - `use: ./guardrail.ts` runs a function that returns `allow`, or `block` with a reason.
 - After `max_blocks` consecutive blocks on `stop`, the agent writes a report, and the session ends with exit code 1.
+- The guardrails also run in Claude Code, after `asm claude session new`. See [Guardrails in Claude Code](claude-code/guardrails.md).
 - In an interactive session, `protected-files` also restores a change that a person makes.
 
 ## Code
@@ -27,8 +28,8 @@ A person selects checks that control the agent during a session. A failed check 
 - `src/infrastructure/guardrails/guardrail-catalog.ts`, `GuardrailCatalog`: finds the guardrails of a session, and checks `guardrail.yml` and the options.
 - `src/application/guardrail-packages.ts`, `GuardrailPackages`: the check at the start, `install` and `prune`.
 - `src/infrastructure/packages/`, `PackageManager`: `PythonPackages` with `PyprojectFile`, and `NpmPackages`.
-- `src/entry/plugin.ts`, `createPlugin`: connects the engine to OpenCode.
-- Tests: `test/engine.test.ts`, `test/protected-files.test.ts`, `test/guardrails.test.ts`, `test/guardrail-catalog.test.ts`, `test/built-in-guardrails.test.ts`, `test/dependencies.test.ts`, `test/guardrail-packages.test.ts`, `test/guardrail-index.test.ts`
+- `src/entry/plugin.ts`, `createPlugin`: connects the engine to OpenCode. `src/entry/claude-hook.ts` connects it to Claude Code.
+- Tests: `test/engine.test.ts`, `test/protected-files.test.ts`, `test/guardrails.test.ts`, `test/guardrail-catalog.test.ts`, `test/built-in-guardrails.test.ts`, `test/dependencies.test.ts`, `test/guardrail-packages.test.ts`, `test/guardrail-index.test.ts`, `test/shared-guardrail.test.ts`
 
 ## Rules
 
@@ -36,6 +37,7 @@ A person selects checks that control the agent during a session. A failed check 
 - `src/infrastructure/guardrails/` contains no OpenCode type. A different harness must be able to use it.
 - Give each built-in guardrail and each option a text with `.describe()`. Without it, `npm run docs` and `npm test` fail.
 - An error in a guardrail blocks. It never allows.
+- Keep the number of blocks and the state on the disk. In Claude Code, each hook is a new process.
 - A guardrail that did not run keeps its number of blocks. If not, two checks that fail in turn would never end the session.
 - The event `start` runs before OpenCode starts. OpenCode can load the plugin again during a session, and that must not record changed files as the first state.
 - An unattended session fails when the guardrails did not run.

@@ -4,6 +4,19 @@
 
 All guardrails that come with the tool. [Guardrails](features/guardrails.md) explains how they control an agent. You can also write your own check in TypeScript.
 
+## Hooks
+
+The key `on` in `guardrail.yml` selects the hooks. All guardrails work in OpenCode and in Claude Code.
+
+| Hook | The guardrail runs | Event in Claude Code |
+| --- | --- | --- |
+| `start` | before the agent starts | `UserPromptSubmit`, before the first message of a conversation |
+| `before-tool` | before a tool call | `PreToolUse` |
+| `after-tool` | after a tool call | `PostToolUse` and `PostToolUseFailure` |
+| `stop` | when the agent wants to finish | `Stop`, after each answer |
+
+[Guardrails in Claude Code](features/claude-code/guardrails.md) has the details.
+
 ## Built-in checks
 
 | Name | Description |

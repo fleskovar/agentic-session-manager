@@ -10,7 +10,6 @@ import { SkillPackage } from '../application/skill-package.ts'
 import { SquadRunner } from '../application/squad-runner.ts'
 import { runWorker } from '../application/worker.ts'
 import { createWorktree, findSettings, findWorktree, mainProjectFolder, workspaceFolder } from '../application/worktree.ts'
-import { inRunningOrder, priorityOf, type GuardrailReference, type GuardrailSettings, type Hook } from '../domain/guardrail.ts'
 import type { Interviewer, Person } from '../domain/interviewer.ts'
 import type { SessionResult, SessionType } from '../domain/session.ts'
 import { SessionReference } from '../domain/session-reference.ts'
@@ -31,6 +30,7 @@ import { Roster } from '../infrastructure/tickets/roster.ts'
 import { SquadFile } from '../infrastructure/tickets/squad-file.ts'
 import { loadWorker, WORKERS } from '../infrastructure/tickets/worker-file.ts'
 import { ClaudeCommands } from './claude-commands.ts'
+import { Table } from './table.ts'
 import { Terminal } from './terminal.ts'
 import { WorkerInterview } from './worker-interview.ts'
 
@@ -43,8 +43,9 @@ const USAGE = `Usage
   asm session new [name] [options]      Start OpenCode with a session type of the project. Without a name, select it from
                                         a list. The tool first adds a ready-made type that the project does not have.
                                         Add flavors to the name with "+", for example developer+csharp+game-dev
-  asm claude session new [name]         Use a session type in Claude Code: install its skills, sub-agents and instructions for
-                                        this checkout. It replaces the active one. Then start a new conversation
+  asm claude session new [name]         Use a session type in Claude Code: install its skills, sub-agents, instructions, MCP
+                                        servers and guardrails for this checkout. It replaces the active one. Then start a
+                                        new conversation
   asm claude session end                Remove all that the active session type installed for Claude Code
   asm claude session status             Print the active session type of this checkout
   asm login <provider>                  Connect or replace the account of a model provider, for example anthropic. The
@@ -116,11 +117,11 @@ async function main(argv: string[]): Promise<number> {
   }
   if (group === 'session' && command === 'guardrails' && name) {
     const project = findProject(process.cwd())
-    printGuardrails(project, loadSessionType(project, name).guardrails)
+    Table.ofGuardrails(new GuardrailCatalog(project).load(loadSessionType(project, name).guardrails)).print()
     return 0
   }
   if (group === 'session' && command === 'templates') {
-    printTable(new Templates().sessionTypes().map((type) => [type.name, type.model, type.description, flavorsText(type)]))
+    new Table(new Templates().sessionTypes().map((type) => [type.name, type.model, type.description, flavorsText(type)])).print()
     return 0
   }
   if (group === 'session' && command === 'add') {
@@ -198,7 +199,7 @@ async function main(argv: string[]): Promise<number> {
   if (group === 'stats') {
     const records = readRecords()
     if (records.length === 0) console.log(`No session has a record in ${recordsFile()}.`)
-    else printTable(statisticsTable(records))
+    else new Table(statisticsTable(records)).print()
     return 0
   }
   if (group === 'login' && command) {
@@ -209,8 +210,9 @@ async function main(argv: string[]): Promise<number> {
   }
   if (group === 'claude' && command === 'session' && (name === 'new' || name === 'end' || name === 'status')) {
     if (values.worktree !== undefined || values['overrides-file'] !== undefined) throw new UserError('--worktree and --overrides-file have no effect in Claude Code. Run the command in the folder of the worktree, and change the file of the session type.')
-    const claude = new ClaudeCommands(interviewer)
-    if (name === 'new') await claude.start(positionals[3] ?? await terminal.choose('Session type', selectableNames(new ProjectSetup(process.cwd(), interviewer).project)))
+    const claude = new ClaudeCommands(terminal, interviewer)
+    const guardrails = { enable: values['guardrails-enable'], disable: values['guardrails-disable'] }
+    if (name === 'new') await claude.start(positionals[3] ?? await terminal.choose('Session type', selectableNames(new ProjectSetup(process.cwd(), interviewer).project)), guardrails)
     else await claude[name]()
     return 0
   }
@@ -369,7 +371,7 @@ function reportResult({ exitCode, failures }: SessionResult): number {
 }
 
 function printSessionTypes(project: string): void {
-  printTable(listSessionTypes(project).map((type) => [type.name, type.description, flavorsText(type)]))
+  new Table(listSessionTypes(project).map((type) => [type.name, type.description, flavorsText(type)])).print()
 }
 
 /** Each session type of the project and each ready-made type, alone and with each one of its flavors. */
@@ -381,26 +383,6 @@ function selectableNames(project: string): string[] {
 
 function flavorsText({ flavors }: SessionType): string {
   return Object.keys(flavors).map((name) => `+${name}`).join(' ')
-}
-
-const HOOKS: Hook[] = ['start', 'before-tool', 'after-tool', 'stop']
-
-/** Prints one line for each hook of a guardrail, because a priority compares only the guardrails of one hook. */
-function printGuardrails(project: string, references: GuardrailReference[]): void {
-  const guardrails = inRunningOrder(new GuardrailCatalog(project).load(references))
-  printTable(HOOKS.flatMap((hook) => guardrails
-    .filter(({ hooks }) => hooks.includes(hook))
-    .map((guardrail) => [guardrail.name, hookText(hook, guardrail), guardrail.description])))
-}
-
-function hookText(hook: Hook, guardrail: GuardrailSettings): string {
-  const priority = priorityOf(guardrail)
-  return priority === 0 ? hook : `${hook} (priority ${priority})`
-}
-
-function printTable(rows: string[][]): void {
-  const widths = rows.reduce<number[]>((all, row) => row.map((cell, column) => Math.max(all[column] ?? 0, cell.length)), [])
-  for (const row of rows) console.log(row.map((cell, column) => cell.padEnd(widths[column] ?? 0)).join('  ').trimEnd())
 }
 
 try {

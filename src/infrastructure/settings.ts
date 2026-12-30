@@ -8,6 +8,7 @@ import type { ProjectConfig } from '../domain/project.ts'
 import type { SessionOverrides, SessionType } from '../domain/session.ts'
 import { SessionReference } from '../domain/session-reference.ts'
 import { UserError } from '../domain/user-error.ts'
+import { duration } from './duration.ts'
 
 const SETTINGS = '.asm'
 const SESSION_TYPES = `${SETTINGS}/session_types`
@@ -51,6 +52,7 @@ const claudeModel = z.string().regex(/^(?!anthropic\/)\S+$/, 'use a model name o
 const claudeSettings = z.strictObject({
   subagent_model: claudeModel.optional(),
   background_model: claudeModel.regex(/^(?!(haiku|sonnet|opus|fable)$)/, 'use the full name of a model, for example claude-haiku-5-5').optional(),
+  guardrail_timeout: duration.prefault('60m'),
 })
 
 /** The name is also the name of a folder in the session. */
@@ -89,7 +91,7 @@ const sessionSettings = sessionLayer.extend({
   permission_mode: permissionMode.default('allow_all'),
   /** More OpenCode settings, for example a custom provider. */
   opencode: opencodeSettings.default({}),
-  claude: claudeSettings.default({}),
+  claude: claudeSettings.default(() => claudeSettings.parse({})),
   board: boardPath.optional(),
 })
 

@@ -1,3 +1,10 @@
+import type { EngineSettings, GuardrailDefinition } from './guardrail.ts'
+
+/** The guardrails of a workspace session. Each conversation has its own engine with these settings. */
+export interface WorkspaceEngine extends EngineSettings {
+  guardrails: GuardrailDefinition[]
+}
+
 /** One value that the tool writes in a JSON file of Claude Code, with the value that was there before. */
 export interface JsonEdit {
   file: string
@@ -24,6 +31,7 @@ export interface WorkspaceRecord {
   edits: JsonEdit[]
   /** The path and the hash of each installed file. */
   files: Record<string, string>
+  engine: WorkspaceEngine
   /** False during a change, and after a crash. */
   isComplete: boolean
 }

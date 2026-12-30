@@ -3,14 +3,10 @@ import { join, resolve } from 'node:path'
 import { z } from 'zod'
 import { UserError } from '../../domain/user-error.ts'
 import type { WorkerConfig } from '../../domain/worker.ts'
+import { duration } from '../duration.ts'
 import { boardPath, controlSettings, loadModelAliases, readYaml, sessionOverrides } from '../settings.ts'
 
 export const WORKERS = '.asm/workers'
-const MILLISECONDS = { s: 1000, m: 60_000, h: 3_600_000 }
-
-/** Milliseconds, from a text such as "30s", "30m" or "1h". */
-export const duration = z.string().regex(/^[1-9]\d*[smh]$/, 'use a number and a unit, for example 30s, 30m or 1h')
-  .transform((text) => Number(text.slice(0, -1)) * MILLISECONDS[text.at(-1) as keyof typeof MILLISECONDS])
 
 const escalation = z.strictObject({
   /** The agent or the person that receives the ticket, in the terms of the provider. */

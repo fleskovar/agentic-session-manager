@@ -1,8 +1,9 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
+import type { Hook } from '../../domain/guardrail.ts'
 import type { SessionType } from '../../domain/session.ts'
-import type { JsonEdit } from '../../domain/workspace.ts'
+import type { JsonEdit, WorkspaceEngine } from '../../domain/workspace.ts'
 import { JsonFile } from '../json-file.ts'
 
 /** The key of the settings file with the variables of a conversation. */
@@ -10,12 +11,23 @@ export const ENVIRONMENT = 'env'
 /** The key with the MCP servers, in the state file and in ".mcp.json". */
 export const MCP_SERVERS = 'mcpServers'
 
+const HOOK_FILE = join(import.meta.dirname, '../../entry/claude-hook.ts')
+/** In seconds, for the work of the tool itself and for the hooks that wait for a different hook of the conversation. */
+const HOOK_RESERVE = 600
+
+/** An entry of a hook event in the settings of Claude Code. */
+interface HookEntry {
+  hooks: object[]
+}
+
 /** The folders of one workspace session, its board, and the other sessions of the repository. */
 export interface ClaudeInstallation {
   /** Only the tool uses this folder. */
   folder: string
   /** The skills and the sub-agents. Claude Code reads this folder. Its name is the prefix of a skill that the project also has. */
   packageFolder: string
+  checkout: string
+  engine: WorkspaceEngine
   /** The light-plan board of the project, if it has one. */
   board?: string
   /** Claude Code stores the private MCP servers for this folder. All worktrees of a repository have the same one. */
@@ -34,10 +46,11 @@ export class ClaudeConfiguration {
     this.#installation = installation
   }
 
-  /** The folder with the skills and the sub-agents, and the variables. */
+  /** The folder with the skills and the sub-agents, the hooks and the variables. */
   settings(file: JsonFile): JsonEdit[] {
     return [
       file.edit(['permissions', 'additionalDirectories'], this.#installation.packageFolder, true),
+      ...this.#hookEvents().map((event) => file.edit(['hooks', event], this.#hookEntry(), true)),
       ...Object.entries(this.#variables()).map(([name, value]) => file.edit([ENVIRONMENT, name], value, false)),
     ]
   }
@@ -57,9 +70,9 @@ export class ClaudeConfiguration {
 
   /** The keys of the session type that have no effect in Claude Code. */
   ignoredKeys(): string[] {
-    const { effort, opencode, permissions, guardrails, folder, name } = this.#sessionType
+    const { effort, opencode, permissions, folder, name } = this.#sessionType
     const plugins = existsSync(join(folder, name, 'plugins')) || undefined
-    const optional = { effort, opencode, permissions, guardrails, plugins }
+    const optional = { effort, opencode, permissions, plugins }
     const used = Object.entries(optional).filter(([, value]) => typeof value === 'object' ? Object.keys(value).length > 0 : value !== undefined)
     return ['model', 'project_assets', 'permission_mode', ...used.map(([key]) => key)]
   }
@@ -80,13 +93,35 @@ export class ClaudeConfiguration {
     return isAbsent && file.valueAt([MCP_SERVERS, name]) === undefined ? edit : undefined
   }
 
+  /** Only the events that a guardrail needs, because each hook starts a process. */
+  #hookEvents(): string[] {
+    const has = (hook: Hook) => this.#installation.engine.guardrails.some(({ hooks }) => hooks.includes(hook))
+    return [
+      ...(has('start') ? ['UserPromptSubmit'] : []),
+      // The "start" guardrails also run before the agent changes a file in a worktree that it entered during the conversation.
+      ...(has('start') || has('before-tool') ? ['PreToolUse'] : []),
+      ...(has('after-tool') ? ['PostToolUse', 'PostToolUseFailure'] : []),
+      ...(has('stop') ? ['Stop'] : []),
+    ]
+  }
+
+  /** The absolute paths are necessary, because VS Code does not have the PATH of the terminal. */
+  #hookEntry(): HookEntry {
+    const { checkout, engine: { guardrails, timeLimit = 0 } } = this.#installation
+    const timeout = HOOK_RESERVE + guardrails.length * timeLimit / 1000
+    return { hooks: [{ type: 'command', command: process.execPath, args: [HOOK_FILE, checkout], timeout, onFailure: 'block', statusMessage: 'Guardrails of asm' }] }
+  }
+
   #variables(): Record<string, string> {
     const { subagent_model, background_model } = this.#sessionType.claude
     const { board } = this.#installation
+    const hasStop = this.#hookEvents().includes('Stop')
     return {
       ...(subagent_model && { CLAUDE_CODE_SUBAGENT_MODEL: subagent_model }),
       ...(background_model && { ANTHROPIC_DEFAULT_HAIKU_MODEL: background_model }),
       ...(board && { LPM_BOARD_PATH: board }),
+      // Claude Code ends the answer after 8 blocks in sequence. "max_blocks" decides this for a session type.
+      ...(hasStop && { CLAUDE_CODE_STOP_HOOK_BLOCK_CAP: '0' }),
     }
   }
 }

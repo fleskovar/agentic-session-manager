@@ -1,9 +1,11 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { ALLOW, block, inRunningOrder, isBlocked, priorityOf, StartEvent, StopEvent, ToolEvent, type EngineOutcome, type EngineSettings, type Guardrail, type GuardrailEvent, type GuardrailFailure, type GuardrailResult, type GuardrailSettings } from '../domain/guardrail.ts'
+import { ALLOW, block, inRunningOrder, isBlocked, priorityOf, StartEvent, StopEvent, ToolEvent, type EngineOutcome, type EngineSettings, type Guardrail, type GuardrailAnswer, type GuardrailEvent, type GuardrailFailure, type GuardrailResult, type GuardrailSettings, type RunCommand } from '../domain/guardrail.ts'
+import { UserError } from '../domain/user-error.ts'
 import { BUILT_IN } from '../infrastructure/guardrails/registry.ts'
 import { runCommand } from '../infrastructure/guardrails/run-command.ts'
+import { JsonFile } from '../infrastructure/json-file.ts'
 
 interface LoadedGuardrail extends GuardrailSettings {
   check: Guardrail
@@ -11,63 +13,106 @@ interface LoadedGuardrail extends GuardrailSettings {
   folder: string
 }
 
+/** How often each guardrail blocked in sequence. The engine keeps it in its folder, because each hook of Claude Code is a new process. */
+interface BlockProgress {
+  consecutiveBlocks: Record<string, number>
+  /** The failures of each session whose agent writes its last report now. */
+  reportedFailures: Record<string, GuardrailFailure[]>
+}
+
 /** Runs guardrails. It contains no knowledge of OpenCode, so a different harness can use it. */
 export class GuardrailEngine {
   readonly #folder: string
   readonly #settings: EngineSettings
   readonly #guardrails: LoadedGuardrail[]
-  readonly #consecutiveBlocks = new Map<string, number>()
-  readonly #reportingSessions = new Set<string>()
+  readonly #progress: BlockProgress
   readonly #outcome: EngineOutcome = { checked: false, failures: [], counts: {} }
+
+  /** Stops with a message when the file of a guardrail does not load. Call it before a session starts. */
+  static async requireFiles(guardrails: readonly GuardrailSettings[]): Promise<void> {
+    for (const guardrail of guardrails.filter(({ use }) => !BUILT_IN[use])) {
+      try {
+        await importGuardrail(guardrail)
+      } catch (error) {
+        throw new UserError(`The guardrail "${guardrail.name}" cannot start: ${error instanceof Error ? error.message : error}`, { cause: error })
+      }
+    }
+  }
 
   /** Writes the settings to the session folder and runs the "start" event. */
   static async start(folder: string, settings: EngineSettings): Promise<void> {
     mkdirSync(folder, { recursive: true })
-    writeFileSync(join(folder, 'settings.json'), JSON.stringify(settings))
-    const engine = await GuardrailEngine.load(folder)
+    JsonFile.save(join(folder, 'settings.json'), settings)
+    const engine = GuardrailEngine.resume(folder)
     engine.#saveOutcome({})
     const failures = await engine.#run(new StartEvent())
     if (failures.length > 0) throw new Error(describe(failures))
   }
 
+  /** For a program that keeps the engine during a session. It stops when the file of a guardrail does not load. */
   static async load(folder: string): Promise<GuardrailEngine> {
+    const engine = GuardrailEngine.resume(folder)
+    await GuardrailEngine.requireFiles(engine.#settings.guardrails)
+    return engine
+  }
+
+  /** For a new process during a session. A guardrail whose file does not load blocks at its check, and the others run. */
+  static resume(folder: string): GuardrailEngine {
     const settings = JSON.parse(readFileSync(join(folder, 'settings.json'), 'utf8')) as EngineSettings
-    const guardrails = await Promise.all(settings.guardrails.map((guardrail) => loadGuardrail(folder, guardrail)))
-    return new GuardrailEngine(folder, settings, inRunningOrder(guardrails))
+    return new GuardrailEngine(folder, settings, inRunningOrder(settings.guardrails.map((guardrail) => loadGuardrail(folder, guardrail))))
   }
 
   private constructor(folder: string, settings: EngineSettings, guardrails: LoadedGuardrail[]) {
     this.#folder = folder
     this.#settings = settings
     this.#guardrails = guardrails
+    const file = progressFile(folder)
+    this.#progress = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) as BlockProgress : { consecutiveBlocks: {}, reportedFailures: {} }
   }
 
   /** True while the agent writes its last report, after too many blocks. */
   isReporting(session: string): boolean {
-    return this.#reportingSessions.has(session)
+    return this.failures(session).length > 0
+  }
+
+  /** The failures that the agent reports now, after too many blocks. */
+  failures(session: string): readonly GuardrailFailure[] {
+    return this.#progress.reportedFailures[session] ?? []
+  }
+
+  /** Forgets the earlier blocks, for example after a new message of the person. */
+  restart(session: string): void {
+    for (const { name } of this.#guardrails) delete this.#progress.consecutiveBlocks[`${session} ${name}`]
+    delete this.#progress.reportedFailures[session]
+    this.#saveProgress()
   }
 
   /** A block tells the agent to continue, with the reason as its next message. */
   async stop(session: string): Promise<GuardrailResult> {
-    if (this.#reportingSessions.delete(session)) return ALLOW
+    if (this.isReporting(session)) {
+      this.restart(session)
+      return ALLOW
+    }
 
     const failures = await this.#run(new StopEvent())
     const failed = new Set(failures.map(({ name }) => name))
+    const { consecutiveBlocks, reportedFailures } = this.#progress
     for (const guardrail of this.#guardrails) {
       // Its last result stays valid, because it did not run.
       if (this.#mustWait(guardrail, failures)) continue
       const { name } = guardrail
       const key = `${session} ${name}`
-      this.#consecutiveBlocks.set(key, failed.has(name) ? (this.#consecutiveBlocks.get(key) ?? 0) + 1 : 0)
+      consecutiveBlocks[key] = failed.has(name) ? (consecutiveBlocks[key] ?? 0) + 1 : 0
     }
+    this.#saveProgress()
     this.#saveOutcome({ checked: true, failures })
     if (failures.length === 0) return ALLOW
 
-    const exhausted = this.#guardrails.filter(({ name, maxBlocks }) => (this.#consecutiveBlocks.get(`${session} ${name}`) ?? 0) > maxBlocks)
+    const exhausted = this.#guardrails.filter(({ name, maxBlocks }) => (consecutiveBlocks[`${session} ${name}`] ?? 0) > maxBlocks)
     if (exhausted.length === 0) return block(describe(failures))
 
-    for (const { name } of this.#guardrails) this.#consecutiveBlocks.delete(`${session} ${name}`)
-    this.#reportingSessions.add(session)
+    reportedFailures[session] = failures
+    this.#saveProgress()
     return block(`${describe(failures)}\n\nYou reached the maximum number of attempts for: ${exhausted.map(({ name }) => name).join(', ')}. Do not change more files. Write a short report: what fails, what you tried, and what a person must decide or correct.`)
   }
 
@@ -108,20 +153,44 @@ export class GuardrailEngine {
   async #check(guardrail: LoadedGuardrail, event: GuardrailEvent): Promise<GuardrailResult> {
     const { check, state, folder, options } = guardrail
     const { project, tools } = this.#settings
+    const commands = new AbortController()
+    const run: RunCommand = (text, commandOptions) => runCommand(text, project, commandOptions, commands.signal)
     try {
-      const result = await check(event, { project, options, state, folder, tools, run: (text, commandOptions) => runCommand(text, project, commandOptions) })
+      const result = await this.#inTime(check(event, { project, options, state, folder, tools, run }), commands)
       if (result?.verdict === 'allow') return ALLOW
       return block((result && isBlocked(result) && result.reason) || 'The guardrail did not return "allow" or a reason to block.')
     } catch (error) {
       return block(`The guardrail has an error: ${error instanceof Error ? error.message : String(error)}`)
     } finally {
-      writeFileSync(stateFile(folder), JSON.stringify(state))
+      JsonFile.save(stateFile(folder), state)
     }
+  }
+
+  /** At the time limit, the guardrail blocks and its commands stop. */
+  async #inTime(answer: GuardrailAnswer, commands: AbortController): Promise<GuardrailResult> {
+    const { timeLimit } = this.#settings
+    if (timeLimit === undefined) return answer
+    let timer: NodeJS.Timeout | undefined
+    const limit = new Promise<GuardrailResult>((resolve) => {
+      timer = setTimeout(() => {
+        commands.abort()
+        resolve(block(`The guardrail gave no result in its time limit of ${timeLimit / 1000} seconds.`))
+      }, timeLimit)
+    })
+    try {
+      return await Promise.race([answer, limit])
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  #saveProgress(): void {
+    JsonFile.save(progressFile(this.#folder), this.#progress)
   }
 
   #saveOutcome(changes: Partial<EngineOutcome>): void {
     Object.assign(this.#outcome, changes)
-    writeFileSync(join(this.#folder, 'outcome.json'), JSON.stringify(this.#outcome))
+    JsonFile.save(join(this.#folder, 'outcome.json'), this.#outcome)
   }
 }
 
@@ -129,19 +198,24 @@ export function readOutcome(folder: string): EngineOutcome {
   return JSON.parse(readFileSync(join(folder, 'outcome.json'), 'utf8')) as EngineOutcome
 }
 
-async function loadGuardrail(engineFolder: string, settings: GuardrailSettings): Promise<LoadedGuardrail> {
+function loadGuardrail(engineFolder: string, settings: GuardrailSettings): LoadedGuardrail {
   const folder = join(engineFolder, 'files', settings.name)
   mkdirSync(folder, { recursive: true })
   const state = existsSync(stateFile(folder)) ? (JSON.parse(readFileSync(stateFile(folder), 'utf8')) as Record<string, unknown>) : {}
   const builtIn = BUILT_IN[settings.use]
-  const check: Guardrail = builtIn ? (event, context) => builtIn.check(event, context) : await importGuardrail(settings)
+  // The import is a part of the check, so that resume() reads only the files that it needs.
+  const check: Guardrail = builtIn ? (event, context) => builtIn.check(event, context) : async (event, context) => (await importGuardrail(settings))(event, context)
   return { ...settings, folder, state, check }
 }
 
-async function importGuardrail({ name, use }: GuardrailSettings): Promise<Guardrail> {
+async function importGuardrail({ use }: GuardrailSettings): Promise<Guardrail> {
   const module = (await import(pathToFileURL(use).href)) as { default?: unknown }
-  if (typeof module.default !== 'function') throw new Error(`The guardrail "${name}" has no function as its default export: ${use}`)
+  if (typeof module.default !== 'function') throw new Error(`${use} has no function as its default export.`)
   return module.default as Guardrail
+}
+
+function progressFile(folder: string): string {
+  return join(folder, 'progress.json')
 }
 
 /** Next to the folder of the guardrail, so that a guardrail cannot replace it by accident. */

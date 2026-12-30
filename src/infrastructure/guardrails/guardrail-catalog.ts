@@ -76,6 +76,12 @@ export class GuardrailCatalog {
     return enabled.filter((reference) => !disable.includes(nameOf(reference)))
   }
 
+  /** The guardrails with a folder in the project that none of these entries uses. */
+  unused(references: readonly GuardrailReference[]): string[] {
+    const used = references.map((reference) => GuardrailCatalog.toUse(reference).use)
+    return this.names().filter((name) => !used.includes(name))
+  }
+
   static toUse(reference: GuardrailReference): GuardrailUse {
     return typeof reference === 'string' ? { use: reference, name: reference, options: {} } : reference
   }

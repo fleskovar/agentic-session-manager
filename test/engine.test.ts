@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
-import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { GuardrailEngine, readOutcome } from '../src/application/guardrail-engine.ts'
 import { isBlocked, type GuardrailSettings } from '../src/domain/guardrail.ts'
 import { createFolder } from './support.ts'
@@ -166,4 +167,66 @@ test('a command gets the event on its input and the tools as names in braces', a
   await GuardrailEngine.start(folder, { project, tools: { reader: 'cat' }, guardrails: [{ name: 'input', use: 'command', hooks: ['before-tool'], maxBlocks: 3, options: { run: '{reader}; echo {other}; exit 1' } }] })
   const result = await (await GuardrailEngine.load(folder)).beforeTool('shell', { command: 'ls' })
   assert.match(isBlocked(result) ? result.reason : '', /\{"hook":"before-tool","tool":"shell","input":\{"command":"ls"\}\}\{other\}/)
+})
+
+/** A new process for each call, as in Claude Code. */
+const stopInNewProcess = async (folder: string) => GuardrailEngine.resume(folder).stop('s')
+
+// H28: each hook of Claude Code is a new process.
+test('the number of blocks and the last report stay available when the engine loads again', async () => {
+  const { folder } = await startEngine(ALWAYS_BLOCKS, { maxBlocks: 2 })
+  const reasons = []
+  for (let decision = await stopInNewProcess(folder); isBlocked(decision); decision = await stopInNewProcess(folder)) {
+    reasons.push(decision.reason)
+    assert.deepEqual(GuardrailEngine.resume(folder).failures('s'), reasons.length === 3 ? [{ name: 'custom', reason: 'not good' }] : [])
+  }
+  assert.equal(reasons.length, 3)
+  assert.match(reasons[2]!, /maximum number of attempts for: custom/)
+  assert.deepEqual(GuardrailEngine.resume(folder).failures('s'), [])
+})
+
+test('restart gives the agent all attempts again, also when it did not write its report', async () => {
+  const { folder } = await startEngine(ALWAYS_BLOCKS, { maxBlocks: 1 })
+  await stopInNewProcess(folder)
+  assert.match(JSON.stringify(await stopInNewProcess(folder)), /maximum number/)
+  GuardrailEngine.resume(folder).restart('s')
+  assert.doesNotMatch(JSON.stringify(await stopInNewProcess(folder)), /maximum number|allow/)
+})
+
+/** An engine with a time limit for each guardrail. */
+async function startLimited(source: string, timeLimit: number) {
+  const project = createFolder({ 'guardrail.ts': source })
+  const folder = createFolder({})
+  await GuardrailEngine.start(folder, { project, tools: {}, timeLimit, guardrails: [{ name: 'custom', use: join(project, 'guardrail.ts'), hooks: ['stop'], maxBlocks: 3, options: {} }] })
+  return { project, engine: await GuardrailEngine.load(folder) }
+}
+
+// H31
+test('a guardrail that gives no result in its time limit blocks, and the reason has the limit', async () => {
+  const { engine } = await startLimited('export default () => new Promise(() => {})', 100)
+  assert.deepEqual(await engine.stop('s'), { verdict: 'block', reason: 'Guardrail "custom": The guardrail gave no result in its time limit of 0.1 seconds.' })
+})
+
+// H31
+test('the time limit also stops the commands of the guardrail', async () => {
+  const { engine, project } = await startLimited(`export default async (event, { run }) => { await run('sleep 1; touch late'); return { verdict: 'allow' } }`, 200)
+  assert.equal((await engine.stop('s')).verdict, 'block')
+  await sleep(1300)
+  assert.ok(!existsSync(join(project, 'late')))
+})
+
+// H31: a person can break the file during a session.
+test('in a new process, a guardrail whose file has an error blocks with the error, and the others run', async () => {
+  const project = createFolder({ 'broken.ts': 'export default (', 'good.ts': `export default () => ({ verdict: 'block', reason: 'it runs' })` })
+  const folder = createFolder({})
+  const settings = (name: string): GuardrailSettings => ({ name, use: join(project, `${name}.ts`), hooks: ['stop'], maxBlocks: 3, options: {} })
+  await GuardrailEngine.start(folder, { project, tools: {}, guardrails: [settings('broken'), settings('good')] })
+  assert.match(JSON.stringify(await GuardrailEngine.resume(folder).stop('s')), /"block".*broken.*The guardrail has an error.*good.*it runs/)
+  await assert.rejects(GuardrailEngine.load(folder), /"broken" cannot start/)
+})
+
+test('requireFiles refuses a guardrail without a function before a session starts', async () => {
+  const project = createFolder({ 'guardrail.ts': 'export const other = 1' })
+  const guardrail: GuardrailSettings = { name: 'custom', use: join(project, 'guardrail.ts'), hooks: ['stop'], maxBlocks: 3, options: {} }
+  await assert.rejects(GuardrailEngine.requireFiles([guardrail]), /"custom" cannot start: .*guardrail\.ts has no function as its default export/)
 })

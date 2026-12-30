@@ -1,24 +1,10 @@
 import { parse, stringify } from 'yaml'
 import type { PermissionRule } from '../../domain/session.ts'
+import { toOpenCodeTool } from './tool-names.ts'
 
 interface ConvertedAgent {
   text: string
   unknownTools: string[]
-}
-
-const OPENCODE_ACTIONS: Record<string, string> = {
-  Read: 'read',
-  Edit: 'edit',
-  Write: 'edit',
-  Bash: 'shell',
-  Glob: 'glob',
-  Grep: 'grep',
-  Skill: 'skill',
-  Agent: 'subagent',
-  Task: 'subagent',
-  TodoWrite: 'todowrite',
-  WebFetch: 'webfetch',
-  WebSearch: 'websearch',
 }
 
 /**
@@ -60,7 +46,8 @@ function allowOnlyTools(toolNames: string[]): PermissionRule[] {
   ]
 }
 
+/** OpenCode has one permission for the tools "edit" and "write". */
 function toAction(toolName: string): string | undefined {
-  const [, server, tool] = /^mcp__(.+?)__(.+)$/.exec(toolName) ?? []
-  return server && tool ? `${server}_${tool}`.replace(/[^\w-]/g, '_') : OPENCODE_ACTIONS[toolName]
+  const tool = toOpenCodeTool(toolName)
+  return tool === 'write' ? 'edit' : tool
 }

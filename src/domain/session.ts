@@ -36,6 +36,8 @@ export interface ClaudeSettings {
   subagent_model?: string
   /** The model for small internal work. Claude Code also uses it for the name "haiku". */
   background_model?: string
+  /** For one guardrail, in milliseconds. */
+  guardrail_timeout: number
 }
 
 export interface PermissionRule {

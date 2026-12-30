@@ -117,6 +117,8 @@ export interface EngineSettings {
   project: string
   tools: Record<string, string>
   guardrails: GuardrailSettings[]
+  /** For one guardrail, in milliseconds. Without it, a guardrail can run without an end. */
+  timeLimit?: number
 }
 
 export const ALLOW: Allowed = { verdict: 'allow' }

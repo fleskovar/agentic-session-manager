@@ -214,6 +214,7 @@ export function runSetupCommands(commands: readonly string[], project: string): 
 }
 
 async function startGuardrails(engineFolder: string, settings: Parameters<typeof GuardrailEngine.start>[1]): Promise<void> {
+  await GuardrailEngine.requireFiles(settings.guardrails)
   try {
     await GuardrailEngine.start(engineFolder, settings)
   } catch (error) {

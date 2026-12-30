@@ -17,6 +17,14 @@ const MOMENTS: Record<Hook, string> = {
   stop: 'when the agent wants to finish',
 }
 
+/** The event of Claude Code for each hook. */
+const CLAUDE_EVENTS: Record<Hook, string> = {
+  start: '`UserPromptSubmit`, before the first message of a conversation',
+  'before-tool': '`PreToolUse`',
+  'after-tool': '`PostToolUse` and `PostToolUseFailure`',
+  stop: '`Stop`, after each answer',
+}
+
 type Schema = z.core.JSONSchema.BaseSchema
 
 /** Writes the list of all guardrails that come with the tool. The descriptions come from the code and from the templates. */
@@ -35,6 +43,7 @@ export class GuardrailIndex {
   text(): string {
     const checks = Object.entries(this.#builtIn).map(([name, guardrail]) => this.#check(name, guardrail))
     const overview = Object.entries(this.#builtIn).map(([name, { options }]) => [`[\`${name}\`](#${name})`, this.#description(name, z.toJSONSchema(options, { io: 'input' }))])
+    const hooks = (Object.keys(MOMENTS) as Hook[]).map((hook) => [`\`${hook}\``, MOMENTS[hook], CLAUDE_EVENTS[hook]])
     const catalog = new GuardrailCatalog(TEMPLATES)
     const readyMade = catalog.load(catalog.names()).map((guardrail) => this.#readyMade(guardrail))
     return `<!-- "npm run docs" writes this file from the code. Do not edit it. -->
@@ -42,6 +51,14 @@ export class GuardrailIndex {
 # Guardrail index
 
 All guardrails that come with the tool. [Guardrails](features/guardrails.md) explains how they control an agent. You can also write your own check in TypeScript.
+
+## Hooks
+
+The key \`on\` in \`guardrail.yml\` selects the hooks. All guardrails work in OpenCode and in Claude Code.
+
+${this.#table(['Hook', 'The guardrail runs', 'Event in Claude Code'], hooks)}
+
+[Guardrails in Claude Code](features/claude-code/guardrails.md) has the details.
 
 ## Built-in checks
 

@@ -36,6 +36,13 @@ export class ClaudeCode {
     return this.file(join(this.#environment.CLAUDE_CONFIG_DIR || homedir(), STATE_FILE))
   }
 
+  /** True when a settings file turns off all hooks. The first file with the key decides. */
+  hasDisabledHooks(checkout: string): boolean {
+    const project = this.file(join(checkout, '.claude/settings.json'))
+    const person = this.file(join(this.#environment.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'settings.json'))
+    return [this.settings(checkout), project, person].map((file) => file.valueAt(['disableAllHooks'])).find((value) => value !== undefined) === true
+  }
+
   /** Claude Code writes its state file often, and only while it holds this lock. */
   file(path: string): JsonFile {
     return new JsonFile(path, basename(path) === STATE_FILE ? new FileLock(`${path}.lock`) : undefined)

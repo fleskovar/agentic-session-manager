@@ -328,7 +328,7 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 
 ### 5.12 Workspace sessions in Claude Code
 
-Status: in development. H1 to H22 and H38 to H40 have code, except the guardrails in H1, H6 and H8, and `guardrail_timeout`. The other requirements have no code yet.
+Status: in development. H1 to H34, H38 to H40 and H42 have code. The other requirements have no code yet.
 
 #### Files
 
@@ -400,12 +400,12 @@ claude:
 | `stop` | `Stop`, after each answer of the main agent |
 
 - **H27.** The `stop` guardrails run after each answer, also when the agent changed no file. `asm` does not skip a guardrail without a message. To run fewer tests, use a progressive guardrail such as `python-tests`, `--guardrails-disable`, or a different session type.
-- **H28.** The order, `priority`, `only_tools` and `max_blocks` work as in 5.2. After `max_blocks` consecutive blocks, the agent stops, and the person reads which guardrail fails. The limit of Claude Code for consecutive blocks does not stop the agent earlier.
-- **H29.** Each conversation has its own records of the guardrails. A conversation that continues keeps them. An open conversation without records runs the `start` guardrails at the next message of the person.
+- **H28.** The order, `priority`, `only_tools` and `max_blocks` work as in 5.2. After `max_blocks` consecutive blocks, the agent stops, and the person reads which guardrail fails. A new message of the person starts the count again. The limit of Claude Code for consecutive blocks does not stop the agent earlier.
+- **H29.** Each conversation has its own records of the guardrails. A conversation that continues keeps them. An open conversation without records runs the `start` guardrails at its next message or tool call.
 - **H30.** A `start` guardrail that blocks refuses each message of the person and gives the reason, until it passes.
 - **H31.** A guardrail that throws an error blocks. A guardrail that gives no result in the time of `claude.guardrail_timeout` blocks too. The format is that of `ticket_timeout` in a worker file. When `asm` itself cannot start, Claude Code blocks each tool call and each message, and shows the error. It cannot block the end of an answer in that case.
 - **H32.** The tool guardrails also check the calls of sub-agents. A sub-agent that ends does not run the `stop` guardrails.
-- **H33.** In a worktree with its own workspace session, only its own guardrails run. In a worktree without one, the guardrails of the main checkout run, and they check the files of the worktree.
+- **H33.** In a worktree with its own workspace session, only its own guardrails run. This also applies when the agent enters the worktree during a conversation. In a worktree without one, the guardrails of the main checkout run, and they check the files of the worktree.
 - **H34.** `protected-files` also restores a file that the person changes during a conversation, as in OpenCode.
 
 #### Permissions and other keys

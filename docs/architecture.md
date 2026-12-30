@@ -156,6 +156,8 @@ It gets an event and returns `{ verdict: 'allow' }`, or `{ verdict: 'block', rea
 
 Each event is a class with the parent `GuardrailEvent`. Its method `starts` tells the engine which guardrails to run. `ToolEvent` also looks at the key `only_tools`.
 
+The table shows the moments in OpenCode. [Guardrails in Claude Code](features/claude-code/guardrails.md) has those of Claude Code, where each hook is a new process.
+
 | Event | When | Effect of a block |
 | --- | --- | --- |
 | `start` | Before OpenCode starts | The session does not start |

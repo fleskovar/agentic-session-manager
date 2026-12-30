@@ -5,6 +5,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
+import { NO_CLAUDE } from './claude-code.ts'
 import { createFolder, runAgent, sessionFile } from './support.ts'
 
 // Requirements H1 to H22 of docs/specification.md, with the real apm.
@@ -480,15 +481,6 @@ describe('asm claude session', { concurrency: 4 }, () => {
     })
   })
 })
-
-const NO_CLAUDE = (() => {
-  try {
-    execFileSync('claude', ['--version'], { stdio: 'pipe' })
-    return false
-  } catch {
-    return 'The program claude is not in the PATH.'
-  }
-})()
 
 /** An MCP server with one tool. The name of the tool has the value of the variable. */
 const REAL_SERVER = `import { createInterface } from 'node:readline'
