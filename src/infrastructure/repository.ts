@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { UserError } from '../domain/user-error.ts'
 
@@ -86,7 +86,7 @@ export class Repository {
     const file = this.#excludeFile()
     const text = existsSync(file) ? readFileSync(file, 'utf8') : ''
     mkdirSync(dirname(file), { recursive: true })
-    writeFileSync(file, `${text}${text === '' || text.endsWith('\n') ? '' : '\n'}${this.#hiddenLines(path)}`)
+    appendFileSync(file, `${text === '' || text.endsWith('\n') ? '' : '\n'}${this.#hiddenLines(path)}`)
   }
 
   /** Removes the lines of hide(). A line of the person stays. */

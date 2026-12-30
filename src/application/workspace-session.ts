@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join, relative, resolve } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { SessionControl } from '../domain/session-control.ts'
 import type { SessionType } from '../domain/session.ts'
 import { UserError } from '../domain/user-error.ts'
@@ -21,8 +22,14 @@ const RULES = '.claude/rules/asm-session'
 /** The packages have their own files in the same folder. */
 const OWN_RULE = 'asm-session-type.md'
 const HARNESS = 'claude'
+const RECORD = 'record.json'
+/** The copies of the files that a person changed. */
+const KEPT = 'kept'
+const SQLITE_BUSY = 5
+/** Longer than each installation of packages. */
+const MAX_WAIT_MS = 24 * 60 * 60 * 1000
 
-/** The session type that is active in one checkout for Claude Code: its start and its end. */
+/** The session type that is active in one checkout for Claude Code: its start, its change and its end. */
 export class WorkspaceSession {
   readonly #checkout: string
   readonly #claude: ClaudeCode
@@ -71,25 +78,58 @@ export class WorkspaceSession {
 
   /** Prepares the new session, removes the earlier one, then changes the files of Claude Code. Returns messages for the person. */
   async start(sessionType: SessionType): Promise<string[]> {
-    const installation = this.#prepare(sessionType)
-    try {
-      const kept = await this.end()
+    return this.#alone(async () => {
+      const installation = this.#prepare(sessionType)
+      const removed = await this.#remove()
       await this.#activate(sessionType, installation)
       return [
-        ...kept,
+        ...removed,
         ...(this.#claude.version() ? [] : ['The command "claude" is not in the PATH, so asm cannot check the version of Claude Code. '
           + `The session needs ${ClaudeCode.minimumVersion} or later.`]),
         ...new ClaudeConfiguration(sessionType, installation).ignoredKeys().map((key) => `The key "${key}" has no effect in Claude Code.`),
       ]
-    } catch (error) {
-      // An active session needs this folder, also when it is not complete.
-      if (this.active()?.folder !== installation.folder) rmSync(installation.folder, { recursive: true, force: true })
-      throw error
+    })
+  }
+
+  /** Removes the active session. Returns messages for the person, or nothing without an active session. */
+  async end(): Promise<string[]> {
+    return existsSync(this.#folder) ? this.#alone(() => this.#remove()) : []
+  }
+
+  /** Does one action at a time on this computer, because the worktrees of a repository share files. */
+  async #alone(action: () => Promise<string[]>): Promise<string[]> {
+    mkdirSync(dirname(this.#folder), { recursive: true })
+    const lock = new DatabaseSync(join(dirname(this.#folder), 'commands.lock'), { timeout: 0 })
+    try {
+      this.#take(lock)
+      try {
+        return await action()
+      } finally {
+        // An action that failed, or a command that stopped earlier, can leave the folder of a session that is not active.
+        this.#removeUnusedFolders()
+      }
+    } finally {
+      lock.close()
     }
   }
 
-  /** Removes the active session. Returns a message for each value and each file that a person changed. */
-  async end(): Promise<string[]> {
+  /**
+   * Waits for a different command. SQLite releases its lock also when a process stops, and the lock has no time limit.
+   * The empty file stays, because a different process can wait for it. Without data, it needs no journal file.
+   */
+  #take(lock: DatabaseSync): void {
+    const statements = 'PRAGMA journal_mode = MEMORY; BEGIN EXCLUSIVE'
+    try {
+      lock.exec(statements)
+    } catch (error) {
+      if (!(error instanceof Error && 'errcode' in error && error.errcode === SQLITE_BUSY)) throw error
+      console.error('This command waits until a different "asm claude session" command ends.')
+      lock.exec(`PRAGMA busy_timeout = ${MAX_WAIT_MS}; ${statements}`)
+    }
+  }
+
+  /** Each step can run again, because a stop at any step leaves the record. The record goes away last. */
+  async #remove(): Promise<string[]> {
     const record = this.active()
     if (!record) return []
     const changedValues: string[] = []
@@ -106,14 +146,12 @@ export class WorkspaceSession {
       if (!existsSync(join(this.#checkout, SETTINGS))) this.#repository.show(SETTINGS)
     }
     for (const folder of [dirname(rules), join(this.#checkout, '.claude')]) this.#removeEmptyFolder(folder)
-    rmSync(record.folder, { recursive: true, force: true })
     rmSync(this.#recordFile)
-    this.#removeEmptyFolder(this.#folder)
-    return [...changedValues, ...(copies.length > 0 ? [`You changed these files of the session. asm kept a copy of each one:\n${copies.map((path) => `  ${path}`).join('\n')}`] : [])]
+    return [`Removed the session type "${record.sessionType}" from Claude Code.`, ...changedValues, ...(copies.length > 0 ? [`You changed these files of the session. asm kept a copy of each one:\n${copies.map((path) => `  ${path}`).join('\n')}`] : [])]
   }
 
   get #recordFile(): string {
-    return join(this.#folder, 'record.json')
+    return join(this.#folder, RECORD)
   }
 
   #repositoryProblems(): string[] {
@@ -142,17 +180,11 @@ export class WorkspaceSession {
     mkdirSync(this.#folder, { recursive: true })
     // Claude Code compares the full path of a folder with the trusted folders.
     const folder = realpathSync(mkdtempSync(join(this.#folder, 'session-')))
-    try {
-      const packageFolder = join(folder, sessionType.reference.workerName())
-      mkdirSync(packageFolder)
-      new AgentPackage(packageFolder, sessionType, HARNESS).install()
-      runSetupCommands(sessionType.setup, workspaceFolder(findProject(sessionType.folder), this.#checkout))
-      return { folder, packageFolder }
-    } catch (error) {
-      rmSync(folder, { recursive: true, force: true })
-      this.#removeEmptyFolder(this.#folder)
-      throw error
-    }
+    const packageFolder = join(folder, sessionType.reference.workerName())
+    mkdirSync(packageFolder)
+    new AgentPackage(packageFolder, sessionType, HARNESS).install()
+    runSetupCommands(sessionType.setup, workspaceFolder(findProject(sessionType.folder), this.#checkout))
+    return { folder, packageFolder }
   }
 
   /** The record comes first, so that a later command can remove a session that is not complete. */
@@ -201,7 +233,7 @@ export class WorkspaceSession {
     const places = [{ root: this.#checkout, path: RULES }, ...packages.map((root) => ({ root, path: '.claude' }))]
     const changed = places.flatMap(({ root, path }) => this.#filesIn(join(root, path))
       .filter((file) => files[file] !== this.#hash(readFileSync(file)))
-      .map((file) => ({ file, copy: join(this.#folder, 'kept', basename(folder), relative(root, file)) })))
+      .map((file) => ({ file, copy: join(this.#folder, KEPT, basename(folder), relative(root, file)) })))
     for (const { file, copy } of changed) cpSync(file, copy)
     return changed.map(({ copy }) => copy)
   }
@@ -209,12 +241,23 @@ export class WorkspaceSession {
   /** All worktrees of a repository share the list of the files that git ignores. */
   #hasSessionInOtherWorktree({ repository, checkout }: WorkspaceRecord): boolean {
     const all = dirname(this.#folder)
-    const records = readdirSync(all).map((name) => join(all, name, 'record.json')).filter(existsSync).map((file) => this.#readRecord(file))
+    const records = readdirSync(all).map((name) => join(all, name, RECORD)).filter(existsSync).map((file) => this.#readRecord(file))
     return records.some((other) => other.repository === repository && other.checkout !== checkout && existsSync(other.checkout))
   }
 
+  #removeUnusedFolders(): void {
+    if (!existsSync(this.#folder)) return
+    const active = this.active()
+    const used = [KEPT, ...(active ? [RECORD, basename(active.folder)] : [])]
+    for (const name of readdirSync(this.#folder).filter((entry) => !used.includes(entry))) rmSync(join(this.#folder, name), { recursive: true, force: true })
+    this.#removeEmptyFolder(this.#folder)
+  }
+
   #writeRecord(record: WorkspaceRecord): void {
-    writeFileSync(this.#recordFile, JSON.stringify(record, null, 2))
+    // In one step, because no command can read a part of a record.
+    const next = `${this.#recordFile}.next`
+    writeFileSync(next, JSON.stringify(record, null, 2))
+    renameSync(next, this.#recordFile)
   }
 
   #readRecord(file: string): WorkspaceRecord {

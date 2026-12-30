@@ -326,7 +326,7 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 
 ### 5.12 Workspace sessions in Claude Code
 
-Status: in development. H1 to H20 have code, except the guardrails in H1, H6 and H8, and the recovery after a crash in H15. The other requirements have no code yet.
+Status: in development. H1 to H20 have code, except the guardrails in H1, H6 and H8. The other requirements have no code yet.
 
 #### Files
 
@@ -371,7 +371,7 @@ claude:
 - **H12.** When the person changed an entry of `asm` in the settings, `end` keeps the value of the person and names it.
 - **H13.** When the person changed a file in `asm-session` or a file of the agent package, `end` and `new` keep a copy and print its path.
 - **H14.** `new` stops before the first change when `settings.local.json` is not valid JSON, or when the project has its own folder `asm-session`.
-- **H15.** `asm` writes each change in the record before it makes the change. After a crash, the next `new` or `end` first removes the incomplete workspace session. Two commands for one checkout do not run at the same time.
+- **H15.** `asm` writes each change in the record before it makes the change. After a crash, the next `new` or `end` first removes the incomplete workspace session. Two of these commands do not run at the same time on one computer, because the worktrees of a repository share files. The second one prints a message and waits.
 - **H16.** `asm` writes `~/.claude.json` only while it holds the lock of Claude Code, and it replaces the file in one step. All other values stay the same.
 
 #### Skills, instructions and MCP servers

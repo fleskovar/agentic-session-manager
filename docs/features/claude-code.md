@@ -6,7 +6,11 @@ A person uses a session type in Claude Code, in the terminal or in VS Code. `asm
 
 - `asm claude session new <name>` makes a session type the workspace session of this checkout. Without a name, select it from a list. The name can have flavors, for example `developer+python`.
 - The command does not start Claude Code. Start a new conversation to use the change. An open conversation keeps its earlier instructions.
-- A checkout has one workspace session. `new` replaces the active one. Each worktree has its own.
+- A checkout has one workspace session. Each worktree has its own.
+- `new` replaces the active type. The same name installs it again, with the present files of the type.
+- `new` first installs the packages and runs the `setup` commands. When one of them fails, the earlier type stays active and complete.
+- When a command stops before its end, for example after a crash, the next `new` or `end` removes all that it left.
+- One `asm claude session` command runs at a time on a computer. A second one prints a message and waits.
 - `asm claude session end` removes all that `asm` installed, and puts the earlier values of the settings back.
 - `asm claude session status` prints the active type. It also reports an incomplete change, a missing setting and a missing trust.
 - `end` and `new` keep each value that a person changed, and name it. They keep a copy of each changed file, and print its path.
@@ -36,11 +40,13 @@ A person uses a session type in Claude Code, in the terminal or in VS Code. `asm
 - `src/infrastructure/claude/claude-code.ts`, `ClaudeCode`: the version of the program and the places of its files.
 - `src/infrastructure/json-file.ts`, `JsonFile`: writes single values in a file of a person, and puts the earlier values back.
 - `src/infrastructure/repository.ts`, `Repository`: `hide` and `show` change `.git/info/exclude`.
-- Tests: `test/claude-session.test.ts`, `test/json-file.test.ts`
+- Tests: `test/claude-session.test.ts`, `test/claude-session-change.test.ts`, `test/json-file.test.ts`
 
 ## Rules
 
-- Write the record before the first change. Without it, `end` cannot remove an incomplete session.
+- Write the record before the first change, and remove it last. Without it, `end` cannot remove an incomplete session.
+- Each step of the removal must work a second time, because a command can stop after it. `test/claude-session-change.test.ts` stops the commands before each change of a file.
+- Hold the lock during each change. The file `~/.asm/claude/commands.lock` is empty and stays, because a different command can wait for it.
 - Change `~/.claude.json` only through `ClaudeCode.state()` or `ClaudeCode.file()`. They hold the lock of Claude Code, so no change of a different program is lost.
 - Record the trust only for the folder that `asm` created. The person decides about the project: Claude Code asks this question at the first start. Until then, it ignores the skills of the session and prints no warning.
 - The name of the package folder becomes the prefix of a skill. Do not give it a random name.

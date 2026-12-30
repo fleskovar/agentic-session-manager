@@ -62,6 +62,8 @@ export class JsonFile {
     // The lock is a folder beside the file.
     mkdirSync(dirname(this.#path), { recursive: true })
     const change = () => {
+      // A process that stopped can leave this file. It has the private values of the person.
+      rmSync(this.#nextFile(), { force: true })
       const before = this.#read()
       const after = structuredClone(before)
       action(after)
@@ -86,15 +88,23 @@ export class JsonFile {
   /** Replaces the file in one step, so that no program reads a part of it. A file without content goes away. */
   #write(content: JsonObject): void {
     const exists = existsSync(this.#path)
-    // The file can be a link into a folder with the settings of a person.
-    const file = exists ? realpathSync(this.#path) : this.#path
+    const file = this.#realFile()
     if (Object.keys(content).length === 0) {
       rmSync(file, { force: true })
       return
     }
-    const next = `${file}.asm-${process.pid}`
+    const next = this.#nextFile()
     writeFileSync(next, `${JSON.stringify(content, null, 2)}\n`, { mode: exists ? statSync(file).mode : 0o600 })
     renameSync(next, file)
+  }
+
+  /** The file can be a link into a folder with the settings of a person. */
+  #realFile(): string {
+    return existsSync(this.#path) ? realpathSync(this.#path) : this.#path
+  }
+
+  #nextFile(): string {
+    return `${this.#realFile()}.asm-next`
   }
 
   #isObject(value: unknown): value is JsonObject {

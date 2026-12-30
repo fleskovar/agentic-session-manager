@@ -31,13 +31,9 @@ export class ClaudeCommands {
   }
 
   async end(): Promise<void> {
-    const active = this.#session.active()
-    if (!active) {
-      console.log(NO_SESSION)
-      return
-    }
-    for (const message of await this.#session.end()) console.error(message)
-    console.log(`Removed the session type "${active.sessionType}" from Claude Code.\n${NEW_CONVERSATION}`)
+    const messages = await this.#session.end()
+    for (const message of messages) console.error(message)
+    console.log(messages.length === 0 ? NO_SESSION : NEW_CONVERSATION)
   }
 
   status(): void {
