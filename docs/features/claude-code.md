@@ -71,7 +71,7 @@ claude:
 - `src/infrastructure/claude/claude-configuration.ts`, `ClaudeConfiguration`: what a session type means for Claude Code. Add a new setting here.
 - `src/infrastructure/claude/claude-code.ts`, `ClaudeCode`: the version of the program and the places of its files.
 - `src/infrastructure/json-file.ts`, `JsonFile`: writes single values in a file of a person, and puts the earlier values back.
-- `src/infrastructure/repository.ts`, `Repository`: `hide` and `show` change `.git/info/exclude`.
+- `src/infrastructure/repository.ts`, `Repository`: `hide` and `show` change `.git/info/exclude`. `mainCheckout` finds the main checkout, also for a submodule.
 - Tests: `test/claude-session.test.ts`, `test/claude-session-change.test.ts`, `test/json-file.test.ts`
 
 ## Rules
@@ -81,7 +81,7 @@ claude:
 - Hold the lock during each change. The file `~/.asm/claude/commands.lock` is empty and stays, because a different command can wait for it.
 - Change `~/.claude.json` only through `ClaudeCode.state()` or `ClaudeCode.file()`. They hold the lock of Claude Code, so no change of a different program is lost.
 - Two sessions with the same MCP server must have the same `JsonEdit` in their records. `end` compares the records to find out if a different session uses the server.
-- Claude Code stores the private servers for the main checkout. For a submodule, it uses the folder of the submodule, but `git worktree list` prints a folder in `.git/modules`.
+- Claude Code stores the private servers for the main checkout. For a submodule, it uses the folder of the submodule. For a worktree of a submodule, it uses the folder in `.git/modules`, as `git worktree list` prints it.
 - Record the trust only for the folder that `asm` created. The person decides about the project: Claude Code asks this question at the first start. Until then, it ignores the skills of the session and prints no warning.
 - The name of the package folder becomes the prefix of a skill. Do not give it a random name.
 - A relative link in a rule starts from the package. `asm` changes it to a full path, because the rule moves to a different folder.

@@ -208,7 +208,8 @@ export class WorkspaceSession {
       engine: { project: workspace, tools, guardrails, timeLimit: sessionType.claude.guardrail_timeout },
       guardrailFolders,
       board: process.env.LPM_BOARD_PATH,
-      project: this.#repository.isLinkedWorktree() ? repository : this.#checkout,
+      // For a worktree of a submodule, Claude Code uses the folder with the data of git, as git lists it.
+      project: this.#repository.isLinkedWorktree() ? this.#repository.checkouts()[0] ?? repository : this.#checkout,
       otherEdits: this.#otherSessions(repository).flatMap(({ edits }) => edits),
     }
   }

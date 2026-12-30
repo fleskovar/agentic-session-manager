@@ -8,7 +8,7 @@ import { describe, test } from 'node:test'
 import { NO_CLAUDE } from './claude-code.ts'
 import { createFolder, runAgent, sessionFile } from './support.ts'
 
-// Requirements H1 to H22 of docs/specification.md, with the real apm.
+// Requirements H1 to H22 and H38 of docs/specification.md, with the real apm.
 
 const SETTINGS = '.claude/settings.local.json'
 const RULES = '.claude/rules/asm-session'
@@ -364,6 +364,44 @@ describe('asm claude session', { concurrency: 4 }, () => {
     assert.equal((await runAgent(other, ['claude', 'session', 'new', 'dev'], env)).code, 0)
     const { env: variables } = JSON.parse(readFileSync(join(other, SETTINGS), 'utf8')) as { env: Record<string, string> }
     assert.deepEqual(variables, { LPM_BOARD_PATH: join(project, '.lpm') })
+  })
+
+  describe('the board of a repository whose git data is in a different folder', () => {
+    const boardOf = async (checkout: string, env: Record<string, string>) => {
+      const { code, stderr } = await runAgent(checkout, ['claude', 'session', 'new', 'dev'], env)
+      assert.equal(code, 0, stderr)
+      return (JSON.parse(readFileSync(join(checkout, SETTINGS), 'utf8')) as { env?: Record<string, string> }).env?.LPM_BOARD_PATH
+    }
+    /** A project with a board, as the submodule "inner" of a different project that also has a board. */
+    const createSubmodule = () => {
+      const { project, state, env } = createProject({ type: `${PLAIN}mcp:\n  - ${mcpServer('tracker', 'tracker-server').setting}\n`, files: { '.lpm/config.yml': 'x: 1\n' } })
+      const outer = createFolder({ '.lpm/config.yml': 'x: 1\n' })
+      const inner = join(outer, 'inner')
+      const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, env: { ...process.env, ...env }, stdio: 'pipe' })
+      git(outer, 'init', '--quiet')
+      git(outer, '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', project, 'inner')
+      return { outer, inner, state, env, git }
+    }
+
+    test('H38: a submodule has its own board', async () => {
+      const { inner, env } = createSubmodule()
+      assert.equal(await boardOf(inner, env), join(inner, '.lpm'))
+    })
+
+    test('H21, H38: a worktree of a submodule has the board of the submodule, and Claude Code finds its servers', async () => {
+      const { outer, inner, env, state, git } = createSubmodule()
+      const other = join(createFolder({}), 'other')
+      git(inner, 'worktree', 'add', '--quiet', other)
+      assert.equal(await boardOf(other, env), join(inner, '.lpm'))
+      // Claude Code uses this folder for the worktrees of a submodule.
+      assert.deepEqual(Object.keys(state().projects[join(outer, '.git/modules/inner')].mcpServers), ['tracker'])
+    })
+
+    test('H38: a checkout of "git init --separate-git-dir" has its own board', async () => {
+      const { project, env, git } = createProject({ type: PLAIN, files: { '.lpm/config.yml': 'x: 1\n' } })
+      git('init', '--quiet', '--separate-git-dir', join(createFolder({}), 'data'))
+      assert.equal(await boardOf(project, env), join(project, '.lpm'))
+    })
   })
 
   test('H4, H38: a path without a board stops the command, and the project stays the same', async () => {

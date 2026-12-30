@@ -39,13 +39,13 @@ export function createWorktree(options: WorktreeOptions): string {
 export function findWorktree(options: Omit<WorktreeOptions, 'link'>): string | undefined {
   const root = worktreeRoot(options)
   if (!existsSync(root)) return undefined
-  if (!worktreePaths(options.project).includes(realpathSync(root))) throw new UserError(`${root} exists, but it is not a worktree of this repository.`)
+  if (!new Repository(options.project).checkouts().includes(realpathSync(root))) throw new UserError(`${root} exists, but it is not a worktree of this repository.`)
   return projectFolderIn(root, options.project)
 }
 
 /** The same folder in the main worktree. A linked worktree has no files that git ignores, such as the board. */
 export function mainProjectFolder(folder: string): string {
-  const [main] = worktreePaths(folder)
+  const main = new Repository(folder).mainCheckout()
   return main ? projectFolderIn(main, folder) : folder
 }
 
@@ -95,7 +95,7 @@ function place(project: string, target: string, path: string, action: (source: s
 
 function worktreeRoot({ project, name, settings }: Omit<WorktreeOptions, 'link'>): string {
   if (tryGit(project, 'check-ref-format', '--branch', name) === undefined) throw new UserError(`"${name}" is not a valid name for a git branch.`)
-  const main = worktreePaths(project)[0]
+  const main = new Repository(project).mainCheckout()
   if (!main) throw new UserError(`${project} is not in a git repository. A worktree needs one.`)
   return settings.folder ? resolve(project, settings.folder, name) : join(dirname(main), `${basename(main)}-worktrees`, name)
 }
@@ -103,12 +103,6 @@ function worktreeRoot({ project, name, settings }: Omit<WorktreeOptions, 'link'>
 /** The project can be a folder inside the repository. */
 function projectFolderIn(root: string, folder: string): string {
   return join(root, runGit(folder, 'rev-parse', '--show-prefix'))
-}
-
-/** Git prints the main worktree first. */
-function worktreePaths(folder: string): string[] {
-  const output = tryGit(folder, 'worktree', 'list', '--porcelain') ?? ''
-  return [...output.matchAll(/^worktree (.+)$/gm)].map(([, path = '']) => path)
 }
 
 function runGit(folder: string, ...args: string[]): string {

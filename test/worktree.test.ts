@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { existsSync, lstatSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import type { SessionRecord } from '../src/infrastructure/records.ts'
 import { startFakeModel, type FakeModel } from './fake-model.ts'
 import { createSessionProject } from './session-project.ts'
+import { createFolder, runAgent } from './support.ts'
 
 // Requirements T1, T2, R1 and R2 of docs/specification.md.
 
@@ -54,6 +56,15 @@ describe('worktrees', { concurrency: 4 }, () => {
     // A change of the copy does not change the first project.
     writeFileSync(tree('.env'), 'KEY=2')
     assert.equal(readFileSync(path('.env'), 'utf8'), 'KEY=1')
+  })
+
+  test('T1: a new worktree of a submodule is beside the submodule, and not in the data of git', async () => {
+    const { env, project } = createProject({ config: '' })
+    const outer = createFolder({})
+    for (const args of [['init', '--quiet'], ['-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', project, 'inner']]) execFileSync('git', args, { cwd: outer, stdio: 'pipe' })
+    const { code, stdout, stderr } = await runAgent(join(outer, 'inner'), ['worktree', 'new', 'one'], env)
+    assert.equal(code, 0, stderr)
+    assert.equal(stdout.trim(), join(outer, 'inner-worktrees/one'))
   })
 
   test('T2: --no-link links and copies nothing, and runs the installation', async () => {

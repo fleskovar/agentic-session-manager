@@ -13,7 +13,7 @@ A person creates a git worktree that is ready for an agent. Several agents can t
 ```yaml
 # .asm/config.yml
 worktree:
-  folder: ../my-worktrees     # the default is <repository>-worktrees, next to the repository
+  folder: ../my-worktrees     # the default is <repository>-worktrees, next to the repository or the submodule
   link: [node_modules, .venv] # the worktree uses the folder of the project
   copy: [.env]                # the worktree gets its own copy
   run: []                     # commands for each new worktree
@@ -23,6 +23,7 @@ worktree:
 ## Code
 
 - `src/application/worktree.ts`, `createWorktree`, `findWorktree`, `workspaceFolder`: git operations, links and copies.
+- `src/infrastructure/repository.ts`, `Repository.mainCheckout`: the main checkout. Do not use the first path of `git worktree list` for it, because git prints a folder in `.git/modules` for a submodule.
 - `src/entry/cli.ts`, `findFolders`: selects the folder of the settings and the folder of the agent.
 - Tests: `test/worktree.test.ts`
 

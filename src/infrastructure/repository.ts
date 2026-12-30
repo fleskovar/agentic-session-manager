@@ -34,6 +34,21 @@ export class Repository {
     return folder('--git-dir') !== folder('--git-common-dir')
   }
 
+  /** The top folder of the main checkout, or nothing outside a git repository. */
+  mainCheckout(): string | undefined {
+    const root = this.root()
+    if (root === undefined || !this.isLinkedWorktree()) return root
+    // For a submodule, git lists the folder with its data in ".git/modules". That folder knows its checkout.
+    const [listed = root] = this.checkouts()
+    return new Repository(listed).root() ?? listed
+  }
+
+  /** The folders that "git worktree list" prints, with the main one first. */
+  checkouts(): string[] {
+    const { stdout } = this.#try('worktree', 'list', '--porcelain')
+    return [...stdout.matchAll(/^worktree (.+)$/gm)].map(([, path = '']) => path)
+  }
+
   requireClean(): void {
     if (this.root() === undefined) throw new UserError(`${this.#folder} is not a git repository. A worker needs one.`)
     if (this.#try('rev-parse', '--verify', 'HEAD').status !== 0) throw new UserError('The repository has no commit. A worker needs one.')
