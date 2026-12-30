@@ -18,7 +18,7 @@ function createProject(files: Record<string, string> = {}) {
   const project = createFolder({ ...type('one'), ...type('two'), ...files })
   const home = createFolder({ '.claude.json': '{\n  "projects": {\n    "/other": {\n      "x": 1\n    }\n  }\n}\n' })
   // This PATH has git, but not claude. Each command is thus faster.
-  const env = { HOME: home, CLAUDE_CONFIG_DIR: '', GIT_CONFIG_GLOBAL: '/dev/null', PATH: '/usr/bin:/bin' }
+  const env = { HOME: home, CLAUDE_CONFIG_DIR: '', LPM_BOARD_PATH: '', GIT_CONFIG_GLOBAL: '/dev/null', PATH: '/usr/bin:/bin' }
   execFileSync('git', ['init', '--quiet'], { cwd: project, env: { ...process.env, ...env } })
   const asm = (args: string[], more: Record<string, string> = {}) => runAgent(project, ['claude', 'session', ...args], { ...env, ...more })
   const store = join(home, '.asm/claude')
@@ -51,6 +51,9 @@ interface Crash {
   files: Record<string, string>
 }
 
+/** The number of stops that a test checks at the same time. */
+const AT_ONCE = 4
+
 type Project = ReturnType<typeof createProject>
 
 function filesOf(root: string, folder: string): Record<string, string> {
@@ -70,7 +73,7 @@ async function assertActive({ asm, project, prepared }: Project, name: string): 
   assert.equal(prepared().length, 1)
 }
 
-describe('change of the session type in Claude Code', { concurrency: 4 }, () => {
+describe('change of the session type in Claude Code', { concurrency: 2 }, () => {
   test('H3, H7: new replaces the active type, and tells the person to start a new conversation', async () => {
     const project = createProject()
     const before = project.contents()
@@ -146,13 +149,12 @@ describe('change of the session type in Claude Code', { concurrency: 4 }, () => 
   for (const { stopped, active, files, name, commands } of cases) {
     const situation = `"${stopped.join(' ')}"${active ? ` with the active type ${active}` : ''}${files[SETTINGS] ? ' and own settings' : ''}`
     test(`H15: after a stop of ${situation} at any change, "${name}" removes all of it`, async () => {
-      let change = 0
-      for (let isStopped = true; isStopped;) {
-        change += 1
+      /** Returns false when the command has fewer changes than this number. */
+      const check = async (change: number): Promise<boolean> => {
         const project = createProject(files)
         const before = project.contents()
         if (active) assert.equal((await project.asm(['new', active])).code, 0)
-        isStopped = await project.asmStoppedAt(change, stopped)
+        const isStopped = await project.asmStoppedAt(change, stopped)
         for (const command of commands) {
           const { code, stderr } = await project.asm(command)
           assert.equal(code, 0, `change ${change}: ${stderr}`)
@@ -160,8 +162,11 @@ describe('change of the session type in Claude Code', { concurrency: 4 }, () => 
         }
         assert.deepEqual(project.contents(), before, `change ${change}`)
         assert.deepEqual(project.prepared(), [], `change ${change}`)
+        return isStopped
       }
-      assert.ok(change > 10, `The command has only ${change - 1} changes, so the test did not count them.`)
+      let first = 1
+      while (!(await Promise.all(Array.from({ length: AT_ONCE }, (_, index) => check(first + index)))).includes(false)) first += AT_ONCE
+      assert.ok(first > 5, `The command has only ${first} changes or a few more, so the test did not count them.`)
     })
   }
 })

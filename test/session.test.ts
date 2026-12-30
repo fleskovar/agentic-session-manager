@@ -46,6 +46,13 @@ describe('asm session new', { concurrency: 4 }, () => {
     for (const hidden of ['project-skill', 'claude-skill', 'home-skill']) assert.ok(!text.includes(hidden), `${hidden} is visible`)
   })
 
+  test('H39: OpenCode ignores the key claude', async () => {
+    const { run, sentText } = createProject('claude: { subagent_model: haiku, background_model: claude-haiku-5-5 }\n')
+    const result = await run('prompt-claude-key')
+    assert.equal(result.code, 0, result.stderr)
+    assert.doesNotMatch(sentText('prompt-claude-key'), /haiku/)
+  })
+
   // S4
   test('project_assets none also hides the project instructions', async () => {
     const { run, sentText } = createProject('project_assets: none\n')

@@ -25,8 +25,17 @@ export interface SessionSettings extends SessionLayer {
   autonomy: Autonomy
   permission_mode: PermissionMode
   opencode: Record<string, unknown>
+  claude: ClaudeSettings
   /** The light-plan board: the folder that contains .lpm. A relative path starts from the project folder of the main checkout. */
   board?: string
+}
+
+/** The key "claude" of a session type. OpenCode ignores it. The values are names of Claude Code, not aliases of models.yml. */
+export interface ClaudeSettings {
+  /** The model of the sub-agents whose file names no model. */
+  subagent_model?: string
+  /** The model for small internal work. Claude Code also uses it for the name "haiku". */
+  background_model?: string
 }
 
 export interface PermissionRule {

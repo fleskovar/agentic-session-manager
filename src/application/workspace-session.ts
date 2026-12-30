@@ -8,10 +8,11 @@ import type { SessionType } from '../domain/session.ts'
 import { UserError } from '../domain/user-error.ts'
 import type { WorkspaceRecord } from '../domain/workspace.ts'
 import { ClaudeCode } from '../infrastructure/claude/claude-code.ts'
-import { ClaudeConfiguration, type ClaudeInstallation } from '../infrastructure/claude/claude-configuration.ts'
+import { ClaudeConfiguration, ENVIRONMENT, type ClaudeInstallation } from '../infrastructure/claude/claude-configuration.ts'
 import { Repository } from '../infrastructure/repository.ts'
 import { findProject } from '../infrastructure/settings.ts'
 import { folderId } from '../infrastructure/state.ts'
+import { BoardLocation } from '../infrastructure/tickets/board-location.ts'
 import { AgentPackage } from './agent-package.ts'
 import { runSetupCommands } from './session.ts'
 import { mainProjectFolder, workspaceFolder } from './worktree.ts'
@@ -46,6 +47,12 @@ export class WorkspaceSession {
 
   active(): WorkspaceRecord | undefined {
     return existsSync(this.#recordFile) ? this.#readRecord(this.#recordFile) : undefined
+  }
+
+  /** The variables that the active session sets for a conversation. */
+  variables(): Record<string, unknown> {
+    const edits = this.active()?.edits.filter(({ path }) => path[0] === ENVIRONMENT) ?? []
+    return Object.fromEntries(edits.map(({ path, value }) => [path.at(-1), value]))
   }
 
   /** What prevents that Claude Code uses all of the active session type. */
@@ -86,7 +93,7 @@ export class WorkspaceSession {
         ...removed,
         ...(this.#claude.version() ? [] : ['The command "claude" is not in the PATH, so asm cannot check the version of Claude Code. '
           + `The session needs ${ClaudeCode.minimumVersion} or later.`]),
-        ...new ClaudeConfiguration(sessionType, installation).ignoredKeys().map((key) => `The key "${key}" has no effect in Claude Code.`),
+        ...new ClaudeConfiguration(sessionType, installation).ignoredKeys().map((key) => `"${key}" of the session type has no effect in Claude Code.`),
       ]
     })
   }
@@ -162,7 +169,7 @@ export class WorkspaceSession {
 
   /** Makes the edits and does not write them. An edit of a file that is not valid is an error. */
   #fileProblems(sessionType: SessionType): string[] {
-    const configuration = new ClaudeConfiguration(sessionType, { folder: this.#folder, packageFolder: this.#folder })
+    const configuration = new ClaudeConfiguration(sessionType, { folder: this.#folder, packageFolder: this.#folder, board: this.#folder })
     const attempts = [() => configuration.settings(this.#claude.settings(this.#checkout)), () => configuration.state(this.#claude.state())]
     return attempts.flatMap((attempt) => {
       try {
@@ -177,14 +184,17 @@ export class WorkspaceSession {
 
   /** Installs the packages in a new folder and runs the setup commands. It changes nothing that Claude Code reads. */
   #prepare(sessionType: SessionType): ClaudeInstallation {
+    const project = findProject(sessionType.folder)
+    // The packages and the setup commands get the board too.
+    new BoardLocation(mainProjectFolder(project), sessionType.board).share()
     mkdirSync(this.#folder, { recursive: true })
     // Claude Code compares the full path of a folder with the trusted folders.
     const folder = realpathSync(mkdtempSync(join(this.#folder, 'session-')))
     const packageFolder = join(folder, sessionType.reference.workerName())
     mkdirSync(packageFolder)
     new AgentPackage(packageFolder, sessionType, HARNESS).install()
-    runSetupCommands(sessionType.setup, workspaceFolder(findProject(sessionType.folder), this.#checkout))
-    return { folder, packageFolder }
+    runSetupCommands(sessionType.setup, workspaceFolder(project, this.#checkout))
+    return { folder, packageFolder, board: process.env.LPM_BOARD_PATH }
   }
 
   /** The record comes first, so that a later command can remove a session that is not complete. */

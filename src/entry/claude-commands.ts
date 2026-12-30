@@ -27,7 +27,9 @@ export class ClaudeCommands {
     await setup.addSessionType(name)
     const sessionType = loadSessionType(findSettings(process.cwd()), name)
     for (const message of await this.#session.start(sessionType)) console.error(message)
-    console.log(`The session type "${sessionType.reference}" is active for Claude Code in this checkout.\n${NEW_CONVERSATION}`)
+    console.log(`The session type "${sessionType.reference}" is active for Claude Code in this checkout.`)
+    this.#printVariables()
+    console.log(NEW_CONVERSATION)
   }
 
   async end(): Promise<void> {
@@ -39,6 +41,11 @@ export class ClaudeCommands {
   status(): void {
     const active = this.#session.active()
     console.log(active ? `Session type: ${active.sessionType}` : NO_SESSION)
+    this.#printVariables()
     for (const problem of this.#session.problems()) console.log(problem)
+  }
+
+  #printVariables(): void {
+    for (const [name, value] of Object.entries(this.#session.variables())) console.log(`  ${name}=${value}`)
   }
 }

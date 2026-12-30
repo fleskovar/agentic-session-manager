@@ -59,6 +59,8 @@ instructions: |               # optional: text for the agent
   Write a test for each behaviour.
 model: anthropic/claude-sonnet-5-6
 effort: high                  # an OpenCode model variant
+claude:                       # optional: only for Claude Code. See 5.12
+  subagent_model: haiku
 project_assets: instructions  # what the agent gets from the project: none | instructions (default) | all
 apm:                          # the dependencies block of apm.yml
   - fleskovar/agent_assets/packages/software-developer
@@ -326,7 +328,7 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 
 ### 5.12 Workspace sessions in Claude Code
 
-Status: in development. H1 to H20 have code, except the guardrails in H1, H6 and H8. The other requirements have no code yet.
+Status: in development. H1 to H20 and H38 to H40 have code, except the guardrails in H1, H6 and H8, and `guardrail_timeout`. The other requirements have no code yet.
 
 #### Files
 
@@ -412,7 +414,7 @@ claude:
 - **H36.** The agent cannot start or end a workspace session with `asm`. It cannot edit `settings.local.json`, the folder `asm-session`, the folder of the workspace session, or the files of an active guardrail or session type. It can write a new guardrail. This prevents accidents. It is not a sandbox, because a shell command can go around it.
 - **H37.** With `autonomy: auto`, the agent has no tool `AskUserQuestion`.
 - **H38.** `board` sets `LPM_BOARD_PATH`, as in S20 and S21.
-- **H39.** `claude.subagent_model` and `claude.background_model` accept the model names of Claude Code. Aliases of `models.yml` do not apply. A flavor cannot have the key `claude`.
+- **H39.** `claude.subagent_model` and `claude.background_model` accept the model names of Claude Code. Aliases of `models.yml` do not apply. A name with the provider `anthropic/` is an error, and `background_model` needs the full name of a model. A flavor cannot have the key `claude`.
 - **H40.** `new` prints one line for each key that has no effect in Claude Code: `model`, `effort`, `project_assets`, `permission_mode`, `opencode` and the plugins of S15.
 - **H41.** The index of the conversations and `asm stats` do not include conversations in Claude Code.
 - **H42.** The ready-made guardrails for tickets do nothing in a workspace session, because it has no ticket. See W23.

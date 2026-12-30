@@ -18,19 +18,37 @@ A person uses a session type in Claude Code, in the terminal or in VS Code. `asm
 - `new` also stops when git tracks or tracked `.claude/settings.local.json`, when a settings file is not valid, or when the project has its own folder `.claude/rules/asm-session`.
 - Git ignores the settings file that `asm` created. When it contains settings of the person after `end`, the file stays and git still ignores it.
 - When the project and the session have a skill with the same name, both stay available. The skill of the session has a prefix, for example `developer:review`.
+- `claude.subagent_model` selects the model of the sub-agents, and `claude.background_model` selects the model for small internal work. See [Smaller models](#smaller-models).
+- `board` names the light-plan board, as in a session of OpenCode. Without the key, `asm` uses `LPM_BOARD_PATH`, and then the board of the main checkout. The conversation, the package commands and the `setup` commands get it in `LPM_BOARD_PATH`.
+- `new` and `status` print the variables that the session sets.
 - `autonomy` works as in a session of OpenCode, but only as an instruction.
 
 | Place | Content |
 | --- | --- |
 | `~/.asm/claude/<checkout>/` | The packages, the record of all changes, and the copies in `kept/` |
-| `.claude/settings.local.json` | The folder with the skills and the sub-agents |
+| `.claude/settings.local.json` | The folder with the skills and the sub-agents, and the variables |
 | `.claude/rules/asm-session/` | The instructions of the packages and of the session type |
 | `.git/info/exclude` | The two paths above, so that git ignores them. A settings file that existed before gets no line |
 | `~/.claude.json` | The trust for the folder with the skills |
 
+### Smaller models
+
+```yaml
+claude:
+  subagent_model: haiku                 # sets CLAUDE_CODE_SUBAGENT_MODEL
+  background_model: claude-haiku-5-5    # sets ANTHROPIC_DEFAULT_HAIKU_MODEL
+```
+
+- The values are model names of Claude Code. The aliases of `models.yml` do not apply. OpenCode ignores the key `claude`.
+- A sub-agent whose file has the key `model` keeps that model. A model that Claude selects when it starts a sub-agent also has priority.
+- `background_model` also changes what the name `haiku` means, for example in `subagent_model` and in the command `/model`.
+- `background_model` needs the full name of a model. Claude Code sends an alias such as `sonnet` to the server without a change, and the request fails. `asm` refuses it.
+- A variable stays in an open conversation until it starts again.
+- A command that you run in a conversation has the variables of its session. Thus `asm claude session new` in a conversation can keep `LPM_BOARD_PATH`, when the new type has no key `board`. Run it in a different terminal.
+
 ### Not available now
 
-`new` prints one line for each key of the session type that has no effect. These are `model`, `effort`, `project_assets`, `permission_mode`, `opencode`, `guardrails`, `permissions`, `mcp` and `board`.
+`new` prints one line for each part of the session type that has no effect. These are `model`, `effort`, `project_assets`, `permission_mode`, `opencode`, `guardrails`, `permissions`, `mcp` and the OpenCode plugins.
 
 ## Code
 

@@ -33,5 +33,5 @@ The tests run the real OpenCode, `apm`, `git` and `lpm`. A small local server ta
 - **The cost of a synopsis is not in the statistics.** OpenCode does not report the cost of this request. Thus `asm stats` and `max_cost` do not include it.
 - **The conversation index does not see shell commands.** A document that a command such as `cat` or `sed` opens is not in the lists.
 - **A squad needs an open terminal.** `asm squad up` has no background mode.
-- **Claude Code gets only a part of a session type.** `asm claude session new` installs the skills, the sub-agents and the instructions. It does not run guardrails, workers or squads there.
+- **Claude Code gets only a part of a session type.** `asm claude session new` installs the skills, the sub-agents and the instructions, and selects the smaller models. It does not run guardrails, workers or squads there.
 - **One ready-made provider.** `asm` supports `light-plan`. A provider command of your own can connect a different work queue. `asm squad new` and the ready-made guardrails for tickets need `lpm`.

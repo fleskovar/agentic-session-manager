@@ -45,6 +45,14 @@ const opencodeSettings = z.looseObject({
   }
 })
 
+/** Claude Code sends each unknown name to the server, and then the request fails. This check finds the probable mistakes earlier. */
+const claudeModel = z.string().regex(/^(?!anthropic\/)\S+$/, 'use a model name of Claude Code without a provider, for example claude-haiku-5-5')
+
+const claudeSettings = z.strictObject({
+  subagent_model: claudeModel.optional(),
+  background_model: claudeModel.regex(/^(?!(haiku|sonnet|opus|fable)$)/, 'use the full name of a model, for example claude-haiku-5-5').optional(),
+})
+
 /** The name is also the name of a folder in the session. */
 const guardrailUse = z.strictObject({
   use: z.string(),
@@ -81,6 +89,7 @@ const sessionSettings = sessionLayer.extend({
   permission_mode: permissionMode.default('allow_all'),
   /** More OpenCode settings, for example a custom provider. */
   opencode: opencodeSettings.default({}),
+  claude: claudeSettings.default({}),
   board: boardPath.optional(),
 })
 

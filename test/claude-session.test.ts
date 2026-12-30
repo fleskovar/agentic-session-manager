@@ -35,7 +35,7 @@ interface ProjectOptions {
 function createProject({ type = DEV, files = {}, home = {}, isRepository = true }: ProjectOptions = {}) {
   const project = createFolder({ ...PACKAGE, [sessionFile('dev')]: type, 'CLAUDE.md': 'PROJECT-TEXT\n', ...files })
   const homeFolder = createFolder(home)
-  const env: Record<string, string> = { HOME: homeFolder, CLAUDE_CONFIG_DIR: '', GIT_CONFIG_GLOBAL: '/dev/null' }
+  const env: Record<string, string> = { HOME: homeFolder, CLAUDE_CONFIG_DIR: '', LPM_BOARD_PATH: '', GIT_CONFIG_GLOBAL: '/dev/null' }
   const git = (...args: string[]) => execFileSync('git', args, { cwd: project, env: { ...process.env, ...env }, encoding: 'utf8' })
   if (isRepository) {
     git('init', '--quiet', '--initial-branch=main')
@@ -208,12 +208,75 @@ describe('asm claude session', { concurrency: 4 }, () => {
     assert.match(untrusted.stdout + untrusted.stderr, /trust/i)
   })
 
+  test('H11, H39: new sets the variables for the smaller models, and end puts the earlier values back', async () => {
+    const own = { env: { CLAUDE_CODE_SUBAGENT_MODEL: 'opus', MINE: '1' } }
+    const { asm, settings, write, project } = createProject({ type: `${PLAIN}claude: { subagent_model: haiku, background_model: claude-haiku-5-5 }\n` })
+    mkdirSync(join(project, '.claude'))
+    write(SETTINGS, JSON.stringify(own))
+    const { code, stderr } = await asm('new', 'dev')
+    assert.equal(code, 0, stderr)
+    assert.deepEqual(settings().env, { CLAUDE_CODE_SUBAGENT_MODEL: 'haiku', ANTHROPIC_DEFAULT_HAIKU_MODEL: 'claude-haiku-5-5', MINE: '1' })
+    assert.equal((await asm('end')).code, 0)
+    assert.deepEqual(settings(), own)
+  })
+
+  test('H39: without the key claude, new sets no variable', async () => {
+    const { asm, settings } = createProject({ type: PLAIN })
+    assert.equal((await asm('new', 'dev')).code, 0)
+    assert.equal(settings().env, undefined)
+  })
+
+  test('H6: new and status print the variables', async () => {
+    const { asm } = createProject({ type: `${PLAIN}claude: { subagent_model: haiku }\n` })
+    assert.match((await asm('new', 'dev')).stdout, /CLAUDE_CODE_SUBAGENT_MODEL=haiku/)
+    assert.match((await asm('status')).stdout, /CLAUDE_CODE_SUBAGENT_MODEL=haiku/)
+  })
+
+  // Only the file config.yml makes a folder a board, so these tests need no lpm.
+  const BOARDS = { 'boards/plan/.lpm/config.yml': 'x: 1\n', '.lpm/config.yml': 'x: 1\n' }
+
+  test('H38: board sets LPM_BOARD_PATH for the conversation, for package commands and for setup commands', async () => {
+    const commands = 'apm_commands: [echo "$LPM_BOARD_PATH" > package.txt && cp package.txt "$HOME"]\nsetup: [echo "$LPM_BOARD_PATH" > "$HOME/setup.txt"]\n'
+    const { asm, settings, project, home } = createProject({ type: `${PLAIN}board: boards/plan\n${commands}`, files: BOARDS })
+    const { code, stderr } = await asm('new', 'dev')
+    assert.equal(code, 0, stderr)
+    const board = join(project, 'boards/plan/.lpm')
+    assert.equal(settings().env.LPM_BOARD_PATH, board)
+    for (const name of ['package.txt', 'setup.txt']) assert.equal(readFileSync(join(home, name), 'utf8'), `${board}\n`)
+    assert.doesNotMatch(stderr, /"board"/)
+  })
+
+  test('H38: without the key board, a worktree gets the board of the main checkout', async () => {
+    const { git, env, project } = createProject({ type: PLAIN, files: { '.gitignore': '.lpm\n' } })
+    mkdirSync(join(project, '.lpm'))
+    writeFileSync(join(project, '.lpm/config.yml'), 'x: 1\n')
+    const other = join(createFolder({}), 'other')
+    git('worktree', 'add', '--quiet', other)
+    assert.equal((await runAgent(other, ['claude', 'session', 'new', 'dev'], env)).code, 0)
+    const { env: variables } = JSON.parse(readFileSync(join(other, SETTINGS), 'utf8')) as { env: Record<string, string> }
+    assert.deepEqual(variables, { LPM_BOARD_PATH: join(project, '.lpm') })
+  })
+
+  test('H4, H38: a path without a board stops the command, and the project stays the same', async () => {
+    const { asm, has, installed } = createProject({ type: `${PLAIN}board: nowhere\n` })
+    const { code, stderr } = await asm('new', 'dev')
+    assert.equal(code, 1)
+    assert.match(stderr, /nowhere/)
+    assert.ok(!has('.claude'))
+    assert.deepEqual(installed().filter((path) => path.includes('session-')), [])
+  })
+
+  test('H40: new names the plugins of the session type, because they are for OpenCode', async () => {
+    const { asm } = createProject({ type: PLAIN, files: { '.asm/session_types/dev/plugins/mine.ts': '' } })
+    assert.match((await asm('new', 'dev')).stderr, /plugins/)
+  })
+
   test('H40: new names the keys that have no effect', async () => {
     const { asm } = createProject({ type: `${PLAIN}effort: high\npermission_mode: plan\n` })
     const { code, stderr } = await asm('new', 'dev')
     assert.equal(code, 0, stderr)
     for (const key of ['model', 'effort', 'permission_mode']) assert.match(stderr, new RegExp(`\\b${key}\\b`))
-    assert.doesNotMatch(stderr, /\binstructions\b/)
+    assert.doesNotMatch(stderr, /\b(instructions|plugins|claude)\b/)
   })
 
   test('H1: an option that has no effect stops the command, because it could change the wrong checkout', async () => {
@@ -280,6 +343,17 @@ describe('asm claude session', { concurrency: 4 }, () => {
       assert.equal(code, 1)
       assert.match(stderr, /settings\.local\.json/)
       assert.ok(!has('.claude'))
+      assert.deepEqual(installed(), [])
+    })
+
+    test('H14: variables that are not an object stop the start, also when only the board needs them', async () => {
+      const { asm, project, read, installed } = createProject({ type: `${PLAIN}board: boards/plan\n`, files: BOARDS })
+      mkdirSync(join(project, '.claude'), { recursive: true })
+      writeFileSync(join(project, SETTINGS), '{"env":"x"}')
+      const { code, stderr } = await asm('new', 'dev')
+      assert.equal(code, 1)
+      assert.match(stderr, /needs:\n- .*"env" must be an object/)
+      assert.equal(read(SETTINGS), '{"env":"x"}')
       assert.deepEqual(installed(), [])
     })
 

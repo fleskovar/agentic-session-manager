@@ -234,3 +234,24 @@ flavors:
     assert.match((await runAgent(folder, ['session', 'guardrails', 'developer+python'])).stdout, /^tests .*\nlint /)
   })
 })
+
+// H39
+describe('the key claude', () => {
+  const wrong = [
+    { name: 'a model with a provider', text: 'claude: { subagent_model: anthropic/claude-haiku-5-5 }', message: /claude\.subagent_model: .*claude-haiku-5-5/ },
+    { name: 'an alias for the background model', text: 'claude: { background_model: haiku }', message: /claude\.background_model: .*claude-haiku-5-5/ },
+    { name: 'an unknown key', text: 'claude: { model: haiku }', message: /claude: .*model/ },
+    { name: 'a flavor with the key', text: 'flavors: { small: { claude: { subagent_model: haiku } } }', message: /flavors\.small: .*claude/ },
+  ]
+  for (const { name, text, message } of wrong) {
+    test(`${name} is an error`, () => {
+      const project = createFolder({ [sessionFile('dev')]: `${MODEL}${text}\n` })
+      assert.throws(() => loadSessionType(project, 'dev'), message)
+    })
+  }
+
+  test('the sub-agents can have an alias of Claude Code', () => {
+    const project = createFolder({ [sessionFile('dev')]: `${MODEL}claude: { subagent_model: haiku, background_model: claude-haiku-5-5 }\n` })
+    assert.deepEqual(loadSessionType(project, 'dev').claude, { subagent_model: 'haiku', background_model: 'claude-haiku-5-5' })
+  })
+})

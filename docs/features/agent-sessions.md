@@ -52,7 +52,7 @@ A person starts an OpenCode agent with the model, the assets and the permissions
 - The session permits only the providers that `<name>.session.yml` names. Without this rule, OpenCode can send the code to a different provider. The agent file of a package cannot add a provider.
 - Refuse a value that OpenCode ignores, for example the model `haiku`, which is not an alias and has no provider. The sub-agent would use the model of the session without a warning.
 - With `project_assets: all`, an agent file of the project keeps its own model. The tool does not change project files.
-- A flavor has no model, no board and no OpenCode settings. Two flavors could contradict each other, and the tool could not select one.
+- A flavor has no model, no board, no OpenCode settings and no key `claude`. Two flavors could contradict each other, and the tool could not select one.
 - Run `apm_commands` after `apm.yml` exists, because these commands change that file and read the target from it. Run them before `apm compile`, or their instructions are absent.
 - Stop when `board` names a folder without a board. A search in the folders above could find a different board.
 - Load a plugin of a session type from its original file. A copy could not import the files beside it.
