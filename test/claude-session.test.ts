@@ -8,7 +8,7 @@ import { describe, test } from 'node:test'
 import { NO_CLAUDE } from './claude-code.ts'
 import { createFolder, runAgent, sessionFile } from './support.ts'
 
-// Requirements H1 to H22 and H38 of docs/specification.md, with the real apm.
+// Requirements H1 to H22, H38 and H43 of docs/specification.md, with the real apm.
 
 const SETTINGS = '.claude/settings.local.json'
 const RULES = '.claude/rules/asm-session'
@@ -252,7 +252,8 @@ describe('asm claude session', { concurrency: 4 }, () => {
       return {
         ...project,
         folder,
-        servers: () => project.state().projects?.[project.project]?.mcpServers as Record<string, unknown> | undefined,
+        /** The file goes away with its last value. */
+        servers: () => (existsSync(join(project.home, '.claude.json')) ? project.state().projects?.[project.project]?.mcpServers : undefined) as Record<string, unknown> | undefined,
         asmInOther: (...args: string[]) => runAgent(folder, ['claude', 'session', ...args], project.env),
       }
     }
@@ -327,6 +328,74 @@ describe('asm claude session', { concurrency: 4 }, () => {
       assert.doesNotMatch((await asm('new', 'dev')).stderr, /"tracker"/)
       assert.equal((await asm('end')).code, 0)
       assert.equal(servers(), undefined)
+    })
+
+    describe('after a person deleted a worktree without "end"', () => {
+      /** The second worktree had a session with a changed file and settings of the person. */
+      async function createDeletedWorktree() {
+        const project = createWorktrees()
+        const { folder, home, state, git } = project
+        const exclude = () => readFileSync(join(project.project, '.git/info/exclude'), 'utf8')
+        const before = { exclude: exclude(), state: { projects: { '/other': { x: 1 } } } }
+        writeFileSync(join(home, '.claude.json'), JSON.stringify(before.state))
+        mkdirSync(join(folder, '.claude'))
+        writeFileSync(join(folder, SETTINGS), '{ "env": { "LPM_BOARD_PATH": "mine" } }')
+        assert.equal((await project.asmInOther('new', 'dev')).code, 0)
+        const [packageFolder = ''] = Object.keys(state().projects).filter((path) => path.startsWith(home))
+        git('worktree', 'remove', '--force', folder)
+        return { ...project, before, exclude, packageFolder }
+      }
+
+      test('H43: end removes all that its session left, and names the worktree', async () => {
+        const { asm, folder, state, installed, before, exclude } = await createDeletedWorktree()
+        const { code, stdout, stderr } = await asm('end')
+        assert.equal(code, 0, stderr)
+        assert.match(stderr, new RegExp(`"dev".*${folder}`))
+        assert.match(stdout, /no active session/)
+        assert.deepEqual(state(), before.state)
+        assert.equal(exclude(), before.exclude)
+        assert.deepEqual(installed(), ['.asm/claude/commands.lock'])
+        assert.ok(!existsSync(folder))
+        assert.equal((await asm('end')).stderr, '')
+      })
+
+      test('H43: end keeps a copy of a file that the person changed', async () => {
+        const { asm, home, packageFolder } = await createDeletedWorktree()
+        mkdirSync(join(packageFolder, '.claude'), { recursive: true })
+        writeFileSync(join(packageFolder, '.claude/mine.md'), 'my text')
+        const { stderr } = await asm('end')
+        const copy = /^ +(.*mine\.md)$/m.exec(stderr)?.[1] ?? ''
+        assert.ok(copy.startsWith(join(home, '.asm/claude/')), stderr)
+        assert.equal(readFileSync(copy, 'utf8'), 'my text')
+      })
+
+      test('H43: new removes it first, so a different server can have the same name', async () => {
+        const { asm, folder, servers, state, packageFolder } = await createDeletedWorktree()
+        const { code, stderr } = await asm('new', 'other')
+        assert.equal(code, 0, stderr)
+        assert.match(stderr, new RegExp(folder))
+        assert.doesNotMatch(stderr, /"tracker"/)
+        assert.deepEqual(servers(), { tracker: mcpServer('tracker', 'other-program').entry })
+        assert.equal(state().projects[packageFolder], undefined)
+      })
+
+      test('H43: a server and the private paths stay when an active session uses them', async () => {
+        const { asm, asmInOther, git, folder, servers } = createWorktrees()
+        assert.equal((await asm('new', 'dev')).code, 0)
+        assert.equal((await asmInOther('new', 'both')).code, 0)
+        git('worktree', 'remove', '--force', folder)
+        const { stderr } = await asm('new', 'dev')
+        assert.match(stderr, /"both"/)
+        assert.deepEqual(servers(), { tracker: tracker.entry })
+        assert.equal(git('status', '--porcelain'), '')
+      })
+
+      test('H43: a command in a different repository changes nothing of it', async () => {
+        const { env, state } = await createDeletedWorktree()
+        const before = state()
+        assert.equal((await runAgent(createProject().project, ['claude', 'session', 'end'], env)).stderr, '')
+        assert.deepEqual(state(), before)
+      })
     })
 
     test('H21: in a submodule, the servers are for the folder of the submodule', async () => {

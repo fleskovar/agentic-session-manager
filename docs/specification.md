@@ -418,6 +418,7 @@ claude:
 - **H40.** `new` prints one line for each key that has no effect in Claude Code: `model`, `effort`, `project_assets`, `permission_mode`, `opencode` and the plugins of S15.
 - **H41.** The index of the conversations and `asm stats` do not include conversations in Claude Code.
 - **H42.** The ready-made guardrails for tickets do nothing in a workspace session, because it has no ticket. See W23.
+- **H43.** A person can delete a worktree without `end`. The next `new` or `end` in the repository removes all that the session of the worktree left, and names the worktree. It keeps a copy of a changed file, as in H13.
 
 ## 6. Security
 

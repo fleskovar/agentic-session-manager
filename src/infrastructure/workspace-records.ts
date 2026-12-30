@@ -22,6 +22,7 @@ export class WorkspaceRecords {
   /** The active sessions of all checkouts on this computer. */
   all(): WorkspaceRecord[] {
     const all = dirname(this.folder)
+    if (!existsSync(all)) return []
     return readdirSync(all).map((name) => join(all, name, WorkspaceRecords.fileName)).filter(existsSync).map((file) => this.#read(file))
   }
 

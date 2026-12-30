@@ -12,6 +12,7 @@ A person uses a session type in Claude Code, in the terminal or in VS Code. `asm
 - When a command stops before its end, for example after a crash, the next `new` or `end` removes all that it left.
 - One `asm claude session` command runs at a time on a computer. A second one prints a message and waits.
 - `asm claude session end` removes all that `asm` installed, and puts the earlier values of the settings back.
+- When a worktree goes away without `end`, the next `new` or `end` in the repository removes what its session left. Until then, its MCP servers stay in all worktrees.
 - `asm claude session status` prints the active type. It also reports an incomplete change, a missing setting and a missing trust.
 - `end` and `new` keep each value that a person changed, and name it. They keep a copy of each changed file, and print its path.
 - `new` stops before the first change when a requirement is missing, and prints all of them. It needs a git repository, Claude Code 2.1.349 or later, and `apm` for a type with packages.
@@ -82,6 +83,7 @@ claude:
 - Change `~/.claude.json` only through `ClaudeCode.state()` or `ClaudeCode.file()`. They hold the lock of Claude Code, so no change of a different program is lost.
 - Two sessions with the same MCP server must have the same `JsonEdit` in their records. `end` compares the records to find out if a different session uses the server.
 - Claude Code stores the private servers for the main checkout. For a submodule, it uses the folder of the submodule. For a worktree of a submodule, it uses the folder in `.git/modules`, as `git worktree list` prints it.
+- When the folder of a checkout does not exist, `asm` removes its session. This also applies to a worktree on a disk that is not connected. Run `new` there again when the disk is back.
 - Record the trust only for the folder that `asm` created. The person decides about the project: Claude Code asks this question at the first start. Until then, it ignores the skills of the session and prints no warning.
 - The name of the package folder becomes the prefix of a skill. Do not give it a random name.
 - A relative link in a rule starts from the package. `asm` changes it to a full path, because the rule moves to a different folder.

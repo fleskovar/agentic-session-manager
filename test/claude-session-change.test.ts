@@ -6,7 +6,7 @@ import { describe, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { createFolder, runAgent, sessionFile } from './support.ts'
 
-// Requirements H3, H4, H7 and H15 of docs/specification.md. Only one test needs apm.
+// Requirements H3, H4, H7, H15 and H43 of docs/specification.md. Only one test needs apm.
 
 const SETTINGS = '.claude/settings.local.json'
 const OWN_RULE = '.claude/rules/asm-session/asm-session-type.md'
@@ -20,11 +20,13 @@ function createProject(files: Record<string, string> = {}) {
   // This PATH has git, but not claude. Each command is thus faster.
   const env = { HOME: home, CLAUDE_CONFIG_DIR: '', LPM_BOARD_PATH: '', GIT_CONFIG_GLOBAL: '/dev/null', PATH: '/usr/bin:/bin' }
   execFileSync('git', ['init', '--quiet'], { cwd: project, env: { ...process.env, ...env } })
-  const asm = (args: string[], more: Record<string, string> = {}) => runAgent(project, ['claude', 'session', ...args], { ...env, ...more })
+  const asmIn = (folder: string, args: string[], more: Record<string, string> = {}) => runAgent(folder, ['claude', 'session', ...args], { ...env, ...more })
+  const asm = (args: string[], more: Record<string, string> = {}) => asmIn(project, args, more)
   const store = join(home, '.asm/claude')
   return {
     project,
     asm,
+    asmIn,
     /** Kills the command before the change with this number. Returns false when the command has fewer changes. */
     asmStoppedAt: async (change: number, args: string[]) => {
       const { code } = await asm(args, { NODE_OPTIONS: STOP, STOP_AT: String(change) })
@@ -134,6 +136,28 @@ describe('change of the session type in Claude Code', { concurrency: 2 }, () => 
     assert.doesNotMatch(stdout, /no active session/)
     assert.equal((await slow).code, 0)
     assert.deepEqual(project.contents(), before)
+  })
+
+  test('H43: after a stop at any change, the next "end" removes the rest of the session of a deleted worktree', async () => {
+    const check = async (change: number): Promise<boolean> => {
+      const project = createProject()
+      const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], { cwd: project.project, stdio: 'pipe' })
+      git('add', '--all')
+      git('commit', '--quiet', '--message', 'Start')
+      const before = project.contents()
+      const worktree = join(createFolder({}), 'other')
+      git('worktree', 'add', '--quiet', worktree)
+      assert.equal((await project.asmIn(worktree, ['new', 'one'])).code, 0)
+      git('worktree', 'remove', '--force', worktree)
+      const isStopped = await project.asmStoppedAt(change, ['end'])
+      assert.equal((await project.asm(['end'])).code, 0)
+      assert.deepEqual(project.contents(), before, `change ${change}`)
+      assert.deepEqual(project.prepared(), [], `change ${change}`)
+      return isStopped
+    }
+    let first = 1
+    while (!(await Promise.all(Array.from({ length: AT_ONCE }, (_, index) => check(first + index)))).includes(false)) first += AT_ONCE
+    assert.ok(first > 5, `The command has only ${first} changes or a few more, so the test did not count them.`)
   })
 
   const OWN_SETTINGS = '{\n  "permissions": {\n    "additionalDirectories": [\n      "/mine"\n    ]\n  }\n}\n'

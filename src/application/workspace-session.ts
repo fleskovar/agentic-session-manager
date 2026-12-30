@@ -50,10 +50,11 @@ export class WorkspaceSession {
   readonly #repository: Repository
   readonly #records: WorkspaceRecords
 
-  constructor(checkout: string, claude: ClaudeCode) {
+  /** For a checkout that a person deleted, git needs the folder of a different checkout of the repository. */
+  constructor(checkout: string, claude: ClaudeCode, repository = new Repository(checkout)) {
     this.#checkout = checkout
     this.#claude = claude
-    this.#repository = new Repository(checkout)
+    this.#repository = repository
     this.#records = new WorkspaceRecords(checkout)
   }
 
@@ -122,7 +123,7 @@ export class WorkspaceSession {
 
   /** Removes the active session. Returns messages for the person, or nothing without an active session. */
   async end(): Promise<string[]> {
-    return existsSync(this.#records.folder) ? this.#alone(() => this.#remove()) : []
+    return existsSync(this.#records.folder) || this.#deletedCheckouts().length > 0 ? this.#alone(() => this.#remove()) : []
   }
 
   /** Does one action at a time on this computer, because the worktrees of a repository share files. */
@@ -131,6 +132,7 @@ export class WorkspaceSession {
     const lock = new ProcessLock(join(dirname(this.#records.folder), 'commands.lock'))
     return lock.run(async () => {
       try {
+        await this.#removeDeletedCheckouts()
         return await action()
       } finally {
         // An action that failed, or a command that stopped earlier, can leave the folder of a session that is not active.
@@ -139,13 +141,31 @@ export class WorkspaceSession {
     }, () => console.error('This command waits until a different "asm claude session" command ends.'))
   }
 
+  /** A worktree can go away without "end". Its session then has parts in the files that all worktrees share. */
+  async #removeDeletedCheckouts(): Promise<void> {
+    for (const { checkout } of this.#deletedCheckouts()) {
+      const session = new WorkspaceSession(checkout, this.#claude, this.#repository)
+      const messages = await session.#remove()
+      session.#removeUnusedFolders()
+      // The person must read this also when the command fails later.
+      console.error(messages.join('\n'))
+    }
+  }
+
+  #deletedCheckouts(): WorkspaceRecord[] {
+    return this.#otherSessions(mainProjectFolder(this.#checkout)).filter(({ checkout }) => !existsSync(checkout))
+  }
+
   /** Each step can run again, because a stop at any step leaves the record. The record goes away last. */
   async #remove(): Promise<string[]> {
     const record = this.active()
     if (!record) return []
     const others = this.#otherSessions(record.repository).filter(({ checkout }) => existsSync(checkout))
     const isShared = (edit: JsonEdit) => others.some(({ edits }) => edits.some((other) => isDeepStrictEqual(other, edit)))
-    const edits = record.edits.filter((edit) => !isShared(edit))
+    const isDeleted = !existsSync(this.#checkout)
+    // An edit would create the settings file of a deleted checkout again.
+    const isGone = ({ file }: JsonEdit) => isDeleted && file.startsWith(join(this.#checkout, '/'))
+    const edits = record.edits.filter((edit) => !isShared(edit) && !isGone(edit))
     const changedValues: string[] = []
     for (const [file, fileEdits] of [...Map.groupBy(edits, (edit) => edit.file)].reverse()) {
       const changed = await this.#claude.file(file).undo(fileEdits)
@@ -160,8 +180,10 @@ export class WorkspaceSession {
       if (!existsSync(join(this.#checkout, SETTINGS))) this.#repository.show(SETTINGS)
     }
     for (const folder of [dirname(rules), join(this.#checkout, '.claude')]) this.#removeEmptyFolder(folder)
+    // Without the record, no later command would find this folder for a deleted checkout.
+    rmSync(record.folder, { recursive: true, force: true })
     this.#records.remove()
-    return [`Removed the session type "${record.sessionType}" from Claude Code.`, ...changedValues, ...(copies.length > 0 ? [`You changed these files of the session. asm kept a copy of each one:\n${copies.map((path) => `  ${path}`).join('\n')}`] : [])]
+    return [`Removed the session type "${record.sessionType}" ${isDeleted ? `of the deleted folder ${this.#checkout}` : 'from Claude Code'}.`, ...changedValues, ...(copies.length > 0 ? [`You changed these files of the session. asm kept a copy of each one:\n${copies.map((path) => `  ${path}`).join('\n')}`] : [])]
   }
 
   #repositoryProblems(): string[] {
@@ -270,7 +292,7 @@ export class WorkspaceSession {
     return changed.map(({ copy }) => copy)
   }
 
-  /** All worktrees of a repository share the MCP servers and the list of the files that git ignores. A person can delete a worktree without "end". */
+  /** All worktrees of a repository share the MCP servers and the list of the files that git ignores. */
   #otherSessions(repository: string): WorkspaceRecord[] {
     return this.#records.all().filter((other) => other.repository === repository && other.checkout !== this.#checkout)
   }
