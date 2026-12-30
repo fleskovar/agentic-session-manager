@@ -12,6 +12,8 @@ This document gives the requirements of `asm` and the format of its files. The t
 | --- | --- |
 | Session type | A YAML file that names the model, the permissions, the agent package and the guardrails of a session. |
 | Session | One run of a session type. Each session has its own temporary folder. |
+| Workspace session | A session type that stays active in one checkout of a project until a person ends it or changes it. It applies to many conversations. |
+| Conversation | One exchange of messages between a person and an agent. Claude Code calls it a session. |
 | Session folder | The temporary folder of one session. OpenCode reads its configuration from this folder. |
 | Agent package | The skills, sub-agents, instructions and MCP servers that `apm` installs into the session folder. |
 | Guardrail | A check that runs at a fixed point of the session and returns `allow` or `block`. |
@@ -26,6 +28,7 @@ This document gives the requirements of `asm` and the format of its files. The t
 | Scope | Interactive sessions, guardrails, and a worker with an `lpm` provider. |
 | Work queue | `lpm` is an optional program in the `PATH`. It is not a package of the tool. A different provider command replaces it. |
 | Harness | OpenCode V2, through its CLI, at a pinned version. The two modes start OpenCode in the same way. |
+| Claude Code | A session type can stay active in a checkout for Claude Code. `asm` does not start Claude Code. See 5.12. The decision record is [Keep the skills of a workspace session outside the project](adr/0001-workspace-session-outside-the-project.md). |
 | Language | TypeScript on Node. |
 | Guardrail logic | TypeScript functions with no OpenCode types, and a `command` guardrail that needs only YAML. |
 | Project assets | Configurable for each session type. The default hides project assets and keeps the project instructions. |
@@ -321,8 +324,103 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 - **N2.** On a computer without `lpm`, a project with a board can start a session. The index of the conversations then names only the ticket of the worker, and the tool prints a warning.
 - **N3.** A squad in which each agent has a different provider needs no board and no `lpm`. The providers get the names of the squad file in `identity` and in `escalate.to`.
 
+### 5.12 Workspace sessions in Claude Code
+
+Status: planned. No code has these requirements yet.
+
+#### Files
+
+| Place | What `asm` writes |
+| --- | --- |
+| `~/.asm/claude/<checkout>/` | The agent package, the record of all changes, and the state of the guardrails. Only `asm` uses this folder. |
+| `.claude/settings.local.json` | The hooks, the variables and the entry for the folder above. The file is private to the person. |
+| `.claude/rules/asm-session.md` | The instructions of the session type and of its packages. |
+| `.git/info/exclude` | One line, so that git ignores `asm-session.md` on this computer. |
+| `~/.claude.json` | The trust for the folder of the workspace session, and its MCP servers. With `CLAUDE_CONFIG_DIR`, this file is in that folder. |
+
+A session type can have these keys for Claude Code. OpenCode ignores them:
+
+```yaml
+claude:
+  subagent_model: sonnet                # sets CLAUDE_CODE_SUBAGENT_MODEL
+  background_model: claude-haiku-5-5    # sets ANTHROPIC_DEFAULT_HAIKU_MODEL
+  guardrail_timeout: 60m                # the time limit of one guardrail. The default is 60m
+```
+
+#### Start, change and end
+
+- **H1.** `asm claude session new <name>` makes a session type the workspace session of the current checkout. The name can have flavors, as in S17. `--guardrails-enable` and `--guardrails-disable` work as in S9. When the project does not have the type, P2 applies.
+- **H2.** The command does not start Claude Code. At the end, it prints what it installed, and tells the person to start a new conversation.
+- **H3.** A checkout has a maximum of one workspace session. When one is active, `new` replaces it. The same name installs it again, with the present files of the session type.
+- **H4.** `new` prepares the full agent package and runs the `setup` commands before it changes the active workspace session. A failure before that point leaves the earlier one active.
+- **H5.** `asm claude session end` removes all that `asm` installed. Without an active workspace session, it says so and changes nothing.
+- **H6.** `asm claude session status` prints the session type, the flavors, the guardrails for each hook and the variables. It also reports a change that did not finish, and a missing trust.
+- **H7.** A person can change or end the workspace session while a conversation is open. The command then says that an open conversation keeps its earlier instructions and variables until it starts again.
+- **H8.** `new` stops before the first change when a requirement is missing. It prints all missing requirements in one message, each with its correction. The requirements are:
+  - a git repository
+  - a `settings.local.json` that git never tracked
+  - Claude Code 2.1.349 or later
+  - `apm` in the `PATH`
+  - `claude` in the `PATH`, when the session type has MCP servers
+  - the packages of the guardrails, after the question in G9
+- **H9.** Without the command `claude`, `asm` cannot read the version of Claude Code. It then prints a warning and continues, unless the session type has MCP servers.
+
+#### Files of the person
+
+- **H10.** `asm` changes no file that git tracks. `git status` shows no difference after `new` and after `end`. The exceptions are the ready-made files of P2, the packages of G9 and files that `setup` commands write.
+- **H11.** The record has each entry that `asm` adds, and the value that the entry had before. `end` removes only these entries and puts the earlier values back.
+- **H12.** When the person changed an entry of `asm` in the settings, `end` keeps the value of the person and names it.
+- **H13.** When the person changed `asm-session.md` or a file of the agent package, `end` and `new` keep a copy and print its path.
+- **H14.** `new` stops before the first change when `settings.local.json` is not valid JSON, or when the project has its own file `asm-session.md`.
+- **H15.** `asm` writes each change in the record before it makes the change. After a crash, the next `new` or `end` first removes the incomplete workspace session. Two commands for one checkout do not run at the same time.
+- **H16.** `asm` writes `~/.claude.json` only while it holds the lock of Claude Code, and it replaces the file in one step. All other values stay the same.
+
+#### Skills, instructions and MCP servers
+
+- **H17.** `apm` installs the skills and the sub-agents in the folder of the workspace session, with the target `claude`. `apm_commands` run there as in S19.
+- **H18.** `asm` records in `~/.claude.json` that the person trusts this folder. It records no other folder. The person does no step for this. `end` removes the entry.
+- **H19.** A skill of the project stays available when the session has a skill with the same name. The skill of the session then has a prefix.
+- **H20.** `asm-session.md` has the instructions of the packages, of the session type and of its flavors, and the text for `autonomy`. `CLAUDE.md` does not change.
+- **H21.** `asm` registers the MCP servers with `claude mcp add-json`, private to the person and the project. When the person has a server with the same name, that server stays, and `asm` prints a warning.
+- **H22.** Claude Code shares these servers between all worktrees of a repository. `asm` removes a server only when no workspace session of the repository uses it.
+
+#### Guardrails
+
+- **H23.** The hooks of Claude Code start the installed `asm`. The project gets no copy of a guardrail. The commands have absolute paths, so VS Code needs no `asm` in its `PATH`.
+- **H24.** The active guardrails are those of the session type, of its flavors and of `--guardrails-enable`. These can be built-in guardrails and guardrails of the project in `.asm/guardrails`. `new` names the guardrails of the project that are not active.
+- **H25.** `asm` runs a `guardrail.ts` of the project in its own Node process, from its original file. The same file works in OpenCode and in Claude Code without a change. It gets the same event, tool names and options.
+- **H26.** A change in `guardrail.ts` applies at the next hook. A change in `guardrail.yml` or in the session type applies after `new`.
+
+| Hook of a guardrail | Event in Claude Code |
+| --- | --- |
+| `start` | The start of a new conversation, before the first message of the person gets to the agent |
+| `before-tool` | `PreToolUse` |
+| `after-tool` | `PostToolUse` and `PostToolUseFailure` |
+| `stop` | `Stop`, after each answer of the main agent |
+
+- **H27.** The `stop` guardrails run after each answer, also when the agent changed no file. `asm` does not skip a guardrail without a message. To run fewer tests, use a progressive guardrail such as `python-tests`, `--guardrails-disable`, or a different session type.
+- **H28.** The order, `priority`, `only_tools` and `max_blocks` work as in 5.2. After `max_blocks` consecutive blocks, the agent stops, and the person reads which guardrail fails. The limit of Claude Code for consecutive blocks does not stop the agent earlier.
+- **H29.** Each conversation has its own records of the guardrails. A conversation that continues keeps them. An open conversation without records runs the `start` guardrails at the next message of the person.
+- **H30.** A `start` guardrail that blocks refuses each message of the person and gives the reason, until it passes.
+- **H31.** A guardrail that throws an error blocks. A guardrail that gives no result in the time of `claude.guardrail_timeout` blocks too. The format is that of `ticket_timeout` in a worker file. When `asm` itself cannot start, Claude Code blocks each tool call and each message, and shows the error. It cannot block the end of an answer in that case.
+- **H32.** The tool guardrails also check the calls of sub-agents. A sub-agent that ends does not run the `stop` guardrails.
+- **H33.** In a worktree with its own workspace session, only its own guardrails run. In a worktree without one, the guardrails of the main checkout run, and they check the files of the worktree.
+- **H34.** `protected-files` also restores a file that the person changes during a conversation, as in OpenCode.
+
+#### Permissions and other keys
+
+- **H35.** The last rule in `permissions` that matches a tool call decides. `deny` refuses the call, and `ask` asks the person. `allow` approves nothing: the permission mode of Claude Code then decides.
+- **H36.** The agent cannot start or end a workspace session with `asm`. It cannot edit `settings.local.json`, `asm-session.md`, the folder of the workspace session, or the files of an active guardrail or session type. It can write a new guardrail. This prevents accidents. It is not a sandbox, because a shell command can go around it.
+- **H37.** With `autonomy: auto`, the agent has no tool `AskUserQuestion`.
+- **H38.** `board` sets `LPM_BOARD_PATH`, as in S20 and S21.
+- **H39.** `claude.subagent_model` and `claude.background_model` accept the model names of Claude Code. Aliases of `models.yml` do not apply. A flavor cannot have the key `claude`.
+- **H40.** `new` prints one line for each key that has no effect in Claude Code: `model`, `effort`, `project_assets`, `permission_mode`, `opencode` and the plugins of S15.
+- **H41.** The index of the conversations and `asm stats` do not include conversations in Claude Code.
+- **H42.** The ready-made guardrails for tickets do nothing in a workspace session, because it has no ticket. See W23.
+
 ## 6. Security
 
+- `asm claude session new` records the trust for the folder that it creates. Read a session type from the internet before you use it, because Claude Code then loads its skills without a question.
 - A session type runs commands from its files. Treat a session type from the internet as code. Read it before you use it.
 - The default `permission_mode` is `allow_all`, also for a worker with no person present. The included session types deny `git push`. A deny rule and a permission mode are not a sandbox. The approval model of `auto` can make a mistake.
 - Hidden assets are not secret. The agent can still read a file in the project folder.
@@ -330,7 +428,8 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 ## 7. Out of scope
 
 - A marketplace or registry for session types and guardrails.
-- An adapter for Claude Code or other harnesses.
+- Squads, workers and `--prompt` in Claude Code.
+- An adapter for harnesses other than OpenCode and Claude Code.
 - Publication to npm. Node does not run TypeScript files from `node_modules`, so a published package needs a build step.
 - Ready-made providers other than `lpm`. The contract in 5.3 permits them, and a project can add its own.
 
@@ -342,3 +441,5 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 | OpenCode selected a hosted model when the configured model was not usable (observed with version 2.6.7). | S8. A test checks that the session fails. |
 | `apm install` does not install instructions for OpenCode. | The tool runs `apm compile` and adds the result to the OpenCode configuration. |
 | OpenCode ignores an agent file with a Claude Code `tools` list, and shows no warning (observed with version 2.6.7). | The tool converts the list to permissions. A tool with no equivalent stays denied, and the tool prints a warning. |
+| A new version of Claude Code can change the state file, the hooks or the load of skills from a listed folder. | H8 checks the lowest version. A test with the real Claude Code covers the load of the skills, the trust and the hooks. |
+| `asm` or Node moves while a workspace session is active. All hooks then fail, and H31 blocks the agent. | The message names the missing program. `asm claude session new` writes the paths again. |
