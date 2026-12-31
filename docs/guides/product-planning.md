@@ -15,8 +15,8 @@ This guide starts a session that questions your idea, writes a PRD (product requ
 ## Before you start
 
 - Install `asm` and `apm`. See [Install the tools](squad-quick-start.md#1-install-the-tools).
-- Create an API key in the [Claude Console](https://platform.claude.com/settings/keys). Your Anthropic account needs credit.
-- Set a spending limit in the Console. Each message of the session costs API money, and `asm` has no cost limit for a session that you start yourself.
+- You need an Anthropic account with credit. The first start asks for its API key, and tells you where to create one.
+- Set a spending limit in the [Claude Console](https://platform.claude.com). Each message of the session costs API money, and `asm` has no cost limit for a session that you start yourself.
 
 To use a Claude subscription in place of an API key, see [Use a subscription](#use-a-subscription).
 
@@ -67,19 +67,13 @@ To use a Claude subscription in place of an API key, see [Use a subscription](#u
 
 ## 2. Start the session
 
-Connect your API key one time. Paste the key when OpenCode asks for it:
-
-```sh
-asm login anthropic
-```
-
-Then start the session:
-
 ```sh
 asm session new technical-product-manager
 ```
 
-If you pasted a wrong key, run `asm login anthropic` again.
+The first start asks for your API key, and shows the address where you create one. Paste the key, and the session opens. If you cancel the login, the command asks if you want to try again. The next starts do not ask for the key.
+
+OpenCode accepts a wrong key, and the model then refuses it in the session. To replace the key, end the session and run `asm login anthropic`.
 
 **Do not set the variable `ANTHROPIC_API_KEY`.** Claude Code uses this variable before your Claude subscription, so your other work with Claude Code can cost API money.
 

@@ -18,7 +18,7 @@ You need `asm`, `lpm`, `apm`, `claude`, `cdec` and `pmt`. The project needs a br
 | Supervisor | `anthropic/claude-fable-5-2` | Anthropic API key |
 | Sub-agent `explore` of each agent | `opencode/muse-ember-1.1#max` | OpenCode |
 
-`asm squad up` asks for each missing account before it starts the agents. A person must answer in a terminal, because a login needs a password or a key. To connect an account earlier, or to replace it, the person runs:
+Do not ask the person to log in first. `asm squad up` starts the login of each missing account before it starts the agents, and repeats a login that fails. A person must answer in a terminal, because a login needs a password or a key. To replace an account, for example after a wrong key, the person runs:
 
 ```sh
 asm login opencode         # the OpenCode account

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeEach, describe, test } from 'node:test'
 import { ModelAccess } from '../src/application/model-access.ts'
@@ -48,10 +48,11 @@ function createProject(settings: string, files: Record<string, string> = {}): st
   return createFolder({ [sessionFile('dev')]: `${settings}\n`, 'apm.yml': '', ...files })
 }
 
-/** A person who gives the same answer to each question. */
-function createPerson(answer: boolean): Person & { questions: string[] } {
+/** A person who gives the same answer to each question, or who decides for each question. */
+function createPerson(answer: boolean | ((question: string) => boolean)): Person & { questions: string[] } {
   const questions: string[] = []
-  return { questions, isPresent: true, confirm: async (question) => (questions.push(question), answer) }
+  const decide = typeof answer === 'boolean' ? () => answer : answer
+  return { questions, isPresent: true, confirm: async (question) => (questions.push(question), decide(question)) }
 }
 
 describe('the models of a session type', () => {
@@ -152,14 +153,33 @@ describe('accounts with a person at the terminal', () => {
     await assert.rejects(access(settings, { ...createPerson(true), isPresent: false }).prepare(), /asm login claude-agent/)
   })
 
-  test('a cancelled login stops the command', async () => {
-    writeFileSync(join(home.home, 'refuse'), '')
-    await assert.rejects(access('model: claude-agent/opus', createPerson(true)).prepare(), /"claude-agent" did not succeed/)
+  test('a cancelled login starts again when the person agrees, and the session continues', async (context) => {
+    const print = context.mock.method(console, 'error', () => {})
+    const refusal = join(home.home, 'refuse')
+    writeFileSync(refusal, '')
+    const person = createPerson(() => (rmSync(refusal), true))
+    await access('model: claude-agent/opus', person).prepare()
+    assert.equal(logins().length, 2)
+    assert.equal(person.questions.length, 1)
+    assert.match(person.questions[0]!, /"claude-agent" did not succeed[^]*Try again\?/)
+    assert.match(String(print.mock.calls[0]?.arguments[0]), /claude-agent\/opus[^]*Claude subscription/)
   })
 
-  test('without Claude Code, the message says where to get it', async () => {
-    process.env.PATH = '/usr/bin:/bin'
-    await assert.rejects(access('model: claude-agent/opus', createPerson(true)).prepare(), /https:\/\/claude\.com\/claude-code/)
+  test('a person who does not repeat a cancelled login stops the command, and the same command continues later', async () => {
+    writeFileSync(join(home.home, 'refuse'), '')
+    await assert.rejects(access('model: claude-agent/opus', createPerson(false)).prepare(), /"claude-agent" is not connected[^]*same command/)
+    assert.equal(logins().length, 1)
+  })
+
+  test('without Claude Code, the question says where to get it, and the login continues after the installation', async () => {
+    const programs = join(home.home, 'programs')
+    mkdirSync(programs)
+    symlinkSync(process.execPath, join(programs, 'node'))
+    process.env.PATH = `${programs}:/usr/bin:/bin`
+    const person = createPerson(() => (copyFileSync(join(home.home, 'bin/claude'), join(programs, 'claude')), true))
+    await access('model: claude-agent/opus', person).prepare()
+    assert.equal(person.questions.length, 1)
+    assert.match(person.questions[0]!, /https:\/\/claude\.com\/claude-code/)
   })
 
   test('only a session with the Claude subscription hides the API key from its programs', () => {
@@ -176,7 +196,15 @@ describe('accounts with a person at the terminal', () => {
     await access('model: anthropic/no-such-model', yes).prepare()
     assert.equal(yes.questions.length, 1)
     assert.match(yes.questions[0]!, /anthropic\/no-such-model/)
-    await assert.rejects(access('model: anthropic/no-such-model', no).prepare(), /asm login anthropic/)
+    await assert.rejects(access('model: anthropic/no-such-model', no).prepare(), /anthropic\/no-such-model[^]*same command/)
+  })
+
+  test('for a model that the account does not offer, the person can log in with a different account', async () => {
+    let starts = 0
+    const person = createPerson((question) => !question.endsWith('Start anyway?') || ++starts === 2)
+    await access('model: claude-agent/no-such-model', person).prepare()
+    assert.deepEqual(person.questions.map((question) => question.split('\n').at(-1)), ['Start anyway?', 'Log in to "claude-agent" with a different account now?', 'Start anyway?'])
+    assert.equal(logins().length, 2)
   })
 
   test('a squad asks each question one time, and it changes nothing before all accounts are ready', { skip: NO_LPM }, async () => {
@@ -187,10 +215,12 @@ describe('accounts with a person at the terminal', () => {
       '.asm/squads/shop.squad.yml': 'agents: { ada: { session_type: dev }, bob: { session_type: dev }, sue: { session_type: senior } }\n',
     })
     initBoard(project)
-    const person = createPerson(true)
+    let attempts = 0
+    const person = createPerson((question) => !question.endsWith('Try again?') || ++attempts < 3)
     const squad = new SquadFile(project, 'shop', project)
-    await assert.rejects(new SquadRunner(squad).start(['ada', 'bob', 'sue'], person), /"claude-agent" did not succeed/)
+    await assert.rejects(new SquadRunner(squad).start(['ada', 'bob', 'sue'], person), /"claude-agent" is not connected/)
     assert.deepEqual(new Roster(project).members(), [])
-    assert.equal(person.questions.length, 1)
+    assert.equal(person.questions.filter((question) => question.endsWith('Start anyway?')).length, 1)
+    assert.equal(attempts, 3, 'an earlier answer does not repeat a login')
   })
 })

@@ -7,6 +7,13 @@ import { prepareDatabase } from '../infrastructure/opencode/database.ts'
 import { ClaudeAccount, ModelAccount } from '../infrastructure/opencode/model-account.ts'
 import { OpenCode } from '../infrastructure/opencode/open-code.ts'
 
+/** What a person needs for the login of a provider. Without an entry, the login of OpenCode explains itself. */
+const LOGIN_HELP: Record<string, string> = {
+  anthropic: 'You need an API key. Create one at https://platform.claude.com/settings/keys, then paste it here.',
+  [ClaudeAccount.provider]: 'Use your Claude subscription. Claude Code opens the login in your browser.',
+  opencode: 'Select a login method. The models need credit in your OpenCode account.',
+}
+
 /** Makes sure that a session can use its models before it starts. */
 export class ModelAccess {
   /** Only the models that need an account. */
@@ -27,7 +34,7 @@ export class ModelAccess {
     return new ModelAccess([sessionType, ...route.map(({ set }) => ({ ...sessionType, ...set }))], person)
   }
 
-  /** Connects each missing account. Without a person, it stops with the command that connects the account. */
+  /** Leads the person through the login of each missing account. Without a person, it stops with the command that connects the account. */
   async prepare(): Promise<void> {
     if (this.#models.length === 0) return
     await prepareDatabase(OpenCode.path, OpenCode.version)
@@ -35,7 +42,7 @@ export class ModelAccess {
     // Both lists take about one second, so OpenCode makes them at the same time.
     await Promise.all([openCode.connectedProviders(), openCode.models()])
     for (const model of this.#models) await this.#connect(model, ModelAccount.for(ModelAccess.#providerOf(model), openCode))
-    await this.#checkModels(await openCode.models())
+    for (const model of this.#models) await this.#checkModel(model, openCode)
   }
 
   /** Removes ANTHROPIC_API_KEY for each program that this program starts, if the session uses the Claude subscription. */
@@ -49,16 +56,36 @@ export class ModelAccess {
     if (await account.isConnected()) return
     const need = `The model ${model} needs the account "${account.provider}".`
     if (!this.#person.isPresent) throw new UserError(`${need} Connect it in a terminal: asm login ${account.provider}`)
-    console.error(`${need} The login starts now.`)
-    await account.connect()
+    console.error([`${need} The login starts now.`, LOGIN_HELP[account.provider] ?? []].flat().join('\n'))
+    await this.#login(account)
+  }
+
+  /** Repeats a login that does not succeed, until the person stops. */
+  async #login(account: ModelAccount): Promise<void> {
+    while (true) {
+      try {
+        return await account.connect()
+      } catch (error) {
+        if (!(error instanceof UserError)) throw error
+        if (!await this.#person.confirm(`${error.message}\nTry again?`)) {
+          throw new UserError(`The account "${account.provider}" is not connected, so nothing started. To continue, run the same command again.`, { cause: error })
+        }
+      }
+    }
   }
 
   /** The list of OpenCode can be incomplete, so the person decides. */
-  async #checkModels(offered: string[]): Promise<void> {
-    for (const model of this.#models.filter((name) => !offered.includes(name))) {
-      const problem = `The account "${ModelAccess.#providerOf(model)}" does not offer the model ${model}. It possibly has no credit, or the name is wrong.`
-      if (!this.#person.isPresent) console.error(`Warning: ${problem}`)
-      else if (!await this.#person.confirm(`${problem}\nStart anyway?`)) throw new UserError(`To use a different account: asm login ${ModelAccess.#providerOf(model)}`)
+  async #checkModel(model: string, openCode: OpenCode): Promise<void> {
+    const provider = ModelAccess.#providerOf(model)
+    const problem = `The account "${provider}" does not offer the model ${model}. It possibly has no credit, or the name is wrong.`
+    // A login clears the list of the models.
+    while (!(await openCode.models()).includes(model)) {
+      if (!this.#person.isPresent) return console.error(`Warning: ${problem}`)
+      if (await this.#person.confirm(`${problem}\nStart anyway?`)) return
+      if (!await this.#person.confirm(`Log in to "${provider}" with a different account now?`)) {
+        throw new UserError(`Nothing started, because the model ${model} is not available. Change the model in the settings, or add credit. Then run the same command again.`)
+      }
+      await this.#login(ModelAccount.for(provider, openCode))
     }
   }
 

@@ -24,7 +24,7 @@ export class ModelAccount {
   /** Starts the login. For a connected account, the new login replaces the old one. */
   async connect(): Promise<void> {
     if (this.openCode.login(this.provider) && await this.isConnected()) return
-    throw new UserError(`The login for "${this.provider}" did not succeed. To try again: asm login ${this.provider}\nIf this is your own provider, write it in "opencode.providers" of the session type.`)
+    throw new UserError(`The login for "${this.provider}" did not succeed.\nIf this is your own provider, write it in "opencode.providers" of the session type.`)
   }
 }
 
@@ -57,7 +57,7 @@ export class ClaudeAccount extends ModelAccount {
 
   #runClaude(command: 'status' | 'login', stdio: StdioOptions): boolean {
     const { status, error } = spawnSync('claude', ['auth', command], { env: this.#environment, stdio })
-    if (error && command === 'login') throw new UserError('The program "claude" is not available. Install Claude Code: https://claude.com/claude-code', { cause: error })
+    if (error && command === 'login') throw new UserError('The program "claude" is not available. Install Claude Code in a second terminal: https://claude.com/claude-code', { cause: error })
     return status === 0
   }
 }

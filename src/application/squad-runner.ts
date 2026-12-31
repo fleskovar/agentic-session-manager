@@ -48,14 +48,17 @@ export class SquadRunner {
   async #prepareModels(agents: string[], person: Person): Promise<void> {
     const settings = agents.map((agent) => this.#file.agent(agent))
     const accepted = new Set<string>()
-    // Agents can use the same model, and one answer is sufficient.
-    const confirm = async (question: string) => {
-      if (accepted.has(question)) return true
-      const isAccepted = await person.confirm(question)
-      if (isAccepted) accepted.add(question)
-      return isAccepted
-    }
     for (const { session_type, route } of settings) {
+      const asked = new Set<string>()
+      // Agents can use the same model, and one answer is sufficient. When one agent repeats a question, its login failed again, and the person must answer.
+      const confirm = async (question: string) => {
+        const isRepeated = asked.has(question)
+        asked.add(question)
+        if (accepted.has(question) && !isRepeated) return true
+        const isAccepted = await person.confirm(question)
+        if (isAccepted) accepted.add(question)
+        return isAccepted
+      }
       const sessionType = loadSessionType(this.#file.project, session_type)
       await ModelAccess.forWorker(sessionType, route, { isPresent: person.isPresent, confirm }).prepare()
     }

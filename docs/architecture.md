@@ -62,7 +62,7 @@ The code is TypeScript that Node runs directly, without a build step.
 | Step | Function | Result |
 | --- | --- | --- |
 | 1 | `loadSessionType`, `GuardrailCatalog.load` | Checked settings. An invalid file stops here, before any change |
-| 2 | `ModelAccess.prepare` | Each account that the models need is connected. A missing account starts a login, or stops here |
+| 2 | `ModelAccess.prepare` | Each account that the models need is connected. A missing account starts a login, which repeats until it succeeds or the person stops. Without a terminal, it stops here |
 | 3 | `GuardrailPackages.prepare` | Each package that the guardrails need is installed. A missing package starts a question, or stops here |
 | 4 | `createConfigFolder` | The temporary folder `asm-session-<name>-XXXX` |
 | 5 | `AgentPackage.install` | `apm_commands` and `apm` install the assets into it |

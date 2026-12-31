@@ -6,13 +6,15 @@ A person starts an agent without a login before it. The tool finds the accounts 
 
 - `asm session new`, `asm run` and `asm squad up` check the accounts of all models. These are the models of the session, of its sub-agents, of each `route` of a worker, `synopsis_model` and `approval_model`.
 - `approval_model` needs its account in each permission mode, because `/mode auto` can use it at any time.
-- In a terminal, the tool names the model and the account, and shows the login. The agent starts after the login.
-- A login that fails, or that the person cancels, stops the command with exit code 1. No package is installed, and no ticket is taken.
+- In a terminal, the tool names the model and the account, says where to get the credential, and shows the login. The agent starts after the login.
+- After a login that fails, or that the person cancels, the tool asks "Try again?". It repeats the login until it succeeds or the person says no.
+- If Claude Code is absent, the tool shows its address and asks the same question. The person installs it in a second terminal, and the same command continues.
+- When the person says no, the command stops with exit code 1. No package is installed, and no ticket is taken. The same command starts the login again.
 - Without a terminal, or with `--yes`, a missing account stops the command. The message contains the command `asm login <provider>`.
 - An environment variable that OpenCode knows, for example `ANTHROPIC_API_KEY`, is an account.
-- `asm squad up` does all logins before it changes the board. It asks each question one time.
+- `asm squad up` does all logins before it changes the board. It asks each question one time for all agents. It asks "Try again?" after each login that fails again.
 - A session with a model of `claude-agent` uses the Claude subscription. The tool removes `ANTHROPIC_API_KEY` for this session and prints a line. If the session also uses `anthropic`, the tool asks for the key one time, and OpenCode keeps it.
-- If the account does not offer a model, the tool asks if it must start. Without a terminal, it prints a warning and starts.
+- If the account does not offer a model, the tool asks if it must start. If the person says no, it offers a login with a different account. Without a terminal, it prints a warning and starts.
 - The tool does no check for a provider in `opencode.providers` of the session type.
 - `asm login <provider>` connects an account. For a connected account, the new login becomes the active one.
 - The check takes about 1 second.
@@ -27,6 +29,8 @@ A person starts an agent without a login before it. The tool finds the accounts 
 
 ## Rules
 
+- With a person at the terminal, do not stop with a command that the person must run. Ask a question, and do the step.
+- Do not use an earlier answer for a question that one agent repeats. The login would repeat without an end.
 - Do not read, print or store a key. OpenCode and Claude Code do the login.
 - Do not use `opencode models` to find a missing account. It also lists the models of a provider that only the global OpenCode file names.
 - Ask Claude Code for its login too. OpenCode connects to Claude Code also when Claude Code has no login.
