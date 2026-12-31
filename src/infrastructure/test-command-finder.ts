@@ -8,6 +8,8 @@ const UNITY_FILE = 'ProjectSettings/ProjectVersion.txt'
 /** `unity test` ends with exit code 6 when an editor has the project open. That editor then runs the tests. */
 const UNITY_TESTS = 'unity test --mode EditMode --output "$(mktemp -d)/results.xml" || { test $? -eq 6 && unity command test run --mode editor; }'
 
+export const TEST_COMMAND_QUESTION = 'Command that runs the tests'
+
 /** Finds the commands that check a project. It looks only at the files in the project folder. */
 export class TestCommandFinder {
   /** Returns an empty text when it finds no command. */

@@ -11,11 +11,14 @@ A person starts a worker, and the worker does the tickets of a queue with no per
 - The worker checks the [model accounts](model-accounts.md) before it asks for a ticket, also those of each `route`. Then it checks the [packages of the guardrails](guardrails/packages.md) in the same way.
 - Each ticket gets a new session. The worker commits only after the agent [declares its result](#result-of-a-ticket) and all `stop` guardrails allow.
 - The `setup` commands run before the worker reads the start commit. They can thus update the branch.
-- A worker session denies `git commit` and `git push`. A rule of the session type that starts with `git push` has priority, for example `{ action: shell, resource: "git push origin feature/*", effect: allow }`. A rule for all commands does not.
+- The agent can commit. The worker joins these commits into one commit for the ticket. With `commit: false`, the session denies `git commit`, because nobody would check these commits.
+- The author name of each commit is the `identity` of the worker.
+- A worker session denies `git push`. A rule of the session type that starts with `git push` has priority, for example `{ action: shell, resource: "git push origin feature/*", effect: allow }`. A rule for all commands does not.
 - The commit of a ticket keeps a merge that the agent made. A merge that still has conflicts escalates the ticket.
 - These results start an escalation: a failed guardrail, `ask_for_help`, no declared result, `ticket_timeout` and a failed commit.
 - The worker saves unfinished changes in the local branch `agent/<ticket>-attempt-<n>`. Then it restores the start state.
 - `lpm` is necessary only for the provider `asm provider lpm`. Each program that obeys the [contract of a provider](../architecture.md#the-provider-contract) can replace it in `provider`.
+- The provider `asm provider lpm` does not take a ticket that has the default status of the board, for example `backlog`. The ticket starts when a person or an agent gives it the status `ready`. The option `ready_status` names a different status. When the default status is also the ready status, each ticket can start.
 - When the first call of the provider fails, for example because `lpm` is missing, the worker stops with exit code 1. When a later call for a ticket fails, the worker tries again after `poll_interval`.
 - A session error, for example a model provider that is not available, returns the ticket and stops the worker with exit code 1.
 - Ctrl+C saves the changes and returns the ticket. `idle_timeout` stops the worker with exit code 0.
@@ -26,6 +29,17 @@ A person starts a worker, and the worker does the tickets of a queue with no per
 - The `lpm` commands of the agent, of the guardrails and of `setup` have the identity of the worker, in `LPM_USER`.
 - The `setup` commands and the guardrails get the id of the ticket in `ASM_TICKET`. A session of a person does not have it.
 - `route` changes session settings for tickets with matching metadata, for example `when: { type: bug }`. Each key in `set` replaces the full value, so `set: { opencode: ... }` must repeat the other OpenCode settings.
+
+## Branch of a ticket
+
+A provider can name a branch for a ticket. Several agents can then work on one branch in turn, for example one agent writes the failing tests and the next one makes them pass.
+
+- The provider `asm provider lpm` names the branch `feature/<id>` for a feature and for all its tickets. Turn this on with `provider: { command: [asm, provider, lpm], options: { feature_branches: true } }`. A ticket outside a feature has no branch.
+- The worker creates an absent branch from the local `main`. After the ticket, it goes back to its own branch, so that a different worktree can use the branch.
+- Git permits a branch in only one worktree. While a different worktree uses it, the worker keeps the ticket and tries again after each `poll_interval`. After `idle_timeout`, it returns the ticket and stops with exit code 1.
+- A ticket that fails leaves the branch as it was.
+- With `commit: false`, a ticket with changes stays on its branch, so that a person can review them.
+- A ticket without a branch stays on the branch of the worktree.
 
 ## Result of a ticket
 
@@ -51,13 +65,14 @@ A ticket on a light-plan board can have conditions, for example a file that must
 | `ticket-start` | `start` | Records the start of the work. Conditions such as "this file changes" compare with it. Each attempt has a new start |
 | `ticket-actions` | `stop`, priority 5 | Fires the due actions with `lpm actions run`. The agent gets each prompt and the output of each command, and continues. Then all guardrails run again, because an action can change files |
 | `ticket-done` | `stop`, priority 10 | Checks the conditions with `lpm task done`. When they pass, `lpm` closes the ticket. When one fails, the agent gets the report and continues |
-| `review-done` | `stop`, priority 10 | Does the same for a feature in review. A feature with a correction ticket stays open |
+| `review-done` | `stop`, priority 10 | Does the same for a feature in review, and merges its branch into the local `main`. See [Squad board](squad-board.md#merge-of-a-feature) |
 
-- `developer`, `senior-developer`, `bug-fixer` and `software-architect` use the first three. `supervisor` uses `ticket-actions` and `review-done`.
+- `developer`, `senior-developer`, `bug-fixer` and `software-architect` use the first three, and `technical-product-manager` too. `supervisor` uses `ticket-actions` and `review-done`.
 - Because of the [priority](guardrails/session-options.md#priority), a ticket closes only after all other guardrails pass.
 - The commands of the conditions run without an approval by a person. The provider approves them when it takes the ticket, and the two files approve them again with `lpm conditions approve`.
 - The command of an action needs the approval of a person, because it can do more than a check, for example deploy. Without it, the command does not run, and the ticket goes to a person. A command that somebody adds with `lpm actions add` is approved on that computer.
 - Use the mode `manual`, the default of `lpm`, for a prompt that the agent must get. `lpm` fires an action with the mode `auto` after the next change of any ticket. In a squad, a different agent can make this change and get the prompt.
+- `lpm` runs the command of an action in the main checkout. `ticket-actions` gives it the folder of the agent in `ASM_WORKSPACE`.
 - An action that failed does not fire again. The agent gets its output one time.
 - The agent cannot run `lpm task done`, change conditions, or change and approve actions. The `permissions` of the session types deny it.
 - `lpm` 0.1.16 or later has conditions. An earlier version closes the ticket without a check.
@@ -75,7 +90,7 @@ A ticket on a light-plan board can have conditions, for example a file that must
 | Adds a correction ticket to the feature, and calls `complete_ticket` | The feature stays open. The same agent gets the review again after the correction |
 | Fails, or calls `ask_for_help` | `escalate` applies, but not for a request for help with `autonomy: auto`. The next agent gets a review, not a normal ticket |
 
-The [squad guide](../guides/squad-quick-start.md) uses reviews for pull requests.
+In a [squad](squad-board.md#merge-of-a-feature), the approval of a feature merges its branch into the local `main`.
 
 ## Limits
 
@@ -107,15 +122,18 @@ Both settings are optional. Without them, the worker has no limit.
 
 - `src/application/worker.ts`, `runWorker`: the loop and the result of each ticket.
 - `src/application/ticket-declaration.ts`, `TicketDeclaration`: the declared result and the reminders. `src/entry/plugin.ts` adds the two tools.
-- `src/infrastructure/repository.ts`, `Repository`: commit, save and restore.
+- `src/infrastructure/repository.ts`, `Repository`: select a branch, commit, save and restore.
 - `src/infrastructure/tickets/provider.ts`, `Provider`: the JSON contract with a provider command.
 - `src/infrastructure/tickets/worker-file.ts`, `loadWorker`: the worker file.
 - `src/infrastructure/tickets/lpm.ts`, `runLpmProvider`: the operations `next`, `complete` and `fail` on a light-plan board.
+- `src/infrastructure/tickets/feature-branches.ts`, `FeatureBranches`: the branch of an issue.
 - `src/infrastructure/tickets/lpm-program.ts`, `Lpm`: starts the program `lpm`. No other class starts it.
-- Tests: `test/worker.test.ts`, `test/ticket-declaration.test.ts`, `test/lpm-provider.test.ts`, `test/without-lpm.test.ts`, `test/rename.test.ts`
+- Tests: `test/worker.test.ts`, `test/feature-branch.test.ts`, `test/ticket-declaration.test.ts`, `test/lpm-provider.test.ts`, `test/without-lpm.test.ts`, `test/rename.test.ts`
 
 ## Rules
 
+- A worker does not return a ticket because its branch is in use. Each return counts as a turn, and `max_turns` would give the ticket to a person.
+- A worker that a person kills keeps its branch, and the other workers wait. Run `git switch --detach` in its worktree to release the branch.
 - The declared result is not a guardrail, because a person can disable a guardrail. Then a question of the agent could close its ticket.
 - A declared result does not prove that the work is good. A model can declare unfinished work. Use guardrails to check the work.
 - The worker saves changes before it restores the folder. It does not use `git reset --hard` or `git clean`.

@@ -13,6 +13,7 @@ instructions: |
   Name each contradiction and each gap in the present requirements.
   Write a document only after the user agrees with its content. Give each requirement an ID, and acceptance criteria that are true or false.
   Use the folders that the project has for these documents. If it has none, use docs/product, docs/architecture and docs/adr.
+  When the project has the file pmt.yml, write the documents of the product with pmt. Load the skill pmt first.
   To create a ticket on a light-plan board, load the skill asm-conditions before the ticket gets the status ready.
   In your last message, name the decisions, the changed documents and the open questions.
 autonomy: ask                               # ask: asks when a requirement is not clear. auto: decides, and reports each assumption
@@ -25,10 +26,13 @@ apm_commands:
   - asm apm install                         # the skills of asm, for example to look up an earlier conversation
   # The skills of light-plan for planners. Only for a project with a board, and a computer with lpm.
   - if [ -n "$LPM_BOARD_PATH" ] && command -v lpm > /dev/null; then lpm apm install --type pm; fi
+  - if [ -n "$LPM_BOARD_PATH" ] && command -v pmt > /dev/null; then pmt apm install; fi      # the documents of the product
 permissions:
   - { action: edit, resource: "*", effect: deny }
   - { action: edit, resource: "docs/*", effect: allow }       # also the folders in docs
   - { action: edit, resource: "*GLOSSARY*.md", effect: allow }   # the skill domain-modeling writes this file
   - { action: shell, resource: "git push *", effect: deny }
-setup: []
-guardrails: []                                # this type writes no code
+setup:
+  # The branch of the ticket gets the work of the finished features. After a conflict, the agent continues without it.
+  - if [ -f .git ]; then git merge --quiet --no-edit main || { git merge --abort; echo "Warning - main is not in this branch, because the merge failed."; }; fi
+guardrails: [ticket-start, ticket-actions, ticket-done]     # only for a ticket. In a session with a person, they do nothing

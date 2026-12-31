@@ -1,10 +1,23 @@
-description: The conditions of the reviewed feature pass, and the feature closes
+description: The conditions of the reviewed feature pass, its branch is in the local main, and the feature closes
 # A feature with a correction ticket is not in review now. It stays open, and the reviewer can finish.
+# Git permits main in only one worktree, so the merge runs in the main checkout. An epic has no branch.
 use: command
 priority: 10                # only after all other guardrails pass
 options:
   run: |
     if [ -z "$ASM_TICKET" ] || [ -z "$LPM_BOARD_PATH" ]; then exit 0; fi
-    if ! lpm task current | grep "$ASM_TICKET " | grep -q in_review; then exit 0; fi
+    if ! lpm task current | grep "$ASM_TICKET .*in_review" > /dev/null; then exit 0; fi
+    branch="feature/$ASM_TICKET"
+    if git show-ref --quiet --verify "refs/heads/$branch"; then
+      lpm conditions approve "$ASM_TICKET"
+      lpm conditions check "$ASM_TICKET" || { echo "Create a correction ticket in $ASM_TICKET for each failure."; exit 1; }
+      main=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
+      [ "$(git -C "$main" branch --show-current)" = main ] || { echo "The main checkout $main is not on the branch main. Call ask_for_help."; exit 1; }
+      git -C "$main" merge --no-ff --no-edit "$branch" || {
+        if git -C "$main" merge --abort 2> /dev/null; then echo "The merge has conflicts, so main did not change. Create a correction ticket in $ASM_TICKET: merge main into $branch and correct the conflicts."
+        else echo "The main checkout $main cannot take the merge. A person must commit or remove its changes. Call ask_for_help."; fi
+        exit 1
+      }
+    fi
     lpm conditions approve "$ASM_TICKET"
     lpm task done "$ASM_TICKET"

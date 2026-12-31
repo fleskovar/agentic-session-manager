@@ -15,10 +15,8 @@ apm: []
 apm_commands: [asm apm install]             # the skills of asm: tickets, reviews, squads and earlier conversations
 permissions:
   - { action: edit, resource: "*", effect: deny }
-  - { action: shell, resource: "git push origin feature/*", effect: allow }   # the only permitted push
 setup:
-  # The last command deletes local changes. In a worktree, .git is a file.
   - test -f .git || { echo "Start the supervisor with --worktree supervisor."; exit 1; }
-  - git fetch --quiet origin
-  - git reset --quiet --hard origin/main
-guardrails: [read-only, published, ticket-actions, review-done]
+  # The branch of the ticket gets the work of the finished features. After a conflict, the agent continues without it.
+  - git merge --quiet --no-edit main || { git merge --abort; echo "Warning - main is not in this branch, because the merge failed."; }
+guardrails: [read-only, other-author, ticket-actions, approval-paths, review-done]

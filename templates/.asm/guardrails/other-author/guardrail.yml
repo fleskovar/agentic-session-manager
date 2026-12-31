@@ -1,0 +1,10 @@
+description: The reviewer wrote no commit of the reviewed feature
+# The worker writes the identity of the agent as the author of each commit. A merge of main is not work on the feature.
+use: command
+options:
+  run: |
+    if [ -z "$ASM_TICKET" ] || [ -z "$LPM_BOARD_PATH" ]; then exit 0; fi
+    if ! lpm task current | grep "$ASM_TICKET .*in_review" > /dev/null; then exit 0; fi
+    if ! git log --no-merges --format=%an main..HEAD | grep -xF "$LPM_USER" > /dev/null; then exit 0; fi
+    echo "You wrote a commit of this feature, so a different agent must review it. Call ask_for_help."
+    exit 1

@@ -11,6 +11,8 @@
 # role:            the role on the board. A ticket for the role goes to a free agent with this role
 # description:     what the agent does. The board shows it
 # escalate:        who gets a ticket that the agent cannot complete: another agent, or a person on the board
+# provider:        feature_branches: true gives all tickets of one feature the branch feature/<id>, which starts from main
+# route:           other settings for some tickets, for example no guardrail "tests" for a ticket with failing tests
 # commit:          false: the agent changes no file
 # ticket_timeout:  stops a session after this time. The default is 60m
 # max_cost:        US dollars for one run of the agent. A subscription reports no cost

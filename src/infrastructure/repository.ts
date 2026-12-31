@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import type { TicketBranch } from '../domain/ticket.ts'
 import { UserError } from '../domain/user-error.ts'
 
 /** The lpm provider changes the board while the agent works, so the board is not a part of the ticket. */
@@ -8,6 +9,8 @@ const WORK = ['--', ':/', ':(exclude,glob)**/.lpm', ':(exclude,glob)**/.lpm/**']
 
 /** This line comes before each path that the tool hides from git. */
 const HIDDEN = '# Added by asm'
+
+const ENTER_ATTEMPTS = 3
 
 /** The state of the project before a ticket. */
 export interface StartState {
@@ -64,6 +67,24 @@ export class Repository {
     return { commit: this.#git('rev-parse', 'HEAD'), branch: this.#try('symbolic-ref', '--short', 'HEAD').stdout.trim() || undefined }
   }
 
+  /** Selects the branch, and creates it if necessary. Returns false when a different worktree uses it. */
+  enter(branch: TicketBranch): boolean {
+    let problem = ''
+    // The other worktree can release the branch after git refused it here. Only a problem that stays is an error.
+    for (let attempt = 1; attempt <= ENTER_ATTEMPTS; attempt += 1) {
+      const { status, stderr } = this.#select(branch)
+      if (status === 0) return true
+      if (this.#git('worktree', 'list', '--porcelain').split('\n').includes(`branch refs/heads/${branch.name}`)) return false
+      problem = stderr.trim()
+    }
+    throw new Error(`Git cannot select the branch "${branch.name}", which starts from "${branch.base}":\n${problem}`)
+  }
+
+  /** Selects the branch of the state. Without a branch, it selects the commit and blocks no branch. */
+  goTo({ branch, commit }: StartState): void {
+    this.#git('switch', '--quiet', ...(branch ? [branch] : ['--detach', commit]))
+  }
+
   /** Makes one commit from all changes since the start, and returns its hash. Returns nothing when there is no change. */
   commit(start: StartState, message: string): string | undefined {
     const { commit, branch } = this.state()
@@ -87,12 +108,8 @@ export class Repository {
     this.#git('checkout', '--quiet', '-b', branch)
     this.#commitWork(message, '--no-verify')
     // The commits of the agent are in the new branch, so the start branch can go back.
-    if (start.branch) {
-      this.#git('branch', '--force', start.branch, start.commit)
-      this.#git('switch', start.branch)
-    } else {
-      this.#git('switch', '--detach', start.commit)
-    }
+    if (start.branch) this.#git('branch', '--force', start.branch, start.commit)
+    this.goTo(start)
     return branch
   }
 
@@ -123,6 +140,11 @@ export class Repository {
 
   #excludeFile(): string {
     return this.#git('rev-parse', '--path-format=absolute', '--git-path', 'info/exclude')
+  }
+
+  #select({ name, base }: TicketBranch) {
+    const isNew = this.#try('rev-parse', '--verify', '--quiet', `refs/heads/${name}`).status !== 0
+    return this.#try('switch', '--quiet', ...(isNew ? ['--create', name, base] : [name]))
   }
 
   #commitWork(message: string, ...options: string[]): string | undefined {

@@ -22,7 +22,7 @@ export class BoardLocation {
 
   /** The project folder of the board. A board that is not in a folder ".lpm" gives its own folder. */
   get folder(): string {
-    if (!this.#board) throw new UserError(`There is no light-plan board in ${this.#mainProject}. Create one: lpm init --template scrum --local`)
+    if (!this.#board) throw new UserError(`There is no light-plan board in ${this.#mainProject}. Create one: asm lpm init`)
     return basename(this.#board) === '.lpm' ? dirname(this.#board) : this.#board
   }
 

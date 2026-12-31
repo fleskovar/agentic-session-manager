@@ -19,8 +19,20 @@ export class Templates {
   copySessionType(name: string, project: string): void {
     const used = loadSessionType(TEMPLATES, name).guardrails.map((reference) => GuardrailCatalog.toUse(reference).use)
     // A built-in check has no folder.
-    for (const guardrail of new GuardrailCatalog(TEMPLATES).names().filter((folder) => used.includes(folder))) this.#copy(`guardrails/${guardrail}/guardrail.yml`, project)
-    this.#copy(`session_types/${name}.session.yml`, project)
+    for (const guardrail of new GuardrailCatalog(TEMPLATES).names().filter((folder) => used.includes(folder))) this.copyGuardrail(guardrail, project)
+    const file = join('.asm/session_types', `${name}.session.yml`)
+    this.#write(file, project, readFileSync(join(TEMPLATES, file), 'utf8'))
+  }
+
+  /** The config of a board for a squad. Each key of `values` is a placeholder in the template. */
+  boardTemplate(values: Record<string, string>): string {
+    return this.#fill(readFileSync(join(TEMPLATES, 'board/squad.yml'), 'utf8'), values)
+  }
+
+  /** Copies one guardrail. Each key of `values` is a text in the file that its value replaces. */
+  copyGuardrail(name: string, project: string, values: Record<string, string> = {}): void {
+    const file = join('.asm/guardrails', name, 'guardrail.yml')
+    this.#write(file, project, this.#fill(readFileSync(join(TEMPLATES, file), 'utf8'), values))
   }
 
   /** Creates a squad file. `content` is the YAML text of the squad. The template explains the keys. */
@@ -42,9 +54,9 @@ export class Templates {
     return content.replace(line, (_, comment = '') => (value ? `${key}: ${value}${comment}\n` : ''))
   }
 
-  #copy(path: string, project: string): void {
-    const file = join('.asm', path)
-    this.#write(file, project, readFileSync(join(TEMPLATES, file), 'utf8'))
+  /** The function prevents a special meaning of "$" in a value. */
+  #fill(text: string, values: Record<string, string>): string {
+    return Object.entries(values).reduce((content, [name, value]) => content.replaceAll(name, () => value), text)
   }
 
   #write(file: string, project: string, text: string): void {

@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { stringify } from 'yaml'
 import type { Interviewer } from '../domain/interviewer.ts'
@@ -10,7 +10,7 @@ import type { WorkerBasics } from '../domain/worker.ts'
 import { GuardrailCatalog } from '../infrastructure/guardrails/guardrail-catalog.ts'
 import { listSessionTypes } from '../infrastructure/settings.ts'
 import { Templates } from '../infrastructure/templates.ts'
-import { TestCommandFinder } from '../infrastructure/test-command-finder.ts'
+import { TEST_COMMAND_QUESTION, TestCommandFinder } from '../infrastructure/test-command-finder.ts'
 import { BoardLocation } from '../infrastructure/tickets/board-location.ts'
 import { Roster } from '../infrastructure/tickets/roster.ts'
 import { SQUAD_FILE_END, SquadFile, SQUADS } from '../infrastructure/tickets/squad-file.ts'
@@ -18,12 +18,22 @@ import { SquadRunner } from './squad-runner.ts'
 import { lookForSettings, mainProjectFolder } from './worktree.ts'
 
 /** The guardrail that needs a command of the project. */
-const TESTS = 'tests'
-const TEST_COMMAND = 'TEST_COMMAND'
+export const TESTS = 'tests'
+export const TEST_COMMAND = 'TEST_COMMAND'
 
 /** The session types that each squad has. */
 const SENIOR = 'senior-developer'
 const SUPERVISOR = 'supervisor'
+const BUG_FIXER = 'bug-fixer'
+const PRODUCT_MANAGER = 'technical-product-manager'
+const SQUAD_TYPES = [SENIOR, BUG_FIXER, PRODUCT_MANAGER, SUPERVISOR]
+/** The names of the agents that differ from their session types. */
+const TROUBLESHOOTER_AGENT = 'troubleshooter'
+const PRODUCT_MANAGER_AGENT = 'product-manager'
+/** A new test must fail, so the guardrail "tests" would never pass for this type of ticket. The conditions check the failure. */
+const WRITES_FAILING_TESTS = { when: { type: 'test' }, set: { guardrails: ['ticket-start', 'ticket-actions', 'ticket-done'] } }
+/** All agents work on one branch for each feature. */
+const PROVIDER = { options: { feature_branches: true } }
 export const HUMAN_SUPERVISOR = 'Human Supervisor'
 /** Words of a role with a special form. */
 const WORDS: Record<string, string> = { csharp: 'C#', typescript: 'TypeScript' }
@@ -60,9 +70,10 @@ export class ProjectSetup {
     if (listSessionTypes(this.project).some((type) => type.name === name)) return
     const needsCommand = guardrails.some((reference) => GuardrailCatalog.toUse(reference).use === TESTS) && !new GuardrailCatalog(this.project).names().includes(TESTS)
     // The question comes first. Without an answer, the project gets no file.
-    const command = needsCommand ? await this.#interviewer.ask('Command that runs the tests', this.#testCommands.find(this.project)) : undefined
+    const command = needsCommand ? await this.#interviewer.ask(TEST_COMMAND_QUESTION, this.#testCommands.find(this.project)) : undefined
+    // JSON text is also valid YAML text.
+    if (command) this.#templates.copyGuardrail(TESTS, this.project, { [TEST_COMMAND]: JSON.stringify(command) })
     this.#templates.copySessionType(name, this.project)
-    if (command) this.#setTestCommand(command)
   }
 
   /** Creates a worker file. Without answers, the file has placeholders to fill in. */
@@ -72,31 +83,39 @@ export class ProjectSetup {
   }
 
   /**
-   * Writes a squad file with a supervisor, a senior developer and one developer for each session type in `developers`,
-   * and adds them to the board. A session type can have flavors.
+   * Writes a squad file with a supervisor, a senior developer, a troubleshooter, a product manager and one developer for
+   * each session type in `developers`, and adds them to the board. A session type can have flavors.
    */
   async addSquad(name: string, developers: string[], { person, board }: SquadOptions = {}): Promise<void> {
     if (existsSync(join(this.project, SQUADS, `${name}${SQUAD_FILE_END}`))) throw new UserError(`The squad "${name}" exists. Change ${SQUADS}/${name}${SQUAD_FILE_END}, or use a different name.`)
     const references = developers.map((text) => new SessionReference(text))
-    if (references.some(({ type }) => type === SENIOR || type === SUPERVISOR)) throw new UserError(`Each squad has a ${SENIOR} and a ${SUPERVISOR} already. Name only the other developers.`)
-    for (const text of developers) this.findSessionType(text)
+    if (references.some(({ type }) => SQUAD_TYPES.includes(type) || type === PRODUCT_MANAGER_AGENT)) throw new UserError(`Each squad has these session types already: ${SQUAD_TYPES.join(', ')}. Name only the other developers.`)
+    for (const text of [...developers, ...SQUAD_TYPES]) this.#requireLocalMain(this.findSessionType(text))
     const mainProject = mainProjectFolder(this.project)
     const roster = new Roster(new BoardLocation(mainProject, board).folder)
     const decider = roster.members().find(({ id }) => id === person)
     if (person && !decider) throw new UserError(`The board has no person "${person}". "lpm team" prints the ids.`)
-    for (const text of [...developers, SENIOR, SUPERVISOR]) await this.addSessionType(text)
+    for (const text of [...developers, ...SQUAD_TYPES]) await this.addSessionType(text)
     this.#addProjectConfig()
 
     const { name: escalate } = decider ?? roster.findOrAdd(HUMAN_SUPERVISOR, 'decisions, access, review of epics')
-    const agents = {
+    const members: Record<string, object> = {
       ...this.#developers(references),
       // A subscription reports no cost, so a limit has no effect.
-      [SENIOR]: { role: this.#roleName(SENIOR), description: 'debugging, performance, critical components', session_type: this.#withFlavorsOf(references, SENIOR), escalate: SUPERVISOR, ticket_timeout: '90m' },
-      // The board does not distinguish "supervisor" and "Supervisor", so this agent has no role.
+      [SENIOR]: { role: this.#roleName(SENIOR), description: 'debugging, performance, critical components', session_type: this.#withFlavorsOf(references, SENIOR), escalate: SUPERVISOR, ticket_timeout: '90m', route: [WRITES_FAILING_TESTS] },
+      // The board does not distinguish "troubleshooter" and "Troubleshooter", so this agent and the supervisor have no role.
+      [TROUBLESHOOTER_AGENT]: { description: 'defects: finds the cause, proves it and corrects it', session_type: this.#withFlavorsOf(references, BUG_FIXER), escalate: SENIOR, ticket_timeout: '90m' },
+      [PRODUCT_MANAGER_AGENT]: { role: this.#roleName(PRODUCT_MANAGER_AGENT), description: 'requirements, documents and release of the product', session_type: PRODUCT_MANAGER, escalate },
       [SUPERVISOR]: { description: 'planning, assignment, review of features', session_type: SUPERVISOR, escalate, commit: false, ticket_timeout: '30m', max_cost: 40 },
     }
-    this.#templates.copySquad(name, this.project, stringify({ description: '', ...(board && { board }), agents }, { lineWidth: 0 }))
+    const agents = Object.fromEntries(Object.entries(members).map(([agent, settings]) => [agent, { ...settings, provider: PROVIDER }]))
+    this.#templates.copySquad(name, this.project, stringify({ description: '', ...(board && { board }), agents }, { lineWidth: 0, aliasDuplicateObjects: false }))
     new SquadRunner(new SquadFile(this.project, name, mainProject)).join()
+  }
+
+  /** A session type of an earlier version can delete the commits of a feature branch with "git reset --hard origin/main". */
+  #requireLocalMain({ name, folder, setup }: SessionType): void {
+    if (setup.some((command) => command.includes('origin/main'))) throw new UserError(`The session type "${name}" in ${folder} is of an earlier version: its "setup" uses origin/main. A squad now merges into the local main. Move this file and the guardrails "published" and "review-done" out of .asm, then run the command again. The tool adds the new files.`)
   }
 
   /** Developers with the same session type and flavors get a number and share one role. */
@@ -147,11 +166,5 @@ export class ProjectSetup {
   /** YAML text in one line for each value. A key without a value gets an empty text. */
   #yamlValues(settings: Record<string, unknown>): Record<string, string> {
     return Object.fromEntries(Object.entries(settings).map(([key, value]) => [key, value === undefined ? '' : stringify(value, { collectionStyle: 'flow', lineWidth: 0 }).trim()]))
-  }
-
-  #setTestCommand(command: string): void {
-    const file = join(this.project, '.asm/guardrails', TESTS, 'guardrail.yml')
-    // JSON text is also valid YAML text. The function prevents a special meaning of "$" in the command.
-    writeFileSync(file, readFileSync(file, 'utf8').replace(TEST_COMMAND, () => JSON.stringify(command)))
   }
 }

@@ -19,3 +19,27 @@ _Avoid_: Claude session, installed session, session
 **Conversation**:
 One exchange of messages between a person and an agent. Claude Code calls it a session.
 _Avoid_: Chat, session, thread
+
+**Board template**:
+The file with the statuses, the types of issues and the named commands that a new board starts with.
+_Avoid_: Template, kanban template
+
+**Condition**:
+A statement about files, a command or a number that must be true before a ticket closes.
+_Avoid_: Acceptance criterion, command, check
+
+**Action**:
+A prompt or a command that a ticket fires one time, after a change on the board.
+_Avoid_: Hook, trigger, automation
+
+**Board role**:
+A group on the board that receives tickets. An agent with the role does them in a **Session** of its **Session type**.
+_Avoid_: Role, pool
+
+**Approval path**:
+A file pattern of a project. A person must approve each change of a file that matches it.
+_Avoid_: Critical path, protected file
+
+**Review ticket**:
+A ticket in which a person or an agent approves the result of a different ticket. The next tickets wait for it.
+_Avoid_: Approval, consultation

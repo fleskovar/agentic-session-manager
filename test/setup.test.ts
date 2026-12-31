@@ -346,14 +346,41 @@ describe('squad new', { concurrency: 4, skip: NO_LPM }, () => {
       'python-developer': ['Python Developer', 'developer+python', 'senior-developer', true, 10, 60],
       'csharp-developer': ['C# Developer', 'developer+csharp', 'senior-developer', true, 10, 60],
       'senior-developer': ['Senior Developer', 'senior-developer+python+csharp', 'supervisor', true, undefined, 90],
+      troubleshooter: [undefined, 'bug-fixer+python+csharp', 'senior-developer', true, undefined, 90],
+      'product-manager': ['Product Manager', 'technical-product-manager', 'Human Supervisor', true, undefined, 60],
       supervisor: [undefined, 'supervisor', 'Human Supervisor', false, 40, 30],
     })
-    assert.deepEqual(new Roster(project).members().map(({ name }) => name).sort(), ['Human Supervisor', 'csharp-developer', 'python-developer', 'senior-developer', 'supervisor'])
-    for (const role of ['Python Developer', 'C# Developer', 'Senior Developer']) assert.equal(new Roster(project).kindOf(role), 'role')
-    for (const type of ['developer', 'senior-developer', 'supervisor']) new GuardrailCatalog(project).load(loadSessionType(project, type).guardrails)
+    assert.deepEqual(new Roster(project).members().map(({ name }) => name).sort(), ['Human Supervisor', 'csharp-developer', 'product-manager', 'python-developer', 'senior-developer', 'supervisor', 'troubleshooter'])
+    for (const role of ['Python Developer', 'C# Developer', 'Senior Developer', 'Product Manager']) assert.equal(new Roster(project).kindOf(role), 'role')
+    for (const type of ['developer', 'senior-developer', 'bug-fixer', 'technical-product-manager', 'supervisor']) new GuardrailCatalog(project).load(loadSessionType(project, type).guardrails)
     assert.deepEqual(loadProjectConfig(project).worktree.run, [])
     assert.ok(!existsSync(join(project, '.asm/workers')))
     assert.match(stdout, /asm squad up shop/)
+  })
+
+  test('Q9: each agent uses the branch of the feature, and only a ticket with failing tests has no guardrail "tests"', async () => {
+    const project = createBoard()
+    await runAgent(project, ['squad', 'new', 'shop', 'developer'])
+    const { agents } = new SquadFile(project, 'shop', project).squad
+    for (const [name, { provider }] of Object.entries(agents)) {
+      assert.deepEqual(provider.options, { feature_branches: true }, name)
+      assert.deepEqual(provider.command.slice(-2), ['provider', 'lpm'], name)
+    }
+    const { guardrails } = loadSessionType(project, 'senior-developer')
+    assert.ok(guardrails.includes('tests'))
+    assert.deepEqual(agents['senior-developer']?.route, [{ when: { type: 'test' }, set: { guardrails: guardrails.filter((name) => name !== 'tests') } }])
+  })
+
+  test('Q9: a session type of an earlier version stops the command before it changes the project', async () => {
+    const project = createBoard()
+    const file = join(project, sessionFile('supervisor'))
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, 'model: a/b\nsetup: [git reset --quiet --hard origin/main]\n')
+    const before = settingsFiles(project)
+    const { code, stderr } = await runAgent(project, ['squad', 'new', 'shop', 'developer'])
+    assert.equal(code, 1)
+    assert.match(stderr, /"supervisor"[^]*local main/)
+    assert.deepEqual(settingsFiles(project), before)
   })
 
   test('the squad file explains each key that it uses', async () => {
@@ -363,6 +390,8 @@ describe('squad new', { concurrency: 4, skip: NO_LPM }, () => {
     const { agents } = parse(text) as { agents: Record<string, object> }
     for (const key of new Set(Object.values(agents).flatMap((agent) => Object.keys(agent)))) assert.match(text, new RegExp(`^# ${key}: `, 'm'))
     assert.match(text, /"asm squad up shop"/)
+    // A YAML anchor is difficult to read and to change.
+    assert.doesNotMatch(text, /[&*]a\d/)
   })
 
   test('squad new stops when the squad exists, and changes nothing', async () => {

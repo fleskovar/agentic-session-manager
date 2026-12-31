@@ -6,6 +6,7 @@ priority: 5                 # after the other checks pass, and before the ticket
 options:
   run: |
     if [ -z "$ASM_TICKET" ] || [ -z "$LPM_BOARD_PATH" ]; then exit 0; fi
+    export ASM_WORKSPACE="$PWD"   # lpm runs a command in the main checkout. The command can use this to go to the worktree
     report=$(lpm actions run "$ASM_TICKET" --quiet 2>&1) && [ -z "$report" ] && exit 0
     echo "These actions of the ticket fired. Do what each prompt asks, and correct each failure. A fired action does not fire again."
     echo "$report"

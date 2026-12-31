@@ -2,22 +2,28 @@ import { text } from 'node:stream/consumers'
 import { z } from 'zod'
 import type { Completion, Failure, Ticket, TicketProvider } from '../../domain/ticket.ts'
 import { UserError } from '../../domain/user-error.ts'
+import { FeatureBranches } from './feature-branches.ts'
 import { Lpm } from './lpm-program.ts'
 import type { ProviderInput } from './provider.ts'
 
 /** Another worker can take the same ticket first. */
 const CLAIM_ATTEMPTS = 5
+/** The most tickets that one call of "next_tasks" can return. */
+const QUEUE_LIMIT = 50
 
 const lpmOptions = z.strictObject({
-  /** The status that puts a ticket back in the queue. The default is "ready", or the first status of the board. */
+  /** The status of a ticket that can start. A ticket that returns to the queue gets it. The default is "ready", or the first status of the board. */
   ready_status: z.string().optional(),
   /** Also take the tickets that have no assignee. */
   include_unassigned: z.boolean().default(false),
+  /** Give each ticket the branch of its feature. */
+  feature_branches: z.boolean().default(false),
 })
 
 interface LpmOptions {
   ready_status?: string
   include_unassigned: boolean
+  feature_branches: boolean
 }
 
 interface LpmInput {
@@ -83,20 +89,27 @@ interface TicketMove {
 class Board implements TicketProvider {
   readonly #lpm: Lpm
   readonly #input: LpmInput
+  readonly #branches: FeatureBranches
 
   constructor(boardFolder: string, input: LpmInput) {
     this.#lpm = new Lpm(boardFolder, input.identity)
     this.#input = input
+    this.#branches = new FeatureBranches(this.#lpm)
   }
 
   async next(): Promise<Ticket | null> {
     const agent = this.#agent()
     // A review approves the work of other agents, so it goes only to the agent or the role that somebody selected.
     const reviewers = [agent.id, ...agent.covers]
+    const unreleased = this.#unreleasedStatus()
     for (let attempt = 1; attempt <= CLAIM_ATTEMPTS; attempt += 1) {
-      const { tasks } = taskList.parse(this.#lpm.call('next_tasks', { assignee: agent.id, includeUnassigned: this.#input.options.include_unassigned, limit: 50 }))
-      const candidate = tasks.find(({ stage, assignee }) => stage === 'work' || reviewers.includes(assignee ?? ''))
-      if (!candidate) return null
+      const { tasks } = taskList.parse(this.#lpm.call('next_tasks', { assignee: agent.id, includeUnassigned: this.#input.options.include_unassigned, limit: QUEUE_LIMIT }))
+      const candidate = tasks.find(({ stage, status, assignee }) => (stage === 'work' ? status !== unreleased : reviewers.includes(assignee ?? '')))
+      if (!candidate) {
+        // ponytail: lpm has no filter for the status, so a ready ticket behind these does not start. Add the filter when lpm has one.
+        if (tasks.length === QUEUE_LIMIT) console.error(`The first ${QUEUE_LIMIT} tickets in the queue of ${agent.title} cannot start, and lpm shows no more. Give a ready ticket a higher priority.`)
+        return null
+      }
       if (this.#claim(candidate.id, candidate.status)) return this.#ticket(candidate.id)
     }
     return null
@@ -173,7 +186,8 @@ class Board implements TicketProvider {
     const { instructions } = brief.parse(this.#lpm.call('get_instructions', { id, includeComments: true }))
     const issue = this.#issue(id)
     const { title, type, attributes } = issue
-    return { id, title, prompt: instructions, metadata: { ...attributes, type }, turns: countTurns(issue) }
+    const branch = this.#input.options.feature_branches ? this.#branches.of(id) : undefined
+    return { id, title, prompt: instructions, metadata: { ...attributes, type }, turns: countTurns(issue), branch }
   }
 
   #comment(ticket: string, parts: (string | undefined)[]): void {
@@ -195,8 +209,13 @@ class Board implements TicketProvider {
     return (isReview && waitForReview?.id) || this.#readyStatus()
   }
 
-  #readyStatus(): string {
-    const { statuses, defaultStatus } = this.#overview()
+  /** The status of a new ticket. A ticket waits there until somebody makes it ready. Without a separate ready status, no ticket waits. */
+  #unreleasedStatus(): string | undefined {
+    const overview = this.#overview()
+    return overview.defaultStatus === this.#readyStatus(overview) ? undefined : overview.defaultStatus
+  }
+
+  #readyStatus({ statuses, defaultStatus } = this.#overview()): string {
     return this.#input.options.ready_status ?? statuses.find(({ id }) => id === 'ready')?.id ?? defaultStatus
   }
 

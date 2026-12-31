@@ -19,11 +19,13 @@ const LPM_PROVIDER = ['provider', 'lpm']
 /** The name is also the name of a git branch and of a folder. */
 const agentName = z.string().regex(/^\w[\w-]*$/, 'use only letters, digits, "-" and "_" in the name of an agent')
 
+const { provider } = workerSettings.shape
+
 const squadAgent = workerSettings.extend({
   role: z.string().min(1).optional(),
   description: z.string().optional(),
   escalate: z.string().optional(),
-  provider: workerSettings.shape.provider.prefault({ command: [process.execPath, CLI, ...LPM_PROVIDER] }),
+  provider: provider.extend({ command: provider.shape.command.prefault([process.execPath, CLI, ...LPM_PROVIDER]) }).prefault({}),
   idle_timeout: duration.prefault('8h'),
   max_turns: workerSettings.shape.max_turns.default(3),
 })

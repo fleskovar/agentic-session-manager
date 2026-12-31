@@ -15,7 +15,10 @@ autonomy: ask                               # ask: asks when a requirement is no
 permission_mode: allow_all                  # manual | accept_edits | plan | auto | allow_all. The rules in "permissions" have priority
 apm:
   - fleskovar/agent_assets/packages/software-developer                 # contains bug-fix-workflow and root-cause-analysis
-apm_commands: [asm apm install]             # the skills of asm, for example to look up an earlier conversation
+apm_commands:
+  - asm apm install                         # the skills of asm, for example to look up an earlier conversation
+  - if [ -n "$LPM_BOARD_PATH" ] && command -v cdec > /dev/null; then cdec apm install; fi      # the plans and the rules of the architecture
+  - if [ -n "$LPM_BOARD_PATH" ] && command -v pmt > /dev/null; then pmt apm install; fi      # the documents of the product
 permissions:
   - { action: shell, resource: "git push *", effect: deny }
   - { action: shell, resource: "gh *", effect: deny }
@@ -25,7 +28,8 @@ permissions:
   - { action: shell, resource: "lpm conditions check*", effect: allow }
   - { action: shell, resource: "lpm actions *", effect: deny }          # the guardrail ticket-actions runs them
 setup:
-  - if [ -f .git ]; then git fetch --quiet origin && git merge --quiet --ff-only origin/main || true; fi
+  # The branch of the ticket gets the work of the finished features. After a conflict, the agent continues without it.
+  - if [ -f .git ]; then git merge --quiet --no-edit main || { git merge --abort; echo "Warning - main is not in this branch, because the merge failed."; }; fi
 guardrails: [ticket-start, tests, ticket-actions, ticket-done]
 flavors:                                      # select them after the name, for example bug-fixer+csharp+game-dev
   python:

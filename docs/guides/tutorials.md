@@ -787,6 +787,8 @@ for name in ada linus grace; do
 done
 ```
 
+**Next:** `asm lpm init` creates a board for a squad that develops a product. Its conditions control each step, from the requirements to the merge. See the [quick start](squad-quick-start.md#3-create-a-squad).
+
 ## 17. Use a board in a different folder
 
 By default, a session uses the board in the main folder of the project. The key `board` selects a different one.
@@ -924,9 +926,9 @@ ls .claude/skills
 | --- | --- |
 | `asm-conversations` | Find and read an earlier conversation |
 | `asm-set-up-squad` | Create, start, change or correct a squad |
-| `asm-assign-tickets` | Select the member of a squad for a ticket |
+| `asm-assign-tickets` | Plan a feature of a squad, and select the member for each ticket |
 | `asm-conditions` | Write the conditions that a ticket must pass before it closes |
-| `asm-review-feature` | Review a finished feature of a squad |
+| `asm-review-feature` | Review a feature or a design of a squad |
 | `asm-help-developer` | Answer an agent that asked for help |
 
 2. Start Claude Code in this folder, and ask: "Which earlier conversation created notes.md?"

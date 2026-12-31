@@ -11,47 +11,72 @@ Nobody approves the command of a condition before it runs. A person reads the bo
 
 ## Add conditions to a ticket
 
-1. Name the result that this ticket adds, for example "the guide describes refunds". If only a person can judge it, write it as an acceptance criterion, and add no condition.
-2. Select one to three conditions from the [table](#select-the-conditions).
-3. If a condition needs a command, use a [named command](#use-the-named-commands-first) of the board.
-4. Add each condition with a title that states the result. This example uses the ticket `APP-7`:
+1. Read the key `conditions` in `.lpm/config.yml`. It holds the named commands and file patterns of the board.
+2. Add each condition that the [table](#select-the-conditions) gives for the type of the ticket. This example has the ticket `APP-7` of the type `implementation`:
 
    ```sh
-   lpm conditions add APP-7 guide --title "The guide describes refunds" --changed docs/refunds.md
-   lpm conditions add APP-7 new-test --title "A test covers refunds" --changed "test/**"
-   lpm conditions add APP-7 contract --title "The public interface stays the same" --unchanged api/openapi.yml
-   lpm conditions add APP-7 journey --use end-to-end
+   lpm conditions add APP-7 source --use source-changed
+   lpm conditions add APP-7 same-tests --use tests-unchanged
+   lpm conditions add APP-7 tests --use tests-pass
+   lpm conditions add APP-7 architecture --use architecture
    ```
 
-5. Write the same results in the acceptance criteria of the ticket. The developer reads them there first.
-6. Run each command in the project one time. It must end by itself, without an input.
-7. Run `lpm conditions list <id>`, and read it as a person who does not know the ticket.
-8. Move the ticket to `ready`. After the work starts, do not change its conditions.
+3. If the ticket has a result that no named condition proves, [write one condition more](#write-a-condition-of-your-own).
+4. Run `lpm conditions list <id>`, and read it as a person who does not know the ticket.
+5. Make the ticket ready after its conditions exist, and not before: `lpm move <id> --status ready --assignee <member>`. After the work starts, do not change its conditions.
 
 If `lpm` does not know the command `conditions`, its version is older than 0.1.16. Then write the results only as acceptance criteria, and tell the person.
 
 ## Select the conditions
 
-| Ticket | Condition | Option |
+`asm lpm init` creates a board with these named conditions. Add them with `--use <name>`. Nobody adds them for you, and no tool reports a condition that is absent.
+
+| Type | Named conditions | Also |
 | --- | --- | --- |
-| New behaviour | A test file changes | `--changed "test/**"` |
-| Defect | The test file of that part changes | `--changed "test/refund/**"` |
-| Refactor | The present tests stay the same | `--unchanged "test/**"` |
-| Document | The page changes | `--changed docs/refunds.md` |
-| Research or decision | The report exists | `--changed "docs/adr/**"` |
-| Migration of data | The released migrations stay the same, and a new one exists | `--unchanged` with their names, and `--changed "migrations/**"` |
-| Update of a package | The lock file changes | `--changed package-lock.json` |
-| Feature | The end-to-end tests pass | `--use end-to-end` |
+| `review` of a person | `human` | |
+| `review` of an agent | None | |
+| `design` | `proposal-changed`, `source-unchanged` | |
+| `scaffold` | `plan-locked`, `architecture`, `tests-pass` | |
+| `test` | `tests-changed`, `source-unchanged`, `tests-fail`, `product` | |
+| `implementation` | `source-changed`, `tests-unchanged`, `tests-pass`, `architecture` | |
+| `refactor` | `tests-unchanged`, `tests-pass`, `architecture` | |
+| `bug` | `tests-changed`, `tests-pass`, `architecture`, `product` | |
+| `demo` | `demo-changed`, `source-unchanged` | The command of the demo passes |
+| `documentation` | `documents-changed`, `source-unchanged`, `product` | The feature has the status `released` |
+| `research` | `source-unchanged` | The report changes |
+| `feature` | `tests-pass`, `architecture`, `product` | |
 
-- **Do not add "all tests pass".** The guardrail `tests` runs the tests and the checks of the project for each ticket.
-- **Name the smallest pattern.** `docs/refunds.md` proves more than `docs/**`.
-- **Use the folders of this project.** The patterns in the table are examples. Each one starts at the project folder.
-- **Name only files that git tracks.** A file that git ignores never counts as a change.
-- **For a feature, use a command and not `--changed`.** A feature keeps its first start, so files that other features changed also count.
+These two examples add the conditions of the last column:
 
-## Use the named commands first
+```sh
+lpm conditions add APP-7 released --title "The feature refunds is released" --run "grep -q '^status: released' docs/product/sales/refunds.feature.md"
+lpm conditions add APP-7 report --title "The report exists" --changed "docs/research/**"
+```
 
-The key `conditions` in `.lpm/config.yml` holds the commands of the team. Each one has a name and a title:
+- **`tests-fail` also passes for a test with a mistake**, for example a wrong import. The ticket thus asks why each new test fails now.
+- **During the lock of a plan, `architecture` fails for each class that the plan does not have.** This is correct. The developer then asks for help.
+- **For a feature, use commands and not files.** A feature keeps its first start, so files that other features changed also count.
+
+## Write a condition of your own
+
+Use this for a result that the table does not have, or for a board without these names.
+
+| Result | Option |
+| --- | --- |
+| One document changes | `--changed docs/refunds.md` |
+| The test file of one part changes | `--changed "test/refund/**"` |
+| The public interface stays the same | `--unchanged api/openapi.yml` |
+| The released migrations stay the same, and a new one exists | `--unchanged` with their names, and `--changed "migrations/**"` |
+| A package changes | `--changed package-lock.json` |
+| A command passes | `--run "<command>"` |
+
+1. Give the condition a title that states the result.
+2. Name the smallest pattern. `docs/refunds.md` proves more than `docs/**`.
+3. Name only files that git tracks. A file that git ignores never counts as a change.
+4. Run a command in the project one time. It must end by itself, without an input.
+5. Write the result in the ticket too. The agent reads it there first.
+
+If several tickets need the command, propose a named command to the person. Show its name, title and command. The person adds it, because the team shares this file:
 
 ```yaml
 conditions:
@@ -59,18 +84,17 @@ conditions:
     title: The end-to-end tests pass
     kind: command
     run: npm run test:e2e
-  docs-build:
-    title: The documentation has no broken link
-    kind: command
-    run: npm run docs:check
 ```
 
-1. Read this key, and select a command with `--use <name>`.
-2. If no command fits, find a file that proves the result.
-3. If a file is not sufficient, propose a new named command to the person. Show its name, title and command. The person adds it, because the team shares this file.
-4. If nobody can answer, use a direct command: `--title "<result>" --run "<command>"`. Name this command in a comment on the ticket.
+Then use its name:
+
+```sh
+lpm conditions add APP-7 journey --use end-to-end
+```
 
 A good command is one short call of a tool or of a script with a clear name, for example `npm run docs:check`. It has no pipe, no loop and no inline script. If the check needs more, make a ticket for a script in the project first.
+
+If only a person can judge a result, write it as an acceptance criterion, and add no condition.
 
 ## Give the agent a prompt at the correct time
 
@@ -80,5 +104,6 @@ An action is a step that must follow a change on the board. A prompt with the tr
 lpm actions add APP-7 changelog --status in_progress --prompt "Add one line about refunds to CHANGELOG.md."
 ```
 
+- The tickets of a registry template have their actions already. Do not add them again.
 - Use an action only for a step that the agent can forget. For a result, use a condition.
 - Use a prompt and not a command. The command of an action needs the approval of a person, and without it the ticket goes to that person.

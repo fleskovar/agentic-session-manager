@@ -7,6 +7,15 @@ export interface Ticket {
   metadata: Record<string, unknown>
   /** How often an agent took this ticket since a person last cleared its flag. Only `max_turns` needs it. */
   turns?: number
+  /** Without it, the work stays on the branch of the worktree. */
+  branch?: TicketBranch
+}
+
+/** The branch that gets the commits of a ticket. */
+export interface TicketBranch {
+  name: string
+  /** A new branch starts from the last commit of this branch. */
+  base: string
 }
 
 /** What the worker tells the provider about a ticket. */

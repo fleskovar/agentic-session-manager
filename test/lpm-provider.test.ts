@@ -3,7 +3,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import { cpSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
-import { parse } from 'yaml'
+import { parse, stringify } from 'yaml'
 import { startFakeModel, type FakeModel } from './fake-model.ts'
 import { initBoard, NO_LPM, readComments, readIssue, runLpm } from './lpm-board.ts'
 import { createSessionProject } from './session-project.ts'
@@ -76,6 +76,63 @@ describe('lpm provider', { concurrency: 5, skip: NO_LPM }, () => {
     const { call } = createBoard()
     const results = await Promise.all([call('next'), call('next')])
     assert.deepEqual(results.map(({ output }) => output.ticket?.id).sort(), ['T-4', 'T-5'])
+  })
+
+  test('W31: with feature_branches, a ticket and the review of its feature get the branch of the feature', async () => {
+    const project = createFolder({})
+    const { call } = createBoard(project)
+    const options = { feature_branches: true }
+    const branch = { name: 'feature/T-3', base: 'main' }
+    assert.deepEqual((await call('next', { options })).output.ticket.branch, branch)
+
+    for (const id of ['T-4', 'T-5']) runLpm(project, 'move', id, '--status', 'done')
+    runLpm(project, 'move', 'T-3', '--assignee', 'RS-1')
+    const { output } = await call('next', { options })
+    assert.equal(output.ticket.id, 'T-3')
+    assert.deepEqual(output.ticket.branch, branch)
+  })
+
+  test('W31: a ticket has no branch outside a feature, or without feature_branches', async () => {
+    const project = createFolder({})
+    const { call } = createBoard(project)
+    const first = await call('next')
+    assert.equal(first.output.ticket.id, 'T-4')
+    assert.equal(first.output.ticket.branch, undefined)
+
+    for (const id of ['T-4', 'T-5', 'T-3']) runLpm(project, 'move', id, '--status', 'done')
+    runLpm(project, 'move', 'T-2', '--assignee', 'RS-1')
+    const { output } = await call('next', { options: { feature_branches: true } })
+    assert.equal(output.ticket.id, 'T-2')
+    assert.equal(output.ticket.branch, undefined)
+  })
+
+  test('W32: a ticket in the default status waits, also with a higher priority, until a person makes it ready', async () => {
+    const project = createFolder({})
+    const { call, issue } = createBoard(project)
+    runLpm(project, 'move', 'T-4', '--status', 'backlog')
+    assert.equal((await call('next')).output.ticket.id, 'T-5')
+    assert.deepEqual((await call('next')).output, { ticket: null })
+    assert.deepEqual(issue('T-4'), { status: 'backlog', assignee: 'RS-1', flag: null, depends_on: [] })
+
+    runLpm(project, 'move', 'T-4', '--status', 'ready')
+    assert.equal((await call('next')).output.ticket.id, 'T-4')
+  })
+
+  test('W32: include_unassigned does not take a ticket in the default status', async () => {
+    const project = createFolder({})
+    const { call } = createBoard(project)
+    runLpm(project, 'move', 'T-4', '--status', 'backlog', '--assignee', 'none')
+    runLpm(project, 'move', 'T-5', '--assignee', 'none')
+    const options = { include_unassigned: true }
+    assert.equal((await call('next', { options })).output.ticket.id, 'T-5')
+    assert.deepEqual((await call('next', { options })).output, { ticket: null })
+  })
+
+  test('W32: a ticket in the default status starts when this is also the ready status', async () => {
+    const project = createFolder({})
+    const { call } = createBoard(project)
+    runLpm(project, 'move', 'T-4', '--status', 'backlog')
+    assert.equal((await call('next', { options: { ready_status: 'backlog' } })).output.ticket.id, 'T-4')
   })
 
   test('complete closes the ticket and writes the report and the commit', async () => {
@@ -523,13 +580,18 @@ describe('guardrails that close a ticket', { concurrency: 4, skip: NO_LPM }, () 
     assert.match(lpm('check'), /board is valid/)
   })
 
-  test('each command in the skill asm-conditions is correct', needsConditions, () => {
+  test('each command in the skill asm-conditions is correct, and each name in its table is in the board template', needsConditions, () => {
     const { lpm, project } = createProject('true')
     const text = readFileSync(join(ROOT, 'packages/asm/.apm/skills/asm-conditions/SKILL.md'), 'utf8')
-    const definitions = /```yaml\n([^]*?)```/.exec(text)?.[1] ?? ''
-    writeFileSync(join(project, '.lpm/config.yml'), `${readFileSync(join(project, '.lpm/config.yml'), 'utf8')}\n${definitions}`)
+    const { conditions } = parse(readFileSync(join(ROOT, 'templates/board/squad.yml'), 'utf8').replaceAll(/\b[A-Z]+_FILES\b/g, '["src/**"]')) as { conditions: Record<string, object> }
+    const table = /\| Type \| Named conditions[^]*?\n\n/.exec(text)?.[0] ?? ''
+    const names = [...table.matchAll(/^\| [^|]+ \|([^|]+)\|/gm)].flatMap(([, cell = '']) => [...cell.matchAll(/`([\w-]+)`/g)].map(([, name = '']) => name))
+    assert.deepEqual([...new Set(names)].sort(), Object.keys(conditions).sort())
+
+    const example = parse(/```yaml\n([^]*?)```/.exec(text)?.[1] ?? '') as { conditions: Record<string, object> }
+    writeFileSync(join(project, '.lpm/config.yml'), `${readFileSync(join(project, '.lpm/config.yml'), 'utf8')}\n${stringify({ conditions: { ...conditions, ...example.conditions } })}`)
     const commands = text.match(/^ *lpm conditions add .*$/gm) ?? []
-    assert.ok(commands.length > 3)
+    assert.ok(commands.length > 5)
     for (const command of commands) execFileSync('sh', ['-c', command.replaceAll('APP-7', 'T-4')], { cwd: project, stdio: 'pipe' })
     assert.match(lpm('conditions', 'list', 'T-4'), new RegExp(`${commands.length} conditions`))
   })

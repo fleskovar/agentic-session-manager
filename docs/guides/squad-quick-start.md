@@ -2,9 +2,9 @@
 
 This guide starts one agent, and then a squad of agents that develops a project. The commands create the YAML files. You change a file only when you want a different behaviour. To learn one function at a time, use the [tutorials](tutorials.md).
 
-> **Tested:** the commands of steps 3 to 6, except the key `board`, `gh pr list` and the answer to a request for help. The test used a scripted model, a local git repository as the remote, and a stand-in for `gh`.
+> **Tested:** a full squad on a board of `asm lpm init`, with the real `git`, `lpm`, `cdec` and `pmt`. A scripted model did a feature with a refused design and a correction, and then a bug.
 >
-> **Not tested:** real models, real pull requests on GitHub, and Unity tests. Do the first run on a test repository, and look at it while it works.
+> **Not tested:** real models in a squad, and Unity tests. Do the first run on a test repository, and look at it while it works.
 
 ## 1. Install the tools
 
@@ -17,7 +17,8 @@ You need Node 24 or later, `git`, and:
 | `claude` | See <https://claude.com/claude-code> | The session types that use Claude Opus |
 | `lpm` | `npm install --global light-plan`. The conditions of a ticket need version 0.1.16 or later | Workers and squads that use a light-plan board |
 | `opencode` | `npm install --global @opencode/cli@2.6.7` | To read the full text of an earlier conversation. The sessions use the OpenCode in `asm` |
-| `gh` | See <https://cli.github.com>. Then run `gh auth login` | Squads |
+| `cdec` | `pip install code-constraints` | The architecture checks of a squad |
+| `pmt` | See the README of `pmt`, which installs it with `pipx` | The product documents of a squad |
 
 You do not connect the accounts of the models now. The first start of an agent asks for them.
 
@@ -247,15 +248,52 @@ A squad works on the tickets of a [light-plan](https://www.npmjs.com/package/lig
 
 | Member | Work |
 | --- | --- |
-| Developers | General code. Each one works in its own worktree |
-| Senior Developer | Difficult and critical code, and help for the developers |
-| Supervisor | Plans the work and reviews each feature. It merges the pull request, or creates correction tickets |
-| You | Decisions, and the review of each epic |
+| Developers | General code |
+| Senior Developer | Designs, failing tests, difficult and critical code, and help for the developers |
+| Troubleshooter | Defects: the cause, its proof and the correction |
+| Product Manager | The documents and the release of each feature |
+| Supervisor | Approves designs, and reviews each feature. It writes no code |
+| You | The requirements, the critical decisions, and the review of each epic |
 
-Your project needs a branch `main`, a remote `origin`, and tests that pass. Create the board, then the squad. Give the squad a name, and name one or more developers with their flavors:
+Each agent has its own worktree. Each feature has one branch, and the agents work on it one after the other. An approved feature goes into your local `main`. No agent pushes, and the project needs no remote.
+
+Your project needs a branch `main` and tests that pass.
+
+### Prepare the project
+
+Skip a command if the project has its files already:
 
 ```sh
-lpm init --template scrum --local --prefix APP
+cdec init --lang python --source src     # the rules of the architecture, in .cdec
+pmt init                                 # the documents of the product, in docs/product
+```
+
+### Create the board
+
+```sh
+asm lpm init
+```
+
+The command asks for the test command, and for the folders with the source code, the tests and the demos. Then it asks for the files that only you can approve. It shows the command that the tickets run without a question, and asks one time to approve it.
+
+The board has a type of ticket for each step, and named conditions such as `tests-fail`. A condition is a check that must pass before the ticket closes. See [Squad board](../features/squad-board.md).
+
+Then add yourself, so that `lpm` knows who approves:
+
+```sh
+lpm new person "Human Supervisor"
+lpm me "Human Supervisor"
+```
+
+`lpm me` tells `lpm` who uses this checkout. It writes your name in `.lpm/local.json`, which git ignores, so each person runs it one time on their computer.
+
+If the project has a board, `asm lpm init` stops and changes nothing. A squad also works on a different `lpm` board, for example of the template `scrum`. The types and the named conditions of this guide are then absent.
+
+### Create the squad file
+
+Give the squad a name, and name one or more developers with their flavors:
+
+```sh
 asm squad new shop developer+python
 ```
 
@@ -297,7 +335,7 @@ agents:
 - **`escalate`** names the helper. Another agent gets a help ticket, and the first ticket waits for it. A person gets the ticket with the flag `help`.
 - **An agent and a role need different names.** The board ignores the case, so `supervisor` and `Supervisor` are one name. The new file thus gives no role to the agent `supervisor`.
 
-`asm squad new` calls the agents `python-developer`, `senior-developer` and `supervisor`. The senior developer gets the flavors of all developers, because it helps them.
+`asm squad new` calls the agents `python-developer`, `senior-developer`, `troubleshooter`, `product-manager` and `supervisor`. The senior developer and the troubleshooter get the flavors of all developers.
 
 **Before you use other names,** delete the old members from the board. `lpm team` shows their ids, and `lpm rm <id>` deletes one. If the old person `supervisor` stays, the board refuses the role `Supervisor` of the example.
 
@@ -345,64 +383,59 @@ agents:
 
 ### Commit the files
 
-Before you commit, look at these two files:
+Before you commit, look at these files:
 
 | File in `.asm` | Look at |
 | --- | --- |
 | `guardrails/tests/guardrail.yml` | Is this the test command of the project? |
+| `guardrails/approval-paths/guardrail.yml` | Do the two lists name each file that only a person can approve? |
 | `config.yml` | Add files that git ignores and that the tests need, for example `copy: [.env]` |
 
-The workers use the files of `origin/main`, so commit them and push them:
+The agents use the files of the local `main`, so commit them there:
 
 ```sh
-git add .gitignore .asm
+git add .gitignore .asm .cdec pmt.yml docs/product
 git commit -m "Add a squad of agents"
-git push origin main
 ```
 
 ## 4. Write the first feature
 
-`lpm` puts a story in a feature, a feature in an epic, and an epic in a program:
+Plan the feature together with an agent:
 
 ```sh
-lpm new program "My product"
-lpm new epic "First version" --parent APP-1 --assignee "Human Supervisor"
-lpm new feature "Greetings" --parent APP-2 --assignee "supervisor"
-lpm new user_story "Greet a person by name" --parent APP-3 --assignee "Python Developer"
-lpm new user_story "Greet in Spanish" --parent APP-3 --assignee "Python Developer" --depends-on APP-4
+asm session new technical-product-manager
 ```
 
-- **The assignee of a feature reviews it.** Use `supervisor`, or your own name to review it yourself.
-- **One developer gets all tickets of a feature.** The commits of the feature are then in one branch. If several agents have the role, use the name of one agent as the assignee, for example `--assignee ada`.
-- **A developer has one feature at a time.** Connect its next feature to the present one with `--depends-on`. Features of different developers run in parallel.
-- **Give a difficult feature to the `Senior Developer`:** a defect with an unknown cause, a speed limit, sign-in, payments, or the deletion of data.
+Describe the feature, and write for example: "Write the requirements with `pmt`. Then plan the feature on the board with the skill `asm-assign-tickets`." The agent asks questions first. Then it creates the tickets, their assignees and their conditions.
 
-Write the body of each ticket in a file outside the project, for example `~/greet.md`:
+This is a feature that needs a design. Each ticket waits for the one before it:
 
-```markdown
-As a **visitor**, I want **a greeting with my name**, so that **the page feels personal**.
+| Ticket | Assignee | Closes when |
+| --- | --- | --- |
+| `review` of the requirements | You | You approve |
+| `design` | Senior Developer | A `cdec` proposal exists, and no source file changed |
+| `review` of the design | Supervisor. You, for a critical change | The reviewer approves |
+| `scaffold` | Senior Developer | The plan is locked, and the code has its classes |
+| `test` | Senior Developer | The new tests fail |
+| `implementation` | Developer | All tests pass, and no test changed |
+| `documentation` | Product Manager | `pmt check` passes, and the feature has the status `released` |
+| Review of the feature | Supervisor | The conditions of the feature pass, and its branch is in `main` |
 
-## Acceptance Criteria
+A feature without a new class or dependency has no `design`, no second `review` and no `scaffold`. A bug in a released feature has only a `bug` ticket and a `documentation` ticket.
 
-- [ ] `greet("Ana")` returns `Hello, Ana!`.
-- [ ] `greet("")` raises an error.
+### Look at the plan
 
-## Definition of Done
-
-- [ ] Tests cover each criterion.
-- [ ] `README.md` shows an example.
-```
-
-Then set the body, and start the ticket with the status `ready`:
+A ticket closes only when its conditions pass, and `asm` does not report an absent condition. Thus look at the plan before you start:
 
 ```sh
-lpm set APP-4 --body-file ~/greet.md
-lpm move APP-4 --status ready
+lpm ui                            # the board in the browser
+lpm conditions list APP-6         # the conditions of a ticket
 ```
 
-Do the same for `APP-5`. It starts after `APP-4`, because it depends on it.
-
-The supervisor can also write the tickets with you: `asm session new supervisor --worktree planning`. It selects the assignees with the skill `asm-assign-tickets`, and writes the conditions of each ticket with the skill `asm-conditions`. Read these conditions on the board: a ticket closes only when they pass, and no person approves their commands.
+- Each ticket needs conditions, an assignee and the status `ready`. Change the status last, because an agent can then take the ticket immediately. No agent takes a ticket with the status `backlog`.
+- The document of the feature in `docs/product` needs the id of the feature in `tickets`. Commit it to `main`.
+- Two features with a design need a dependency between them, because a project has one locked plan.
+- Each `review` for you needs the condition `human`. Without it, an agent could close the ticket.
 
 Your own agent can use the same skills, and can set up or change the squad for you:
 
@@ -410,12 +443,7 @@ Your own agent can use the same skills, and can set up or change the squad for y
 asm apm install --target claude
 ```
 
-If your project uses the package `agent-orchestrator`, replace it. Its skills had the names `assign-tickets`, `review-feature` and `set-up-squad`:
-
-1. In `.asm/session_types`, delete the line with `agent-orchestrator` from `apm`.
-2. Add `apm_commands: [asm apm install]` to the same files.
-3. In the `instructions` of the supervisor, write `asm-assign-tickets` and `asm-review-feature`.
-4. If `apm.yml` of the project lists `agent-orchestrator`, run `apm uninstall` with the name in that file.
+If your project has a squad of an earlier version, with pull requests on GitHub, its files do not change. The skills now describe only the way with the local `main`. The skill `asm-set-up-squad` has the steps to update such a squad.
 
 ## 5. Start the squad
 
@@ -429,19 +457,30 @@ asm squad up shop python-developer         # only the agents that you name
 It first asks for the accounts that are missing, one time for all agents. Then it adds new agents and roles of the file to the board, and starts each agent as an independent process in its own worktree. Each line of the output starts with the name of the agent.
 
 - The first start creates the worktrees in `../<project>-worktrees/`. Do not edit files there.
+- Keep your main folder on the branch `main`. Each approved feature goes there, so its files change while the squad works. Your uncommitted changes in other files stay.
+- If the project has a remote, run `git pull` before the start and `git push` after it.
 - Ctrl+C stops all agents. Each one saves its unfinished changes in a local branch and returns its ticket to the queue.
 - If one agent stops with an error, the others continue. Start it again in a second terminal: `asm squad up shop <agent>`.
 
 ## 6. Follow the work and decide
 
 ```sh
-LPM_USER=RS-1 lpm task next   # the epics that wait for your review
+lpm task next                 # the approvals and the epics that wait for you
 lpm flag list                 # the tickets that wait for your answer
 lpm comment APP-3 --list      # the history of a ticket. Each report of an agent ends with the id of its conversation
-gh pr list                    # the open pull requests
+git log --first-parent main   # the merged features
 asm stats                     # cost, tokens and failures for each session type
-git pull origin main          # your main folder does not follow the merges by itself
 ```
+
+**To approve,** close the ticket. The next ticket then starts:
+
+```sh
+asm lpm review APP-6                            # only for a design: opens it in cdec, in the worktree "review"
+lpm set APP-6 --set decision=approved
+lpm task done APP-6
+```
+
+**To refuse a design,** create a new `design` and a new `review` first, and connect the waiting ticket to the new `review`. Then set the decision `rejected` and close your ticket. The skill `asm-review-feature` has the commands, so you can ask your own agent to do it.
 
 When the supervisor asks for help with a feature, answer in a comment and return the review:
 
@@ -497,15 +536,13 @@ A worker does not start with the modes `manual` and `plan`. They are for a sessi
 
 **A session type of your own.** Copy a file in `.asm/session_types`, for example to `reviewer.session.yml`, and change it. The text before `.session.yml` is the name of the type. Keep the order of the keys and the form of `instructions`, so that you can compare the files.
 
-**You want to merge yourself.** Add this rule at the end of `permissions` in the session type of the supervisor: `- { action: shell, resource: "gh pr merge*", effect: deny }`. Add this text to its `instructions`: "Do not merge. After you open the pull request, call `ask_for_help` with the text: approved, please merge." After the merge, run `lpm flag clear <id>`, then `lpm task done <id>`.
-
-**You want to review each feature yourself.** Assign the features to yourself. No agent can then push.
+**You want to review each feature yourself.** Assign the features to yourself. No agent then merges. Run `git merge --no-ff feature/<id>` in your main folder, then `lpm task done <id>`.
 
 ## Limits that you must know
 
-- **The rules are not a sandbox.** An agent runs shell commands with your rights. The rules prevent mistakes, not an attack. Protect the branch `main` on GitHub.
+- **The rules are not a sandbox.** An agent runs shell commands with your rights. The rules prevent mistakes, not an attack.
 - **`max_cost` is not exact.** The worker reads the cost between two tickets, and a restart starts at 0 again. A subscription reports no cost. Also set a limit at your model provider.
-- **A review that declares no problem closes the feature.** The guardrail `published` finds a merge that the supervisor forgot. It does not find a supervisor that did not look at the commits.
+- **A review that declares no problem merges the feature.** The conditions of the feature must pass, but no check finds a supervisor that did not look at the commits.
 - **Unity tests are slow and need the Unity CLI.** When the editor has the project open, the tests also need the package `com.unity.pipeline`. Each worktree imports the project again.
 - **A squad needs the project in the root folder of its repository.** In a subfolder, the developers do not get the merged work, and the supervisor does not start.
 - **A stopped process.** If a worker process is killed, its ticket stays `in_progress` or `in_review`. Run `lpm move <id> --status ready`, or `--status to_review` for a review.
@@ -519,7 +556,7 @@ A worker does not start with the modes `manual` and `plan`. They are for a sessi
 | `does not offer the model` | The account is connected, but its list does not contain the model. Add credit, correct the name, or connect a different account with `asm login <provider>`. |
 | The session starts, and the model refuses the key | OpenCode accepts a wrong key at the login. Replace it with `asm login <provider>`. |
 | `This needs the program "lpm"` | Run `npm install --global light-plan`. |
-| `There is no light-plan board` | Run `lpm init --template scrum --local` in the project. |
+| `There is no light-plan board` | Run `asm lpm init` in the project. |
 | `The worktree command failed`, with `lpm worktree link` | An earlier version wrote this command. Delete it from `run` in `.asm/config.yml`. |
 | `The key "board" names ...` | The folder has no board. Write the folder that contains `.lpm`. |
 | `The project folder has uncommitted changes` | The worktree is not clean. Run `git -C ../<project>-worktrees/<worker> status`. |
@@ -529,6 +566,9 @@ A worker does not start with the modes `manual` and `plan`. They are for a sessi
 | The supervisor gets no review | The feature needs the supervisor as its assignee, and each ticket in it must be done. |
 | The skill `asm-conversations` finds a conversation, but cannot read it | Install `opencode` globally. See [Install the tools](#1-install-the-tools). A conversation of a different computer has no text here |
 | `"asm apm install" failed` at the start of a session | The commands `asm` and `apm` must be in `PATH`. After an update of Node, run `npm link` again in the folder of `asm` |
-| The supervisor cannot push | The command must start with `git push origin feature/`. |
+| `The session type ... is of an earlier version` | Its `setup` uses `origin/main`. The message names the files to move. |
+| `No current user set` | Run `lpm me "Human Supervisor"`. |
+| `The main checkout ... is not on the branch main` | Run `git switch main` in your main folder, then return the review. |
+| A worker waits for a branch | A different worktree uses it. `git worktree list` shows which one. After a killed worker, run `git switch --detach` in its worktree. |
 | The worker stops with exit code 1 | It prints the reason. Frequent causes are a wrong API key and a `setup` command. |
 | Each ticket escalates | Run the command of the guardrail `tests` in the worktree. If it fails there without a change, a file is absent. Add it to `link` or `copy` in `config.yml`. |

@@ -35,7 +35,7 @@ This document gives the requirements of `asm` and the format of its files. The t
 | Ticket state | The worker changes it through the provider. The agent does not. |
 | Workspace | The current folder. `--worktree` selects a new git worktree. |
 | Git | One local commit for each finished ticket. The worker program never pushes. An agent can push when its session type allows it. |
-| Pull requests | Not a part of the tool. A senior agent or a person makes them in the review of a feature or a higher ticket. |
+| Pull requests | Not a part of the tool. The ready-made guardrail `review-done` merges an approved feature into the local `main`. No agent pushes. |
 | Unfinished work | The worker commits it to a local branch and returns to a clean state. |
 | Permissions | `permission_mode` selects which tool calls need an approval. With the default, `allow_all`, a tool call is allowed unless a rule denies it. |
 
@@ -223,7 +223,7 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 - **W11.** `idle_timeout` and Ctrl+C stop the worker. Ctrl+C does not lose the changes of the current ticket.
 - **W12.** The agent of a worker can call the tool `ask_for_help` with a reason. The session ends, the `stop` guardrails do not run, and the worker escalates the ticket. A2 has the exception.
 - **W13.** A session error that no guardrail caused returns the ticket to the queue and stops the worker with exit code 1. Thus a model provider that is not available does not escalate all tickets.
-- **W14.** A worker session denies `git commit`, and always restores changes in `.asm/`, except the index of the conversations. It denies `git push`, unless a rule of the session type names `git push`.
+- **W14.** The agent of a worker can commit. With `commit: false`, the session denies `git commit`. The worker always restores changes in `.asm/`, except the index of the conversations. It denies `git push`, unless a rule of the session type names `git push`.
 - **W15.** The `lpm` provider gives a finished feature or epic to its assignee as a review. When the review adds a ticket, the feature stays open, and the review starts again after that ticket.
 - **W16.** With `max_turns`, a ticket that agents took more often starts no session and waits for a person. The count starts again after a person clears the flag.
 - **W17.** With `max_cost`, the worker stops after the ticket that reaches this cost. A session without a cost gives a warning.
@@ -236,6 +236,12 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 - **W24.** The ready-made guardrail `ticket-actions` runs the due actions of the ticket with `lpm`, after the other checks pass and before the ticket closes. The agent gets each prompt and the output of each command, and all guardrails run again. An action whose command nobody approved does not run, and the ticket goes to a person.
 - **W25.** When the first call of the provider fails, the worker stops with exit code 1. When a later call of `next` fails, the worker tries again.
 - **W26.** The `lpm` provider approves the commands of the conditions of a ticket before it takes the ticket. It fires no action.
+- **W27.** When `next` returns a `branch` with a name and a base, the worker does the ticket on that branch. It creates an absent branch from the base. After the ticket, it goes back to its own branch.
+- **W28.** The branch gets one commit for each ticket, also when the agent made its own commits. The author name is the `identity` of the worker.
+- **W29.** While a different worktree uses the branch, the worker keeps the ticket and tries again after each `poll_interval`. After `idle_timeout`, it returns the ticket and stops with exit code 1.
+- **W30.** A ticket that fails leaves its branch as it was.
+- **W31.** With the option `feature_branches: true`, the `lpm` provider returns the branch `feature/<id>` for a feature and for each ticket in it. The base is `main`.
+- **W32.** The `lpm` provider does not take a ticket that has the default status of the board, when the board has a different ready status. The ready status is the option `ready_status`, or `ready`.
 
 ### 5.3.1 Autonomy
 
@@ -285,6 +291,8 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 - **Q5.** Ctrl+C stops all agents. Each one saves its changes and returns its ticket. An agent that fails does not stop the others, and the exit code is then 1.
 - **Q6.** `asm run <squad>/<agent>` runs one agent in the present folder.
 - **Q7.** A squad has one board. A session type that names a different board stops the command.
+- **Q8.** `asm squad new` also adds the agent `troubleshooter` with the type `bug-fixer`, and the agent `product-manager` with the type `technical-product-manager`.
+- **Q9.** The new squad file turns on one branch for each feature, for all agents. A ticket of the type `test` runs without the guardrail `tests` of the senior developer. A session type that uses `origin/main` in `setup` stops the command before the first change.
 
 ### 5.7 Model aliases
 
@@ -419,6 +427,21 @@ claude:
 - **H41.** The index of the conversations and `asm stats` do not include conversations in Claude Code.
 - **H42.** The ready-made guardrails for tickets do nothing in a workspace session, because it has no ticket. See W23.
 - **H43.** A person can delete a worktree without `end`. The next `new` or `end` in the repository removes all that the session of the worktree left, and names the worktree. It keeps a copy of a changed file, as in H13.
+
+### 5.13 Board for squads
+
+- **B1.** The board template makes a valid `lpm` board with the levels epic, feature and ticket, and with ten types of ticket.
+- **B2.** Its named conditions check the tests, the changed files, the architecture and the documents of the product. `tests-fail` refuses a test command that did not run. Without `cdec` or `pmt`, the condition names the program to install.
+- **B3.** An agent of a worker cannot close a ticket with the condition `human`. A person can.
+- **B4.** After the approval of a feature, its conditions run on its branch. The branch then goes into the local `main`, in the main checkout, and the feature closes. A feature without a branch closes without a merge.
+- **B5.** A conflict or a correction ticket does not change `main`. The same applies to a main checkout on a different branch, and to a change of a person in the same file. The feature stays open, and the reviewer gets the reason.
+- **B6.** An agent with a commit in the feature cannot approve it. A merge of `main` is not such a commit.
+- **B7.** A change of an approval path needs a closed ticket of a person before the merge. A later change needs a new one.
+- **B8.** `asm lpm init` asks for the test command, the folders and the approval paths, and writes them in the board and in the guardrails.
+- **B9.** The board has the registry templates "Feature", "Feature without a design" and "Bug". Each ticket waits for the one before it. The command of an action runs in the worktree of the agent.
+- **B10.** `asm lpm init` changes nothing in a project with a board, and nothing without the approval of the commands.
+- **B11.** `asm lpm review <ticket>` shows the last commit of the feature in the worktree `review`, also while an agent uses the branch. Changes in this worktree stop the command.
+- **B12.** A squad on this board completes a feature from its requirements to the merge. A person only approves the requirements and reviews the epic. This includes a refused design, a correction and a later bug.
 
 ## 6. Security
 

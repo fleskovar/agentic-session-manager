@@ -1,0 +1,17 @@
+description: A person approved each change of a protected file in the reviewed feature
+# "change" is the last commit that changed one of these files. The approval names this commit, so it is not valid after
+# a later change. Only a person can close the ticket, because a worker sets ASM_TICKET for its agent.
+use: command
+priority: 5                 # after the other checks, and before the merge
+options:
+  run: |
+    if [ -z "$ASM_TICKET" ] || [ -z "$LPM_BOARD_PATH" ]; then exit 0; fi
+    if ! lpm task current | grep "$ASM_TICKET .*in_review" > /dev/null; then exit 0; fi
+    change=$(git log -1 --no-merges --format=%H main..HEAD -- '.asm' '.claude')
+    if [ -z "$change" ] || lpm conditions list | grep "$change  passed$" > /dev/null; then exit 0; fi
+    echo "A person must approve the changes of these protected files:"
+    git diff --name-only main...HEAD -- '.asm' '.claude'
+    echo "Create this ticket for the person who decides, then complete the review. You get the review again after the approval."
+    echo "  lpm new review 'Approve the protected files at $change' --parent $ASM_TICKET --assignee <person> --status ready"
+    echo "  lpm conditions add <new ticket> human --run 'test -z \"\$ASM_TICKET\"'"
+    exit 1

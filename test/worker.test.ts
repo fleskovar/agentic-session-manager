@@ -6,59 +6,15 @@ import { after, before, describe, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { parse } from 'yaml'
 import { startFakeModel, type FakeModel } from './fake-model.ts'
-import { createSessionProject } from './session-project.ts'
+import { createWorkerProject, type TestTicket, type WorkerSetup } from './worker-project.ts'
 
 // Requirements W1 to W8 and W11 of docs/specification.md. The provider is a small program, and the model is a fake.
-
-/** Gives the tickets of tickets.json one time, and writes each call to calls.jsonl. */
-const PROVIDER = `
-const fs = require('node:fs')
-const input = JSON.parse(fs.readFileSync(0, 'utf8'))
-const [folder, operation] = process.argv.slice(2)
-if (fs.existsSync(folder + '/broken-' + operation)) process.exit(3)
-if (operation !== 'next') {
-  fs.appendFileSync(folder + '/calls.jsonl', JSON.stringify({ operation, ...input }) + '\\n')
-  console.log('{}')
-} else {
-  const tickets = JSON.parse(fs.readFileSync(folder + '/tickets.json', 'utf8'))
-  const ticket = tickets.shift() ?? null
-  fs.writeFileSync(folder + '/tickets.json', JSON.stringify(tickets))
-  console.log(JSON.stringify({ ticket }))
-}
-`
-
-/** `run` is a shell command, `help` is a request for help, and `prompt` is a full prompt for the scripted model. */
-type TestTicket = { id: string; run?: string; help?: string; prompt?: string; metadata?: Record<string, unknown>; turns?: number }
-type WorkerSetup = { tickets: TestTicket[]; worker?: string; settings?: string; files?: Record<string, string>; modelName?: string }
 
 let model: FakeModel
 before(async () => { model = await startFakeModel() })
 after(() => model.close())
 
-function createWorker({ tickets, worker = '', settings, files, modelName }: WorkerSetup) {
-  const base = createSessionProject(model, { settings, modelName, files: { 'a.txt': 'original\n', ...files } })
-  const { project, git } = base
-  const board = join(base.temporary, 'board')
-  execFileSync('mkdir', ['-p', board])
-  writeFileSync(join(board, 'provider.cjs'), PROVIDER)
-  writeFileSync(join(board, 'tickets.json'), JSON.stringify(tickets.map(({ id, run, help, prompt, metadata, turns }) => ({ id, title: `Title of ${id}`, prompt: prompt ?? (help ? `HELP ${help}` : `RUN ${run}`), metadata, turns }))))
-  const workers = join(project, '.asm/workers')
-  execFileSync('mkdir', ['-p', workers])
-  writeFileSync(join(workers, 'night.yml'), `session_type: dev
-identity: bot
-provider: { command: [node, ${join(board, 'provider.cjs')}, ${board}] }
-poll_interval: 1s
-idle_timeout: 1s
-${worker}`)
-  git('add', '--all')
-  git('commit', '--quiet', '--message', 'start')
-  const calls = () => {
-    const file = join(board, 'calls.jsonl')
-    return existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').map((line) => JSON.parse(line) as Record<string, any>) : []
-  }
-  const subjects = (branch = 'main') => git('log', '--format=%s', branch).trim().split('\n')
-  return { ...base, board, calls, subjects, start: () => base.agent('run', 'night') }
-}
+const createWorker = (setup: WorkerSetup) => createWorkerProject(model, setup)
 
 const STOP_GUARDRAIL = (command: string) => ({ '.asm/guardrails/check/guardrail.yml': `use: command\nmax_blocks: 0\noptions: { run: "${command}" }\n` })
 
@@ -205,7 +161,7 @@ describe('worker', { concurrency: 4 }, () => {
     assert.deepEqual(subjects(), ['T-1: Title of T-1', 'start'])
   })
 
-  test('the agent cannot commit, push or change the session types', async () => {
+  test('W14: the agent can commit, but it cannot change the session types', async () => {
     const { start, subjects, git } = createWorker({
       tickets: [
         { id: 'T-1', run: 'echo x > x.txt; git add x.txt; git commit -m own' },
@@ -214,8 +170,16 @@ describe('worker', { concurrency: 4 }, () => {
     })
     const { stderr } = await start()
 
-    assert.deepEqual(subjects(), ['T-2: Title of T-2', 'start'], stderr)
+    // The worker replaces the commit "own" of the agent with its own commit.
+    assert.deepEqual(subjects(), ['T-2: Title of T-2', 'T-1: Title of T-1', 'start'], stderr)
     assert.equal(git('show', '--name-only', '--format=', 'main').trim(), 'y.txt')
+  })
+
+  test('W14: with commit: false, the agent cannot commit', async () => {
+    const { start, subjects } = createWorker({ worker: 'commit: false\n', tickets: [{ id: 'T-1', run: 'git commit --allow-empty -m own' }] })
+    const { code, stderr } = await start()
+    assert.equal(code, 0, stderr)
+    assert.deepEqual(subjects(), ['start'])
   })
 
   /** Pushes to two branches of a local remote. Returns the branches that the remote got. */

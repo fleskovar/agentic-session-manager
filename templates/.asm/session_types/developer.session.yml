@@ -14,7 +14,9 @@ autonomy: ask                               # ask: asks when a requirement is no
 permission_mode: allow_all                  # manual | accept_edits | plan | auto | allow_all. The rules in "permissions" have priority
 apm:
   - fleskovar/agent_assets/packages/software-developer
-apm_commands: [asm apm install]             # the skills of asm, for example to look up an earlier conversation
+apm_commands:
+  - asm apm install                         # the skills of asm, for example to look up an earlier conversation
+  - if [ -n "$LPM_BOARD_PATH" ] && command -v cdec > /dev/null; then cdec apm install; fi      # the plans and the rules of the architecture
 # A different tool can add its agent package too, for example [asm apm install, cdec apm install]. The tool must be in PATH.
 permissions:
   - { action: shell, resource: "git push *", effect: deny }
@@ -25,8 +27,8 @@ permissions:
   - { action: shell, resource: "lpm conditions check*", effect: allow }
   - { action: shell, resource: "lpm actions *", effect: deny }          # the guardrail ticket-actions runs them
 setup:
-  # In a worktree, get the merged work of the other developers.
-  - if [ -f .git ]; then git fetch --quiet origin && git merge --quiet --ff-only origin/main || true; fi
+  # The branch of the ticket gets the work of the finished features. After a conflict, the agent continues without it.
+  - if [ -f .git ]; then git merge --quiet --no-edit main || { git merge --abort; echo "Warning - main is not in this branch, because the merge failed."; }; fi
 guardrails: [ticket-start, tests, ticket-actions, ticket-done]
 flavors:                                      # select them after the name, for example developer+csharp+game-dev
   python:

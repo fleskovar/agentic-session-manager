@@ -14,6 +14,8 @@ A person defines a team of agents in one file and starts them all with one comma
 - A ticket or a review with a role as its assignee goes to a free agent with the role. A ticket with an agent as its assignee goes only to that agent.
 - With `autonomy: auto`, a request for help goes to a person and not to the agent in `escalate`.
 - `escalate` with an agent creates a help ticket for that agent. `escalate` with a person gives the ticket to the person with the flag `help`.
+- All agents work on one branch for each feature. `feature_branches: true` in `provider` turns this on. See [Branch of a ticket](worker.md#branch-of-a-ticket).
+- `provider` can have only `options`. The command is then `asm provider lpm`.
 - Each agent is an independent process with its own OpenCode. An agent has no terminal, so the command does the logins and the installations for it.
 - Each line of the output starts with the name of the agent.
 - Ctrl+C stops all agents. Each one saves its changes and returns its ticket.
@@ -45,5 +47,6 @@ A person defines a team of agents in one file and starts them all with one comma
 
 - [Skills for agents](agent-skills.md): the skills with which the supervisor and the senior developer do their work.
 - [Project setup](project-setup.md): `asm squad new` writes the file.
+- [Squad board](squad-board.md): the board, the steps of a feature and its merge.
 - [Worker](worker.md): what each agent does with a ticket.
 - [Worktrees](worktrees.md): the folder of each agent.

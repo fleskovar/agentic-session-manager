@@ -3,7 +3,7 @@ import type { Autonomy, ControlSettings } from '../domain/control.ts'
 import type { GuardrailSettings } from '../domain/guardrail.ts'
 import type { PermissionRule, SessionOverrides, SessionResult, SessionType } from '../domain/session.ts'
 import { SessionControl } from '../domain/session-control.ts'
-import type { FailureAction, Ticket, TicketProvider } from '../domain/ticket.ts'
+import type { FailureAction, Ticket, TicketBranch, TicketProvider } from '../domain/ticket.ts'
 import { UserError } from '../domain/user-error.ts'
 import type { Escalation, WorkerConfig } from '../domain/worker.ts'
 import type { ConversationIndex } from '../infrastructure/conversation-index.ts'
@@ -14,9 +14,12 @@ import { runSession, runSetupCommands } from './session.ts'
 
 const PROVIDER_ATTEMPTS = 3
 const PROVIDER_RETRY_MS = 2000
+const INTERRUPTED = 'A person or the system stopped the worker.'
 
-/** The worker makes the commits. A push needs a rule in the session type that names it. */
-const DENIED_COMMANDS: PermissionRule[] = ['git push*', 'git commit*'].map((resource) => ({ action: 'shell', resource, effect: 'deny' }))
+/** A push needs a rule in the session type that names it. */
+const NO_PUSH: PermissionRule = { action: 'shell', resource: 'git push*', effect: 'deny' }
+/** Only for "commit: false". Nobody would check the commits of the agent. */
+const NO_COMMIT: PermissionRule = { action: 'shell', resource: 'git commit*', effect: 'deny' }
 
 /** The agent must not change the rules that check its work. */
 const PROTECTED_RULES: GuardrailSettings = {
@@ -35,7 +38,7 @@ const WORKER_RULES = `
 A worker program gave you this ticket. These rules have priority over the text above.
 
 - Do not change the status, the assignee or the flag of the ticket. The worker does this after it checks your work.
-- Do not commit or change to a different git branch. The worker makes the commit.
+- Do not change to a different git branch. If you make commits, the worker joins them into one commit for the ticket.
 - Do not push, unless the instructions of your session tell you to do it.
 - When the work is complete, call the tool \`complete_ticket\` with a short report. It has the content that your instructions request for the last message. The worker adds the report to the ticket and closes it. A message without this call does not close the ticket.
 - If the ticket is a review, the report is the result. To approve, call \`complete_ticket\`. To request changes, first create one child ticket of the reviewed ticket for each change. Without an open child ticket, the worker closes the reviewed ticket.
@@ -148,7 +151,7 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
           log('No ticket during the idle timeout.')
           return 0
         }
-        await sleep(Math.min(worker.poll_interval, remaining), undefined, { signal: interrupt.signal }).catch(() => {})
+        await pause(remaining)
         continue
       }
       const exitCode = await doTicket(ticket)
@@ -173,8 +176,43 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
       }
       if (ticket.turns > worker.max_turns) return askPerson(ticket, ticket.turns - 1)
     }
-    const outcome = await workOn(ticket)
-    return outcome.failure ? giveBack(ticket, outcome, outcome.failure) : finish(ticket, outcome)
+    const home = repository.state()
+    try {
+      const obstacle = ticket.branch && await enterBranch(ticket, ticket.branch)
+      if (obstacle) return await giveBack(ticket, { start: home, report: '', conversations: [] }, obstacle)
+      const outcome = await workOn(ticket)
+      return outcome.failure ? await giveBack(ticket, outcome, outcome.failure) : await finish(ticket, outcome)
+    } finally {
+      // With "commit: false", the changes stay where a person can review them.
+      if (ticket.branch && repository.changes() === '') repository.goTo(home)
+    }
+  }
+
+  /**
+   * Waits while a different worktree uses the branch. A returned ticket would count as a turn. Returns why the worker
+   * cannot use the branch, or nothing after it selected the branch.
+   */
+  async function enterBranch({ id }: Ticket, branch: TicketBranch): Promise<Unfinished | undefined> {
+    const end = Date.now() + worker.idle_timeout
+    let hasLog = false
+    try {
+      while (!repository.enter(branch)) {
+        if (interrupt.signal.aborted) return new Retry(INTERRUPTED, 0)
+        const remaining = end - Date.now()
+        if (remaining <= 0) return new Retry(`A different worktree uses the branch "${branch.name}". "git worktree list" shows its folder. To release the branch, run "git switch --detach" there.`, 1)
+        if (!hasLog) log(`${id}: the worker waits, because a different worktree uses the branch "${branch.name}".`)
+        hasLog = true
+        await pause(remaining)
+      }
+      return undefined
+    } catch (error) {
+      return new Retry(error instanceof Error ? error.message : String(error), 1)
+    }
+  }
+
+  /** Waits for `poll_interval`, but not longer than `limit`. A signal ends the pause. */
+  async function pause(limit: number): Promise<void> {
+    await sleep(Math.min(worker.poll_interval, limit), undefined, { signal: interrupt.signal }).catch(() => {})
   }
 
   /** Without a next owner, the ticket waits for a person. A different agent would only take another turn. */
@@ -246,7 +284,7 @@ function prepareSessions({ settingsFolder, worker, sessionType, control }: Worke
     const merged: SessionType = { ...sessionType, ...route, autonomy, permission_mode }
     new SessionControl(merged, 'ticket').check()
     return {
-      sessionType: { ...merged, permissions: [...merged.permissions, ...DENIED_COMMANDS, ...merged.permissions.filter(isPushRule)] },
+      sessionType: { ...merged, permissions: [...merged.permissions, NO_PUSH, ...(worker.commit ? [] : [NO_COMMIT]), ...merged.permissions.filter(isPushRule)] },
       guardrails: [...new GuardrailCatalog(settingsFolder).load(GuardrailCatalog.select(merged.guardrails, worker.guardrails)), PROTECTED_RULES],
     }
   }
@@ -275,7 +313,7 @@ function reportOf({ declaration, report }: SessionResult): string {
 }
 
 function findFailure({ exitCode, failures, declaration }: SessionResult, autonomy: Autonomy, { isInterrupted, isLate }: StopSignals): Unfinished | undefined {
-  if (isInterrupted) return new Retry('A person or the system stopped the worker.', 0)
+  if (isInterrupted) return new Retry(INTERRUPTED, 0)
   if (declaration?.kind === 'help') {
     const message = `The agent asked for help: ${declaration.reason}`
     return autonomy === 'auto' ? new WaitForPerson(message) : new Escalate(message)

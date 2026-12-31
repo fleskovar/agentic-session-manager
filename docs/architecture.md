@@ -256,11 +256,11 @@ A provider is a command. The worker adds the operation as the last argument, wri
 
 | Operation | Input (in addition to `identity` and `options`) | Output |
 | --- | --- | --- |
-| `next` | - | `{"ticket": {id, title, prompt, metadata, turns}}` or `{"ticket": null}` |
+| `next` | - | `{"ticket": {id, title, prompt, metadata, turns, branch}}` or `{"ticket": null}` |
 | `complete` | `ticket`, `report`, `conversations`, `commit` | `{}` |
 | `fail` | `ticket`, `message`, `report`, `conversations`, `branch`, `action`, `escalate` | `{}` |
 
-`Provider` in `src/infrastructure/tickets/provider.ts` checks the output. The contract is a command and not a TypeScript interface, so a provider can use any language. `conversations` is a list with the OpenCode ids of the conversations about the ticket. It is empty when no session started. `turns` is only necessary for a worker with `max_turns`. A small script can also extend an existing provider. The worker stops a call after 10 minutes.
+`Provider` in `src/infrastructure/tickets/provider.ts` checks the output. The contract is a command and not a TypeScript interface, so a provider can use any language. `conversations` is a list with the OpenCode ids of the conversations about the ticket. It is empty when no session started. `turns` is only necessary for a worker with `max_turns`. `branch` is optional: `{name, base}` names the git branch for the commits of the ticket, and the branch from which a new one starts. A small script can also extend an existing provider. The worker stops a call after 10 minutes.
 
 ### The `lpm` provider
 
@@ -272,9 +272,10 @@ A provider is a command. The worker adds the operation as the last argument, wri
 
 - `next` approves the commands of the conditions, then takes the first ticket of the queue with `lpm task start`, which is atomic. If a second worker with the same identity was faster, it takes the next ticket.
 - The prompt is the text of `lpm instructions <id>`. It contains the parents of the ticket and all comments, so a senior agent sees what the junior agent tried.
-- A finished feature or epic comes as a review, and only to its assignee. When the assignee is a role, it goes to an agent that covers the role. When the reviewer adds a ticket, `lpm` opens the feature again, and `isReopened` stops the provider from closing it. The [squad quick start](guides/squad-quick-start.md) uses this for pull requests.
+- A finished feature or epic comes as a review, and only to its assignee. When the assignee is a role, it goes to an agent that covers the role. When the reviewer adds a ticket, `lpm` opens the feature again, and `isReopened` stops the provider from closing it. The guardrail `review-done` merges the branch of an approved feature. See [Squad board](features/squad-board.md#merge-of-a-feature).
 - `turns` is the number of `claimed` entries in the activity of the ticket, after the last entry `flag cleared`. `lpm` writes both entries, so the tool stores no count.
 - The provider sets `LPM_AUTO_ACTIONS=0`. `lpm` would fire the automatic actions of a ticket when the provider takes it, and nobody would read their prompts.
+- With the option `feature_branches`, `FeatureBranches` in `src/infrastructure/tickets/feature-branches.ts` finds the feature of the ticket and returns its branch. No other class knows this rule, and the worker sees only a name and a base.
 - An escalation to an agent changes the assignee and does not set a flag, because `lpm` offers no flagged ticket. An escalation to a person sets the flag `help`.
 
 ## 6. Worktrees and records
@@ -350,7 +351,7 @@ The worker does not know about squads. Each agent is an independent process: one
 | Start the OpenCode CLI, not its server API | Interactive and unattended sessions use the same path | Results return through files |
 | Pinned OpenCode version | The stop hook is experimental | An update needs work. See [Limits](limitations.md) |
 | The worker commits, not the agent | One commit for each ticket, only after the checks | The agent cannot structure its commits |
-| The session type gives the right to push | A person decides which agent can publish, and to which branches | The instructions of that agent must contain the steps for a pull request |
+| The session type gives the right to push | A person decides which agent can publish, and to which branches | The instructions of that agent must contain the steps. No ready-made type can push |
 | Tool calls are allowed when no person is present | A worker cannot wait for an answer | The rules are not a sandbox |
 | The board goes to the agent as `LPM_BOARD_PATH` | `lpm` documents it, and it works for commands and MCP servers | A person who runs `lpm` in a worktree does not have the variable |
 | `asm` starts the program `lpm`, and does not load it as a library | A person without a board does not install it. The agent, the guardrails and the provider use the same version | One call takes approximately 0.2 seconds |

@@ -10,12 +10,12 @@ An agent in a project that uses `asm` gets skills for the data of `asm`. The too
   | --- | --- |
   | `asm-conversations` | Finds and reads an earlier conversation |
   | `asm-set-up-squad` | Creates, starts, changes and repairs a squad |
-  | `asm-assign-tickets` | Selects the member of a squad for a ticket |
-  | `asm-conditions` | Writes the conditions that prove the result of a ticket |
-  | `asm-review-feature` | Reviews a finished feature, and publishes it or creates correction tickets |
-  | `asm-help-developer` | Answers a ticket "Help with" of an agent that stopped |
+  | `asm-assign-tickets` | Plans a feature with a registry template, and selects the member of a squad for each ticket |
+  | `asm-conditions` | Selects the conditions that prove the result of a ticket, by its type |
+  | `asm-review-feature` | Reviews a feature or a design. Approves it, or creates the new work |
+  | `asm-help-developer` | Answers a ticket "Help with" of an agent that stopped, or changes the plan of the architecture |
 
-- The skill `asm-conditions` tells the agent to use few conditions with a clear title, and the named commands of the board first. A person can then read them on the board. The skills `asm-assign-tickets` and `asm-review-feature` use it too. The [worker](worker.md#conditions-and-actions-of-a-ticket) checks the conditions.
+- The skill `asm-conditions` has the conditions for each type of ticket of a [squad board](squad-board.md). It tells the agent to give its own conditions a clear title. A person can then read them on the board. The skills `asm-assign-tickets` and `asm-review-feature` use it too. The [worker](worker.md#conditions-and-actions-of-a-ticket) checks the conditions.
 - The package has no instruction that is always active. Each skill says when to use it, so an agent without a squad reads only its description.
 - The skill `asm-conversations` finds an earlier conversation in the [conversation index](conversations.md) by its ticket, its subject or its documents. It then shows the text of the conversation.
 - The script of the skill prints the texts of the person and of the agent, and one line for each tool call. It does not print the results of the tools.

@@ -14,6 +14,7 @@ const ticket = z.object({
   prompt: z.string().min(1),
   metadata: z.record(z.string(), z.unknown()).default({}),
   turns: z.number().int().nonnegative().optional(),
+  branch: z.object({ name: z.string().min(1), base: z.string().min(1) }).optional(),
 })
 const nextOutput = z.object({ ticket: ticket.nullable() })
 

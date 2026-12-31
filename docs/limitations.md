@@ -14,7 +14,7 @@ The tests run the real OpenCode, `apm`, `git` and `lpm`. A small local server ta
 | Packages of the guardrails | A real environment with pip and `pytest-testmon` | uv, Poetry, and npm with a real registry |
 | Synopses | A scripted model | How well a real cheap model describes a conversation |
 | Costs | A scripted model with a price | The prices of OpenCode for a real model |
-| Pull requests | A local git repository and a stand-in for `gh` | GitHub |
+| A squad on a board of `asm lpm init` | The real `git`, `lpm`, `cdec` and `pmt`, and a scripted model. One feature with a refused design and a correction, and one bug | How well real models plan, choose the conditions and review. Several features at the same time |
 | Claude Code | The real command `claude` with a stand-in for the model | The window of VS Code |
 | Systems | macOS | Linux and Windows. Windows will probably not work, because the commands use the syntax of a POSIX shell |
 | C# tests | A sample with 4 projects | A large solution with conditions in the project files |
@@ -32,7 +32,14 @@ The tests run the real OpenCode, `apm`, `git` and `lpm`. A small local server ta
 - **A worker that you kill does not return its ticket.** The ticket stays `in_progress`. Ctrl+C returns it.
 - **The cost of a synopsis is not in the statistics.** OpenCode does not report the cost of this request. Thus `asm stats` and `max_cost` do not include it.
 - **The conversation index does not see shell commands.** A document that a command such as `cat` or `sed` opens is not in the lists.
+- **An agent can close a ticket of a person.** `lpm` does not refuse it. Only the condition `human` prevents it, and the planner must add it.
+- **`tests-fail` accepts a test with a mistake.** A wrong import also makes a test fail. The author and the reviewer must read the reason of each failure.
+- **A project has one locked plan.** Features with a design thus run one after the other.
+- **The files of the main checkout change while a squad works,** because each approved feature is merged there.
+- **A new version of the board template does not change a board.** `lpm board update` knows only the templates of `lpm`.
+- **An action that fails does not run again.** This also applies to the snapshot of `cdec` in the last ticket of a feature.
 - **A squad needs an open terminal.** `asm squad up` has no background mode.
 - **Claude Code gets only a part of a session type.** `asm claude session new` installs the skills, the sub-agents, the instructions, the MCP servers, the guardrails and the permission rules, and selects the smaller models. An `allow` rule approves nothing there. [Permissions in Claude Code](features/claude-code/permissions.md#limits) has the other limits. Workers and squads do not run there.
 - **The time limit of a guardrail in Claude Code cannot stop all code.** An endless loop or `execSync` in a `guardrail.ts` stops only when Claude Code stops the hook. [Guardrails in Claude Code](features/claude-code/guardrails.md#limits) has the other limits.
+- **A long backlog can hide a ready ticket.** `lpm` shows a worker only the first 50 tickets of its queue, in the order of their priority. When none of them can start, the worker prints a message. Give the ready ticket a higher priority.
 - **One ready-made provider.** `asm` supports `light-plan`. A provider command of your own can connect a different work queue. `asm squad new` and the ready-made guardrails for tickets need `lpm`.

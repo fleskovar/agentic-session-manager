@@ -24,12 +24,14 @@ import { OpenCode } from '../infrastructure/opencode/open-code.ts'
 import { readRecords, recordsFile, statisticsTable } from '../infrastructure/records.ts'
 import { applyOverrides, findProject, listSessionTypes, loadProjectConfig, loadSessionType, lookForProject, parseControl } from '../infrastructure/settings.ts'
 import { Templates } from '../infrastructure/templates.ts'
+import { TEST_COMMAND_QUESTION } from '../infrastructure/test-command-finder.ts'
 import { BoardLocation } from '../infrastructure/tickets/board-location.ts'
 import { runLpmProvider } from '../infrastructure/tickets/lpm.ts'
 import { Roster } from '../infrastructure/tickets/roster.ts'
 import { SquadFile } from '../infrastructure/tickets/squad-file.ts'
 import { loadWorker, WORKERS } from '../infrastructure/tickets/worker-file.ts'
 import { ClaudeCommands } from './claude-commands.ts'
+import { LpmCommands } from './lpm-commands.ts'
 import { Table } from './table.ts'
 import { Terminal } from './terminal.ts'
 import { WorkerInterview } from './worker-interview.ts'
@@ -56,6 +58,9 @@ const USAGE = `Usage
                                         For example: asm squad new shop developer+python developer+typescript
   asm squad up <name> [agents...]       Add the agents of a squad file to the board and start them, each in its own worktree.
                                         Without agent names, start all of them. Ctrl+C stops them
+  asm lpm init                          Create a light-plan board for a squad: its types of ticket, conditions and templates.
+                                        Asks for the test command, the folders and the protected files
+  asm lpm review <ticket>               Open the feature of a ticket in the worktree "review", and start the viewer of cdec
   asm worktree new <name>               Create a git worktree that is ready for an agent, and print its path
   asm stats                             Print the sessions, the cost and the tokens for each session type and model
   asm guardrails install                Install the packages of the guardrails that the project does not have. The start of
@@ -87,7 +92,7 @@ Options
   --target <names>               The harnesses that get the skills of asm, for example claude,opencode. The default is the
                                  targets in apm.yml, or the harnesses that apm finds in the project
   -i, --interactive              Ask questions, and write the answers in the new worker file
-  --test-command <command>       The command for the guardrail "tests" of a ready-made session type
+  --test-command <command>       The command for the guardrail "tests" of a ready-made session type, and for a new board
   -y, --yes                      Do not ask questions: agree, and use the test command that the tool finds
                                  The start of an agent does not install a missing package. It stops and names the command
   -h, --help                     Print this text`
@@ -106,7 +111,9 @@ async function main(argv: string[]): Promise<number> {
   const isInteractive = Boolean(process.stdin.isTTY) && !values.yes
   const terminal = new Terminal(process.stdin, process.stderr, isInteractive)
   const testCommand = values['test-command']
-  const interviewer: Interviewer = testCommand ? { ask: async () => testCommand } : terminal
+  const interviewer: Interviewer = testCommand ? { ask: async (question, suggestion) => (question === TEST_COMMAND_QUESTION ? testCommand : terminal.ask(question, suggestion)) } : terminal
+  /** With --yes, the person agrees to each question. */
+  const person: Person = values.yes ? { isPresent: true, confirm: async () => true } : terminal
   if (group === 'session' && command === 'list') {
     const project = findProject(process.cwd())
     printSessionTypes(project)
@@ -162,7 +169,7 @@ async function main(argv: string[]): Promise<number> {
     const person = values.person ?? (mustChoose ? await terminal.choose('Person who decides', [`Add "${HUMAN_SUPERVISOR}" to the board`, ...members.map(label)]) : undefined)
     const personId = members.find((member) => label(member) === person)?.id ?? values.person
     await setup.addSquad(name, developers, { person: personId, board: values.board })
-    console.log(`\nLook at .asm/squads/${name}.squad.yml. Then commit .asm and push it to main.\nTo start the squad: asm squad up ${name}`)
+    console.log(`\nLook at .asm/squads/${name}.squad.yml. Then commit .asm to the branch main.\nTo start the squad: asm squad up ${name}`)
     return 0
   }
   if (group === 'squad' && command === 'up' && name) {
@@ -170,13 +177,20 @@ async function main(argv: string[]): Promise<number> {
     const file = new SquadFile(project, name, mainProjectFolder(project))
     return new SquadRunner(file).start(positionals.length > 3 ? positionals.slice(3) : Object.keys(file.squad.agents), terminal)
   }
+  if (group === 'lpm' && command === 'init') {
+    await new LpmCommands(person, interviewer).init()
+    return 0
+  }
+  if (group === 'lpm' && command === 'review' && name) {
+    await new LpmCommands(person, interviewer).review(name)
+    return 0
+  }
   if (group === 'provider' && command === 'lpm' && name) {
     await runLpmProvider(name, new BoardLocation(process.cwd()).folder)
     return 0
   }
   if (group === 'guardrails' && (command === 'install' || command === 'prune')) {
     const project = findProject(process.cwd())
-    const person: Person = values.yes ? { isPresent: true, confirm: async () => true } : terminal
     const packages = new GuardrailPackages(new GuardrailCatalog(project).loadAll(), loadProjectConfig(project), project, person)
     await (command === 'install' ? packages.install() : packages.prune())
     return 0
@@ -257,6 +271,8 @@ async function startWorker(nameOrFile: string, values: Values, person: Person, s
   const worker = loadSquadWorker(project, nameOrFile) ?? loadWorker(project, nameOrFile)
   // The agent can call lpm in its session. These calls must have its identity, not the identity of the person.
   process.env.LPM_USER = worker.identity
+  // Git uses this name for each commit, so that a review can find who wrote it.
+  process.env.GIT_AUTHOR_NAME = worker.identity
   const guardrails = {
     disable: [...worker.guardrails.disable, ...values['guardrails-disable']],
     enable: [...worker.guardrails.enable, ...values['guardrails-enable']],

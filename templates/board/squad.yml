@@ -1,0 +1,297 @@
+# light-plan board for a squad of agents. "asm lpm init" makes a board from this file.
+#
+#   Epic > Feature > a ticket of one of the types below
+#
+# An epic names a capability of the product in docs/product, and a feature names a feature, a change request or a bug.
+# Each feature has one git branch. Its tickets run one after the other, and each one has conditions.
+# The person or the agent who plans adds the conditions: lpm conditions add <ticket> <id> --use <name>
+#
+# Edit this file freely. Then run "lpm check".
+
+version: 1
+key_prefix: LP
+
+statuses:
+  - { id: backlog, label: Backlog }
+  - { id: ready, label: Ready }
+  - { id: in_progress, label: In Progress, active: true }
+  - { id: to_review, label: To Review, review: true }                    # a feature or an epic with no open ticket
+  - { id: in_review, label: In Review, active: true, review: true }
+  - { id: done, label: Done, terminal: true }
+
+default_status: backlog
+priority_attribute: priority
+
+hierarchy:
+  - epic
+  - feature
+  - [review, design, scaffold, test, implementation, refactor, bug, demo, documentation, research]
+
+# The names that a ticket can use in its conditions. The commands run in the worktree of the agent.
+conditions:
+  source-changed: { title: A source file changes, kind: files, changed: SOURCE_FILES }
+  source-unchanged: { title: The source code stays the same, kind: files, unchanged: SOURCE_FILES }
+  tests-changed: { title: A test changes, kind: files, changed: TEST_FILES }
+  tests-unchanged: { title: The tests stay the same, kind: files, unchanged: TEST_FILES }
+  demo-changed: { title: A demo changes, kind: files, changed: DEMO_FILES }
+  documents-changed: { title: A document of the product changes, kind: files, changed: ["docs/product/**"] }
+  proposal-changed: { title: A cdec proposal changes, kind: files, changed: [".cdec/**/proposals/**"] }
+  tests-pass:
+    title: All tests pass
+    kind: command
+    timeout: 900
+    run: |
+      TEST_COMMAND
+  tests-fail:
+    title: The new tests fail
+    kind: command
+    timeout: 900
+    # From 126, the exit code says that the shell did not find or did not finish the command.
+    run: |
+      ( TEST_COMMAND )
+      code=$?
+      if [ "$code" -eq 0 ]; then echo "All tests pass. A new test must fail before the implementation."; exit 1; fi
+      if [ "$code" -ge 126 ]; then echo "The test command did not run (exit code $code)."; exit 1; fi
+  architecture:
+    title: The code obeys the rules and the plan of cdec
+    kind: command
+    run: |
+      command -v cdec > /dev/null || { echo "The program cdec is absent. To install it: pip install code-constraints"; exit 1; }
+      cdec check
+  plan-locked:
+    title: The approved plan is locked
+    kind: command
+    run: |
+      grep -rq "id: locked-plan" .cdec --include=rules.yaml || { echo "No plan is locked. Run: cdec plan lock <plan> --no-hook"; exit 1; }
+  product:
+    title: The documents of the product agree with the code and the tests
+    kind: command
+    run: |
+      command -v pmt > /dev/null || { echo "The program pmt is absent. Its README tells how to install it with pipx."; exit 1; }
+      pmt check
+  human:
+    title: A person closes this ticket
+    kind: command
+    # A worker sets ASM_TICKET for its agent. The terminal of a person does not have it.
+    run: |
+      test -z "$ASM_TICKET" || { echo "Only a person can close this ticket."; exit 1; }
+
+resource_prefix: RS
+resource_hierarchy:
+  - [person, role]
+
+resource_types:
+  person:
+    label: Person
+    attributes:
+      email: { type: string }
+      discipline: { type: string, description: "The work of this person or agent" }
+      skills: { type: array, default: [] }
+    body: |
+      ## Notes
+
+      -
+  role:
+    label: Role
+    generic: true
+    attributes:
+      discipline: { type: string, description: "The work of this role" }
+      skills: { type: array, default: [] }
+    body: |
+      ## What this role does
+
+      -
+
+issue_types:
+  epic:
+    label: Epic
+    rollup: review
+    attributes:
+      capability: { type: string, description: "The capability in docs/product, for example checkout" }
+      priority: { type: enum, values: [critical, high, medium, low], default: medium }
+      labels: { type: array, default: [] }
+    body: |
+      ## Goal
+
+      The result for the user, in one or two sentences.
+
+      ## Out of scope
+
+      -
+
+  feature:
+    label: Feature
+    rollup: review
+    attributes:
+      document: { type: string, description: "The feature, the change request or the bug in docs/product" }
+      priority: { type: enum, values: [critical, high, medium, low], default: medium }
+      labels: { type: array, default: [] }
+    body: |
+      ## Goal
+
+      The result for the user. Do not copy the requirements. `pmt show <feature>` prints them.
+
+      ## Limits
+
+      What this feature does not change.
+
+  review:
+    label: Review
+    atomic: true
+    attributes:
+      decision: { type: enum, values: [pending, approved, rejected], default: pending }
+      priority: { type: enum, values: [critical, high, medium, low], default: medium }
+      labels: { type: array, default: [] }
+    body: |
+      ## What to decide
+
+      ## Where to look
+
+      For a design, run `asm lpm review <this ticket>`.
+
+      ## Result
+
+      The decision and its reason. To refuse, set the decision `rejected`. Then create a new ticket for the work and a new review, and connect the waiting tickets to that review.
+
+  design:
+    label: Design
+    atomic: true
+    attributes:
+      priority: { type: enum, values: [critical, high, medium, low], default: medium }
+      labels: { type: array, default: [] }
+    body: |
+      ## Problem
+
+      ## Constraints
+
+      The rules of `cdec` and the requirements that apply.
+
+      ## Options
+
+      ## Proposal
+
+      The file that `cdec propose` saved, and the reason for this option. This ticket changes no source code.
+
+  scaffold:
+    label: Scaffold
+    atomic: true
+    attributes:
+      priority: { type: enum, values: [critical, high, medium, low], default: medium }
+      labels: { type: array, default: [] }
+    body: |
+      ## Plan to lock
+
+      Run `cdec plan lock <plan> --no-hook`. The lock stays until the ticket for the documentation.
+
+      ## Classes to build
+
+      The classes and the signatures, without logic. All tests must pass.
+
+  test:
+    label: Failing tests
+    atomic: true
+    attributes:
+      priority: { type: enum, values: [critical, high, medium, low], default: medium }
+      labels: { type: array, default: [] }
+    body: |
+      ## Requirements
+
+      For example `cart/FR-001`.
+
+      ## Cases
+
+      | Case | Input | Expected value | Why it fails now |
+      | --- | --- | --- | --- |
+      |  |  |  |  |
+
+      A test with a mistake, for example a wrong import, also fails. Read the reason of each failure.
+
+  implementation:
+    label: Implementation
+    atomic: true
+    attributes:
+      priority: { type: enum, values: [critical, high, medium, low], default: medium }
+      labels: { type: array, default: [] }
+    body: |
+      ## Tests to pass
+
+      The ticket with the failing tests. Do not change the tests.
+
+      ## Limits
+
+      Build only what the tests need. If the plan needs a new class, ask for help.
+
+  refactor:
+    label: Refactor
+    atomic: true
+    attributes:
+      priority: { type: enum, values: [critical, high, medium, low], default: medium }
+      labels: { type: array, default: [] }
+    body: |
+      ## Present problem
+
+      ## Target
+
+      ## Behaviour that stays
+
+  bug:
+    label: Bug
+    atomic: true
+    attributes:
+      document: { type: string, description: "The bug in docs/product. It names the affected feature" }
+      severity: { type: enum, values: [blocker, major, minor, trivial], default: major }
+      priority: { type: enum, values: [critical, high, medium, low], default: high }
+      labels: { type: array, default: [] }
+    body: |
+      ## What the user sees
+
+      ## How to repeat it
+
+      1.
+
+      ## Correct behaviour
+
+      ## Affected features
+
+      The names in docs/product.
+
+  demo:
+    label: Demo
+    atomic: true
+    attributes:
+      priority: { type: enum, values: [critical, high, medium, low], default: medium }
+      labels: { type: array, default: [] }
+    body: |
+      ## What it shows
+
+      ## Command that starts it
+
+  documentation:
+    label: Documentation
+    atomic: true
+    attributes:
+      priority: { type: enum, values: [critical, high, medium, low], default: medium }
+      labels: { type: array, default: [] }
+    body: |
+      ## Documents to complete
+
+      The last ticket of a feature. It releases the feature: `pmt feature release <feature>`.
+
+      ## Questions of a reader
+
+      What a new developer or a user must find in these documents.
+
+  research:
+    label: Research
+    atomic: true
+    attributes:
+      priority: { type: enum, values: [critical, high, medium, low], default: medium }
+      labels: { type: array, default: [] }
+    body: |
+      ## Question
+
+      ## Method
+
+      ## Answer
+
+      The answer, its proof and what is still unknown.
