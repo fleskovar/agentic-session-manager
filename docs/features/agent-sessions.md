@@ -24,6 +24,7 @@ A person starts an OpenCode agent with the model, the assets and the permissions
 - `model` and the model of a sub-agent can also be a [model alias](model-aliases.md).
 - A sub-agent without a model uses the model and the effort of the session.
 - If the model of a sub-agent is not available, its task fails and the main agent gets the error. The session continues.
+- If the session type has packages and the program `apm` is absent, the tool first shows the address of `apm` and asks "Try again?". The person installs it in a second terminal, and the same command continues. Without a terminal, the command stops. `asm run` and `asm squad up` do the same, also for the packages of a `route`.
 - Before the start, the tool connects the missing [model accounts](model-accounts.md). Then it offers to install the missing [packages of the guardrails](guardrails/packages.md).
 - `autonomy` selects if the agent asks or decides when a requirement is not clear. See [Autonomy](autonomy.md).
 - `permission_mode` selects which tool calls need an approval. See [Permission modes](permission-modes.md).
@@ -41,11 +42,11 @@ A person starts an OpenCode agent with the model, the assets and the permissions
 - `src/domain/session-reference.ts`, `SessionReference`: reads the name with its flavors and adds their settings.
 - `src/application/session.ts`, `runSession`: session folder, OpenCode configuration and process.
 - `src/domain/session-models.ts`, `SessionModels`: the models of the session and of its sub-agents.
-- `src/application/agent-package.ts`, `AgentPackage`: writes `apm.yml` and runs `apm_commands`, `apm install` and `apm compile`.
+- `src/application/agent-package.ts`, `AgentPackage`: waits for `apm` before the logins (`prepare`), writes `apm.yml` and runs `apm_commands`, `apm install` and `apm compile`.
 - `src/infrastructure/tickets/board-location.ts`, `BoardLocation`: finds the board and sets `LPM_BOARD_PATH`.
 - `src/infrastructure/opencode/database.ts`, `prepareDatabase`: creates the OpenCode database with a lock.
 - `src/infrastructure/opencode/agent-file.ts`, `toOpenCodeAgent`: conversion of Claude Code agent files.
-- Tests: `test/config.test.ts`, `test/agent-file.test.ts`, `test/session.test.ts`, `test/board.test.ts`, `test/rename.test.ts`
+- Tests: `test/missing-apm.test.ts`, `test/config.test.ts`, `test/agent-file.test.ts`, `test/session.test.ts`, `test/board.test.ts`, `test/rename.test.ts`
 
 ## Rules
 

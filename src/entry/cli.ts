@@ -2,6 +2,7 @@
 import { existsSync } from 'node:fs'
 import { basename, join, relative } from 'node:path'
 import { parseArgs } from 'node:util'
+import { AgentPackage } from '../application/agent-package.ts'
 import { GuardrailPackages } from '../application/guardrail-packages.ts'
 import { ModelAccess } from '../application/model-access.ts'
 import { HUMAN_SUPERVISOR, ProjectSetup } from '../application/project-setup.ts'
@@ -242,6 +243,7 @@ async function main(argv: string[]): Promise<number> {
     const changedType = loadChangedType(project, sessionType, values)
     const references = GuardrailCatalog.select(changedType.guardrails, { enable: values['guardrails-enable'], disable: values['guardrails-disable'] })
     new BoardLocation(mainProjectFolder(project), changedType.board).share()
+    await AgentPackage.prepare([changedType], terminal)
     const access = new ModelAccess([changedType], terminal)
     await access.prepare()
     access.share()
@@ -280,6 +282,7 @@ async function startWorker(nameOrFile: string, values: Values, person: Person, s
   const sessionType = loadChangedType(project, sessionTypeName ?? worker.session_type, values)
   const boardFolder = mainProjectFolder(project)
   new BoardLocation(boardFolder, worker.board ?? sessionType.board).share()
+  await AgentPackage.prepare([sessionType, ...worker.route.map(({ set }) => ({ ...sessionType, ...set }))], person)
   const access = ModelAccess.forWorker(sessionType, worker.route, person)
   await access.prepare()
   access.share()

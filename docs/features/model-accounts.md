@@ -5,6 +5,7 @@ A person starts an agent without a login before it. The tool finds the accounts 
 ## Behavior
 
 - `asm session new`, `asm run` and `asm squad up` check the accounts of all models. These are the models of the session, of its sub-agents, of each `route` of a worker, `synopsis_model` and `approval_model`.
+- If a session type has packages and `apm` is absent, the tool asks for `apm` before the first login. See [Agent sessions](agent-sessions.md).
 - `approval_model` needs its account in each permission mode, because `/mode auto` can use it at any time.
 - In a terminal, the tool names the model and the account, says where to get the credential, and shows the login. The agent starts after the login.
 - After a login that fails, or that the person cancels, the tool asks "Try again?". It repeats the login until it succeeds or the person says no.

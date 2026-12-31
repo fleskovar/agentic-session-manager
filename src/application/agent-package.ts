@@ -2,9 +2,12 @@ import { spawnSync, type SpawnSyncReturns } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { stringify } from 'yaml'
+import type { Person } from '../domain/interviewer.ts'
 import type { PackageReference, SessionType } from '../domain/session.ts'
 import { UserError } from '../domain/user-error.ts'
 import { Apm } from '../infrastructure/apm.ts'
+
+const APM_ADDRESS = 'https://github.com/microsoft/apm'
 
 /** The coding agent that reads the package. The names are targets of apm. */
 export type Harness = 'opencode' | 'claude'
@@ -21,6 +24,19 @@ export class AgentPackage {
     this.#sessionType = sessionType
     this.#harness = harness
     this.#apm = new Apm(folder)
+  }
+
+  /** Before the logins: waits while the person installs apm, if a session type has packages. Without a person, it stops with the address of apm. */
+  static async prepare(sessionTypes: SessionType[], person: Person): Promise<void> {
+    const packages = sessionTypes.map((sessionType) => new AgentPackage(process.cwd(), sessionType))
+    const first = packages.find((agentPackage) => !agentPackage.#isEmpty())
+    while (first && !first.canInstall()) {
+      const need = `The session type "${first.#sessionType.name}" needs the program apm.`
+      if (!person.isPresent) throw new UserError(`${need} Install it from ${APM_ADDRESS}.`)
+      if (!await person.confirm(`${need}\nInstall it in a second terminal: ${APM_ADDRESS}\nTry again?`)) {
+        throw new UserError('Nothing started, because apm is absent. To continue, run the same command again.')
+      }
+    }
   }
 
   /** False when the session type has packages and the program apm is absent. */

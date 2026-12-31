@@ -5,6 +5,7 @@ import type { Readable, Writable } from 'node:stream'
 import type { Person } from '../domain/interviewer.ts'
 import { loadProjectConfig, loadSessionType } from '../infrastructure/settings.ts'
 import type { SquadFile } from '../infrastructure/tickets/squad-file.ts'
+import { AgentPackage } from './agent-package.ts'
 import { GuardrailPackages } from './guardrail-packages.ts'
 import { ModelAccess } from './model-access.ts'
 import { createWorktree, findWorktree, mainProjectFolder } from './worktree.ts'
@@ -24,8 +25,9 @@ export class SquadRunner {
     for (const [name, { role, description }] of Object.entries(this.#file.squad.agents)) this.#file.roster?.join(name, role, description)
   }
 
-  /** Connects the accounts, installs the packages, joins the board, starts one process for each agent and waits for all of them. Returns 1 when one of them failed. */
+  /** Checks apm, connects the accounts, installs the packages, joins the board, starts one process for each agent and waits for all of them. Returns 1 when one of them failed. */
   async start(agents: string[], person: Person): Promise<number> {
+    await this.#prepareApm(agents, person)
     await this.#prepareModels(agents, person)
     await this.#preparePackages(agents, person)
     this.join()
@@ -42,6 +44,16 @@ export class SquadRunner {
     } finally {
       process.off('SIGINT', stop).off('SIGTERM', stop)
     }
+  }
+
+  /** Checks apm one time for all agents, before the first login. */
+  async #prepareApm(agents: string[], person: Person): Promise<void> {
+    const sessionTypes = agents.flatMap((name) => {
+      const { session_type, route } = this.#file.agent(name)
+      const sessionType = loadSessionType(this.#file.project, session_type)
+      return [sessionType, ...route.map(({ set }) => ({ ...sessionType, ...set }))]
+    })
+    await AgentPackage.prepare(sessionTypes, person)
   }
 
   /** Connects the accounts of all agents now, because each agent runs in its own process without a terminal. */

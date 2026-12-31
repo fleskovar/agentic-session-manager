@@ -9,7 +9,7 @@ A person defines a team of agents in one file and starts them all with one comma
 - A squad needs a board and `lpm` only when at least one agent uses the provider for `lpm`, which is the default. With a different `provider` for each agent, `asm squad up` adds nothing to a board.
 - Without a board, the provider gets the names of the squad file in `identity` and in `escalate.to`. An `escalate` that is not an agent of the file is a person. `role` and `description` then have no effect.
 - `autonomy` and `permission_mode`, beside `agents`, apply to each agent without its own key. See [Autonomy](autonomy.md) and [Permission modes](permission-modes.md).
-- `asm squad up` first connects the missing [model accounts](model-accounts.md) of all agents. Then it asks one time for the missing [packages of the guardrails](guardrails/packages.md) of all agents.
+- `asm squad up` first asks one time for `apm`, if an agent has packages and the program is absent. Then it connects the missing [model accounts](model-accounts.md) of all agents. Then it asks one time for the missing [packages of the guardrails](guardrails/packages.md) of all agents.
 - `asm squad up <name>` adds the agents and their roles to the board. Then it starts one worker for each agent, in the worktree with the name of the agent. `asm squad up <name> <agent>...` starts only these agents.
 - A ticket or a review with a role as its assignee goes to a free agent with the role. A ticket with an agent as its assignee goes only to that agent.
 - With `autonomy: auto`, a request for help goes to a person and not to the agent in `escalate`.
