@@ -48,7 +48,7 @@ function createBoard(project = createFolder({})) {
     child.once('close', (code) => resolve({ code, stderr, output: stdout ? JSON.parse(stdout) : undefined }))
     child.stdin.end(JSON.stringify({ identity: 'RS-1', options: {}, ...input }))
   })
-  return { issue, comments, call }
+  return { project, issue, comments, call }
 }
 
 const FAILURE = { ticket: 'T-4', message: 'The tests fail.', report: 'I tried two solutions.', branch: 'agent/T-4-attempt-1', action: 'escalate' }
@@ -188,6 +188,26 @@ describe('lpm provider', { concurrency: 5, skip: NO_LPM }, () => {
     await call('fail', FAILURE)
     const { assignee, flag } = issue('T-4')
     assert.deepEqual({ assignee, flag }, { assignee: 'RS-1', flag: 'help' })
+  })
+
+  for (const action of ['retry', 'escalate']) {
+    test(`W34: the action "${action}" does not open a closed ticket when all its changes are saved`, async () => {
+      const { project, call, issue, comments } = createBoard()
+      await call('next')
+      runLpm(project, 'move', 'T-4', '--status', 'done')
+      const { code, stderr } = await call('fail', { ...FAILURE, action, branch: undefined, escalate: { to: 'RS-2', kind: 'agent', support_ticket: false } })
+      assert.equal(code, 0, stderr)
+      assert.deepEqual(issue('T-4'), { status: 'done', assignee: 'RS-1', flag: null, depends_on: [] })
+      assert.match(comments('T-4')[0] ?? '', /The tests fail\./)
+    })
+  }
+
+  test('W34: a closed ticket goes back to the queue when its changes are only in a separate branch', async () => {
+    const { project, call, issue } = createBoard()
+    await call('next')
+    runLpm(project, 'move', 'T-4', '--status', 'done')
+    await call('fail', { ...FAILURE, action: 'retry' })
+    assert.equal(issue('T-4').status, 'ready')
   })
 
   test('W10: a support ticket goes to the target, and the first ticket waits for it', async () => {

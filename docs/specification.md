@@ -242,6 +242,8 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 - **W30.** A ticket that fails leaves its branch as it was.
 - **W31.** With the option `feature_branches: true`, the `lpm` provider returns the branch `feature/<id>` for a feature and for each ticket in it. The base is `main`.
 - **W32.** The `lpm` provider does not take a ticket that has the default status of the board, when the board has a different ready status. The ready status is the option `ready_status`, or `ready`.
+- **W33.** When all `stop` guardrails allowed the declared result, the worker completes the ticket, also when Ctrl+C or `ticket_timeout` stops the session after that. While a guardrail still checks the result, W11 applies.
+- **W34.** The `lpm` provider does not open a closed ticket again when a session fails without unsaved changes. When the changes are only in a separate branch, the ticket goes back to the queue.
 
 ### 5.3.1 Autonomy
 

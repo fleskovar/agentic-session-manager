@@ -128,6 +128,8 @@ class Board implements TicketProvider {
   async fail(failure: Failure): Promise<void> {
     const { ticket, message, report, conversations, branch, action, escalate } = failure
     const comment = [message, report && `Last message of the agent:\n\n${report}`, branch && `The changes are in the local branch \`${branch}\`.`, conversationLine(conversations)]
+    // The session stopped just after a guardrail closed the ticket. With a branch, the changes are not in the closed ticket, so it opens again.
+    if (!branch && this.#isClosed(ticket)) return this.#comment(ticket, comment)
     const status = this.#returnStatus(ticket)
     if (action === 'retry') {
       this.#comment(ticket, comment)
@@ -197,6 +199,11 @@ class Board implements TicketProvider {
   #move(ticket: string, { status, assignee }: TicketMove): void {
     if (status === undefined && assignee === undefined) return
     this.#lpm.run(['move', ticket, ...(status === undefined ? [] : ['--status', status]), ...(assignee === undefined ? [] : ['--assignee', assignee])])
+  }
+
+  #isClosed(ticket: string): boolean {
+    const { status } = this.#issue(ticket)
+    return this.#overview().statuses.some(({ id, terminal }) => id === status && terminal)
   }
 
   /** The status that puts the ticket back in its queue. A reopened ticket has the correct status already. */

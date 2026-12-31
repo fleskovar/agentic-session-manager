@@ -247,7 +247,8 @@ function guardrailFailures({ checked, failures }: EngineOutcome, guardrails: Gua
   // The work is not complete after a request for help, so no guardrail checks it.
   if (!hasStopGuardrail || declaration?.kind === 'help') return []
   // The hook that starts these guardrails is experimental. If it does not run, the work is not verified.
-  if (isUnattended && exitCode === 0 && !checked) return [{ name: 'agentic-session-manager', reason: 'The session ended, but the guardrails did not check the result.' }]
+  // After a stop, only a declared result needs this check: without one, the exit code already tells that the work is not complete.
+  if (isUnattended && !checked && (exitCode === 0 || declaration)) return [{ name: 'agentic-session-manager', reason: 'The session ended, but the guardrails did not check the result.' }]
   return failures
 }
 

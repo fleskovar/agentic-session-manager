@@ -21,7 +21,8 @@ A person starts a worker, and the worker does the tickets of a queue with no per
 - The provider `asm provider lpm` does not take a ticket that has the default status of the board, for example `backlog`. The ticket starts when a person or an agent gives it the status `ready`. The option `ready_status` names a different status. When the default status is also the ready status, each ticket can start.
 - When the first call of the provider fails, for example because `lpm` is missing, the worker stops with exit code 1. When a later call for a ticket fails, the worker tries again after `poll_interval`.
 - A session error, for example a model provider that is not available, returns the ticket and stops the worker with exit code 1.
-- Ctrl+C saves the changes and returns the ticket. `idle_timeout` stops the worker with exit code 0.
+- Ctrl+C saves the changes and returns the ticket. When the `stop` guardrails allowed the result before that, the worker commits it and completes the ticket. `ticket_timeout` obeys the same rule.
+- `idle_timeout` stops the worker with exit code 0.
 - `max_turns` and `max_cost` limit a worker. See [Limits](#limits).
 - With `commit: false`, the worker stops after the first ticket with changes, so that a person can review them.
 - `board` names the folder with the light-plan board. It has priority over the board of the session type. The provider and the agent use the same board. The [session](agent-sessions.md) document has the defaults.

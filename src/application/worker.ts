@@ -313,6 +313,8 @@ function reportOf({ declaration, report }: SessionResult): string {
 }
 
 function findFailure({ exitCode, failures, declaration }: SessionResult, autonomy: Autonomy, { isInterrupted, isLate }: StopSignals): Unfinished | undefined {
+  // The guardrails allowed this result, and one of them possibly closed the ticket. A stop after that must not discard the work.
+  if (declaration?.kind === 'complete' && failures.length === 0) return undefined
   if (isInterrupted) return new Retry(INTERRUPTED, 0)
   if (declaration?.kind === 'help') {
     const message = `The agent asked for help: ${declaration.reason}`

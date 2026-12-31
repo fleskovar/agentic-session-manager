@@ -114,17 +114,49 @@ describe('worker', { concurrency: 4 }, () => {
     assert.equal(spawnSync('pgrep', ['-f', wait]).status, 1)
   })
 
-  test('W11: an interrupt saves the changes and returns the ticket', async () => {
-    const { project, env, calls, git } = createWorker({ tickets: [{ id: 'T-1', run: 'echo part > part.txt; sleep 30' }, { id: 'T-2', run: 'true' }] })
+  /** Starts the worker, sends Ctrl+C when `isTime` is true, and returns the exit code. */
+  async function interrupt({ project, env }: ReturnType<typeof createWorker>, isTime: () => boolean): Promise<number | null> {
     const child = spawn(process.execPath, [join(import.meta.dirname, '../src/entry/cli.ts'), 'run', 'night'], { cwd: project, env: { ...process.env, ...env }, stdio: 'ignore' })
-    const ended = new Promise((resolve) => child.once('exit', resolve))
-    while (!existsSync(join(project, 'part.txt'))) await sleep(100)
+    const ended = new Promise<number | null>((resolve) => child.once('exit', resolve))
+    while (!isTime()) {
+      assert.equal(child.exitCode, null, 'The worker ended before the interrupt.')
+      await sleep(100)
+    }
     child.kill('SIGINT')
+    return ended
+  }
 
-    assert.equal(await ended, 0)
+  test('W11: an interrupt saves the changes and returns the ticket', async () => {
+    const worker = createWorker({ tickets: [{ id: 'T-1', run: 'echo part > part.txt; sleep 30' }, { id: 'T-2', run: 'true' }] })
+    const { project, calls, git } = worker
+
+    assert.equal(await interrupt(worker, () => existsSync(join(project, 'part.txt'))), 0)
     assert.equal(existsSync(join(project, 'part.txt')), false)
     assert.equal(git('show', 'agent/T-1-attempt-1:part.txt'), 'part\n')
     assert.deepEqual(calls().map(({ operation, ticket, action }) => [operation, ticket, action]), [['fail', 'T-1', 'retry']])
+  })
+
+  test('W33: an interrupt after the guardrails allowed the result completes the ticket, and starts no other ticket', async () => {
+    const run = 'echo full > full.txt; true SLOW-SYNOPSIS W33'
+    const worker = createWorker({ settings: 'guardrails: [check]\n', files: STOP_GUARDRAIL('test -e full.txt'), tickets: [{ id: 'T-1', run }, { id: 'T-2', run: 'true' }] })
+    const { calls, git, subjects } = worker
+    // The session asks for the synopsis after the guardrails.
+    const isSynopsisTime = () => model.synopsisRequests.some((request) => JSON.stringify(request).includes('SLOW-SYNOPSIS W33'))
+
+    assert.equal(await interrupt(worker, isSynopsisTime), 0)
+    assert.deepEqual(calls().map(({ operation, ticket, commit }) => [operation, ticket, commit]), [['complete', 'T-1', git('rev-parse', 'main').trim()]])
+    assert.deepEqual(subjects(), ['T-1: Title of T-1', 'start'])
+    assert.equal(git('show', 'main:full.txt'), 'full\n')
+  })
+
+  test('W33: an interrupt while a guardrail checks the result returns the ticket', async () => {
+    const worker = createWorker({ settings: 'guardrails: [check]\n', files: STOP_GUARDRAIL('touch checking.txt; sleep 30'), tickets: [{ id: 'T-1', run: 'echo part > part.txt' }] })
+    const { project, calls, git, subjects } = worker
+
+    assert.equal(await interrupt(worker, () => existsSync(join(project, 'checking.txt'))), 0)
+    assert.deepEqual(calls().map(({ operation, ticket, action }) => [operation, ticket, action]), [['fail', 'T-1', 'retry']])
+    assert.deepEqual(subjects(), ['start'])
+    assert.equal(git('show', 'agent/T-1-attempt-1:part.txt'), 'part\n')
   })
 
   test('a session error returns the ticket and stops the worker', async () => {

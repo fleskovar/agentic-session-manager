@@ -32,6 +32,7 @@ export type FakeModel = {
  * then one call of complete_ticket with an assumption. A prompt "INCOMPLETE <text>" gets a call of complete_ticket without
  * the assumptions. A prompt "EXECUTE <code>" gets one call of the tool execute, which can call MCP servers. The synopsis of a conversation is "Synopsis by <model>". The server refuses the synopsis of a
  * conversation that contains REFUSE-SYNOPSIS. In a path, SESSION is the folder of the session. The title of a conversation that contains SLOW-TITLE takes 2 seconds.
+ * The synopsis of a conversation that contains SLOW-SYNOPSIS takes 5 seconds.
  * It judges a tool call by a word in the call: JUDGE-NO refuses it, JUDGE-UNCLEAR gets no clear answer, JUDGE-FAIL gets an
  * error. It allows each other call.
  */
@@ -58,6 +59,7 @@ export async function startFakeModel(): Promise<FakeModel> {
     const chunk = (choice: object, usage?: object) =>
       `data: ${JSON.stringify({ id: '1', object: 'chat.completion.chunk', created: 1, model: 'fake', choices: [{ index: 0, ...choice }], usage })}\n\n`
     if (!isSynopsis && !chat.tools?.length && body.includes('SLOW-TITLE')) await sleep(2000)
+    if (isSynopsis && body.includes('SLOW-SYNOPSIS')) await sleep(5000)
     response.writeHead(200, { 'content-type': 'text/event-stream' })
     const last = chat.messages.at(-1)
     const [, action, value] = (last?.role === 'user' && /(RUN|EXECUTE|WRITE|READ|HELP|DELEGATE|INCOMPLETE) ([^"\\]+)/.exec(JSON.stringify(last.content))) || []
