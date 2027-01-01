@@ -11,6 +11,16 @@ export interface Squad extends ControlSettings {
   agents: Record<string, SquadAgent>
 }
 
+/** How a run names its agent. */
+export interface SquadMember {
+  squad: string
+  /** The name of the agent, or of its temporary copy. */
+  agent: string
+  role?: string
+  /** The agent whose settings a temporary copy uses. */
+  copy_of?: string
+}
+
 /** One agent of a squad. Its name is its identity on the board and the name of its worktree. */
 export interface SquadAgent extends WorkerSettings {
   /** The role on the board. A ticket with this assignee goes to a free agent with the role. */

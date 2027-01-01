@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as sleep } from 'node:timers/promises'
 
@@ -27,14 +28,33 @@ export class ProcessLock {
     }
   }
 
+  /** True while a process has the lock. This question does not disturb a process that wants the lock. */
+  isTaken(): boolean {
+    if (!existsSync(this.#file)) return false
+    const database = new DatabaseSync(this.#file, { timeout: 0 })
+    try {
+      database.prepare('SELECT count(*) FROM sqlite_master').get()
+      return false
+    } catch (error) {
+      if (this.#isBusy(error)) return true
+      throw error
+    } finally {
+      database.close()
+    }
+  }
+
   /** The file has no data, so it needs no journal file. */
   #take(database: DatabaseSync): boolean {
     try {
       database.exec('PRAGMA journal_mode = MEMORY; BEGIN EXCLUSIVE')
       return true
     } catch (error) {
-      if (error instanceof Error && 'errcode' in error && error.errcode === SQLITE_BUSY) return false
+      if (this.#isBusy(error)) return false
       throw error
     }
+  }
+
+  #isBusy(error: unknown): boolean {
+    return error instanceof Error && 'errcode' in error && error.errcode === SQLITE_BUSY
   }
 }

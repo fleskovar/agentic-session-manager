@@ -20,9 +20,12 @@ export class SquadRunner {
     this.#file = file
   }
 
-  /** Puts each agent and its role on the board. It changes nothing that the board has. A squad without a board has nothing to do here. */
-  join(): void {
+  /** Puts each agent and its role on the board. It changes nothing that the board has. `copy` is the name of a temporary copy of `agent`. A squad without a board has nothing to do here. */
+  join(agent?: string, copy?: string): void {
     for (const [name, { role, description }] of Object.entries(this.#file.squad.agents)) this.#file.roster?.join(name, role, description)
+    if (agent === undefined || copy === undefined) return
+    const { role } = this.#file.member(agent, copy)
+    this.#file.roster?.join(copy, role, this.#file.agent(agent).description)
   }
 
   /** Checks apm, connects the accounts, installs the packages, joins the board, starts one process for each agent and waits for all of them. Returns 1 when one of them failed. */

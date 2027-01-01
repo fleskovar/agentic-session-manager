@@ -3,7 +3,7 @@ import type { Plugin } from '@opencode/plugin'
 import { GuardrailEngine } from '../application/guardrail-engine.ts'
 import { PermissionGate } from '../application/permission-gate.ts'
 import type { PluginSettings } from '../application/session.ts'
-import { TicketDeclaration } from '../application/ticket-declaration.ts'
+import { CONTINUE_REQUEST, PARK_REQUEST, TicketDeclaration } from '../application/ticket-declaration.ts'
 import { PERMISSION_MODES } from '../domain/control.ts'
 import type { CompletedTicket } from '../domain/declaration.ts'
 import { ALLOW, isBlocked, type GuardrailResult } from '../domain/guardrail.ts'
@@ -33,8 +33,11 @@ export function createPlugin({ engineFolder, project, synopsisModel, approvalMod
       const requests = new Map<string, string[]>()
       /** The tool calls that run now. The permission hook does not get the input of a tool. */
       const toolCalls = new Map<string, ToolCall>()
-      await session.hook('prompt', ({ sessionID, prompt }) => {
-        requests.set(sessionID, [...(requests.get(sessionID) ?? []), prompt.text.slice(0, MAX_REQUEST_LENGTH)])
+      await session.hook('prompt', async ({ sessionID, prompt }) => {
+        const earlier = requests.get(sessionID)
+        requests.set(sessionID, [...(earlier ?? []), prompt.text.slice(0, MAX_REQUEST_LENGTH)])
+        const isFromPerson = earlier !== undefined && ![PARK_REQUEST, CONTINUE_REQUEST].includes(prompt.text)
+        if (isFromPerson && await mainConversation(sessionID) === sessionID) activity.addMessage(prompt.text)
       })
       let agentsReady: Promise<void> | undefined
       await tool.hook('execute.before', async ({ messageID, id, tool, input }) => {
@@ -73,6 +76,7 @@ export function createPlugin({ engineFolder, project, synopsisModel, approvalMod
       const writer = new SynopsisWriter(new TextModel(synopsisModel, experimental.generate.text))
       void recordUsage()
       void recordTitles()
+      void recordTexts()
 
       if (declaration) {
         await tool.transform((tools) => {
@@ -106,6 +110,17 @@ export function createPlugin({ engineFolder, project, synopsisModel, approvalMod
               return { content: 'The request is recorded. Stop now.' }
             },
           })
+          tools.add({
+            name: 'park_ticket',
+            description: 'Declare that you stopped at a clean point and did not complete the ticket. Call it only after a person asked you to park the ticket. After the call, stop.',
+            input: { type: 'object', properties: { note: { type: 'string', description: 'The handover note for the agent that continues: what is done, what is open, what you found, and the next step.' } }, required: ['note'] },
+            options: { codemode: false },
+            execute: async (input, { sessionID }) => {
+              await requireMainAgent(sessionID)
+              declaration.park(String((input as { note: unknown }).note))
+              return { content: 'The note is recorded. Stop now.' }
+            },
+          })
         })
       }
 
@@ -132,12 +147,14 @@ export function createPlugin({ engineFolder, project, synopsisModel, approvalMod
       })
 
       await tool.hook('execute.before', async (call) => {
+        const { target } = activity.startToolCall(`${call.messageID} ${call.id}`, call.tool, call.input)
+        logWork(`${call.tool} ${target}`)
         const result = await engine.beforeTool(call.tool, call.input)
         if (isBlocked(result)) throw new Error(result.reason)
       })
 
       await tool.hook('execute.after', async (call) => {
-        activity.addToolCall(call.tool, call.input)
+        activity.endToolCall(`${call.messageID} ${call.id}`, call.tool, call.input)
         if (call.status === 'completed') log.addToolCall(await mainConversation(call.sessionID), { tool: call.tool, input: call.input, result: call.result })
         const result = await engine.afterTool(call.tool, call.input)
         if (!isBlocked(result)) return
@@ -173,11 +190,11 @@ export function createPlugin({ engineFolder, project, synopsisModel, approvalMod
 
       /** A block gives the agent its next message. */
       async function endOfTurn(sessionID: string): Promise<GuardrailResult> {
-        if (declaration?.isHelpRequest()) return ALLOW
         // After too many blocks, the agent writes its last report. The worker does not need a result then.
         const reminder = engine.isReporting(sessionID) ? undefined : declaration?.next()
         if (reminder && isBlocked(reminder)) return reminder
-        const decision = await engine.stop(sessionID)
+        if (declaration?.isPaused()) return ALLOW
+        const decision = await activity.whileChecking(() => engine.stop(sessionID))
         if (isBlocked(decision)) declaration?.reopen()
         return decision
       }
@@ -199,6 +216,22 @@ export function createPlugin({ engineFolder, project, synopsisModel, approvalMod
           const { cost, tokens } = data
           activity.setUsage(data.sessionID, { cost, input: tokens.input, output: tokens.output, reasoning: tokens.reasoning, cacheRead: tokens.cache.read, cacheWrite: tokens.cache.write })
         }
+      }
+
+      /** A person wants to see the last message while the agent works. */
+      async function recordTexts(): Promise<void> {
+        for await (const { type, data } of event.subscribe({ types: ['session.text.ended'] })) {
+          if (type !== 'session.text.ended' || data.text.trim() === '') continue
+          const { parentID } = await session.get({ sessionID: data.sessionID })
+          if (parentID) continue
+          activity.setReport(data.text.trim())
+          logWork(data.text.trim())
+        }
+      }
+
+      /** For the log of a worker. In a session with a person, the interface of OpenCode uses the terminal. */
+      function logWork(text: string): void {
+        if (hasTicket) console.error(`[agent] ${text}`)
       }
 
       /** A session that a person stops has no answer, so the title must be in the log before. */

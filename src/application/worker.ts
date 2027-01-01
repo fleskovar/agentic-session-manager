@@ -3,18 +3,33 @@ import type { Autonomy, ControlSettings } from '../domain/control.ts'
 import type { GuardrailSettings } from '../domain/guardrail.ts'
 import type { PermissionRule, SessionOverrides, SessionResult, SessionType } from '../domain/session.ts'
 import { SessionControl } from '../domain/session-control.ts'
-import type { FailureAction, Ticket, TicketBranch, TicketProvider } from '../domain/ticket.ts'
+import { SessionModels } from '../domain/session-models.ts'
+import type { AttemptResult, SavedWork } from '../domain/attempt.ts'
+import type { FailureAction, StartState, Ticket, TicketBranch, TicketProvider, WaitReason } from '../domain/ticket.ts'
 import { UserError } from '../domain/user-error.ts'
 import type { Escalation, WorkerConfig } from '../domain/worker.ts'
+import type { StopMode } from '../domain/worker-command.ts'
 import type { ConversationIndex } from '../infrastructure/conversation-index.ts'
 import { GuardrailCatalog } from '../infrastructure/guardrails/guardrail-catalog.ts'
-import { Repository, type StartState } from '../infrastructure/repository.ts'
+import { NO_ACTIVITY } from '../infrastructure/opencode/activity.ts'
+import { Repository } from '../infrastructure/repository.ts'
+import { RunFolder } from '../infrastructure/run-folder.ts'
+import { TicketHistory } from '../infrastructure/ticket-history.ts'
 import { Provider } from '../infrastructure/tickets/provider.ts'
+import { RunRecovery } from './run-recovery.ts'
 import { runSession, runSetupCommands } from './session.ts'
+import type { WorkerControl } from './worker-control.ts'
 
 const PROVIDER_ATTEMPTS = 3
 const PROVIDER_RETRY_MS = 2000
 const INTERRUPTED = 'A person or the system stopped the worker.'
+const STOPPED = 'A person stopped the worker before the agent started.'
+
+const EARLIER_WORK = `
+
+## Earlier work on this ticket
+
+An earlier agent started this ticket and did not complete it. Continue from its work, and check it before you use it.`
 
 /** A push needs a rule in the session type that names it. */
 const NO_PUSH: PermissionRule = { action: 'shell', resource: 'git push*', effect: 'deny' }
@@ -58,12 +73,17 @@ export interface WorkerOptions {
   control: ControlSettings
   tools: Record<string, string>
   index: ConversationIndex
+  /** The connection with the cockpit. */
+  run: WorkerControl
 }
 
 /** Why the agent did not complete a ticket. */
 abstract class Unfinished {
   readonly message: string
   abstract readonly action: FailureAction
+  /** For the history. */
+  abstract readonly result: AttemptResult
+  readonly reason?: WaitReason
   /** The worker stops with this exit code. Without it, the worker continues with the next ticket. */
   readonly exitCode?: number
 
@@ -80,6 +100,7 @@ abstract class Unfinished {
 /** The ticket needs a different agent or a person. */
 class Escalate extends Unfinished {
   readonly action = 'escalate'
+  readonly result = 'escalated'
 
   override nextOwner(escalation: Escalation | undefined): Escalation | undefined {
     return escalation
@@ -89,11 +110,29 @@ class Escalate extends Unfinished {
 /** The agent works alone and cannot do the ticket. A different agent must not get it. */
 class WaitForPerson extends Unfinished {
   readonly action = 'escalate'
+  readonly result = 'escalated'
+}
+
+/** A person parked or killed the ticket. It waits for that person, and the worker stops. */
+class Pause extends Unfinished {
+  readonly action = 'escalate'
+  readonly result: AttemptResult
+  override readonly reason = 'paused'
+  override readonly exitCode = 0
+  /** The handover note of the agent. */
+  readonly note?: string
+
+  constructor(result: 'parked' | 'killed', note?: string) {
+    super(result === 'killed' ? 'A person stopped the agent immediately.' : ['A person parked this ticket.', note ? `Handover note:\n\n${note}` : 'The agent wrote no handover note.'].join('\n\n'))
+    this.result = result
+    this.note = note
+  }
 }
 
 /** The ticket is not the cause, so it goes back to the queue. The next ticket would probably have the same problem. */
 class Retry extends Unfinished {
   readonly action = 'retry'
+  readonly result = 'returned'
   override readonly exitCode: number
 
   constructor(message: string, exitCode: number) {
@@ -112,6 +151,9 @@ interface TicketOutcome {
   conversations: string[]
 }
 
+/** The outcome of a ticket without a session. */
+const NO_SESSION = { report: '', conversations: [] }
+
 interface SessionSetup {
   sessionType: SessionType
   guardrails: GuardrailSettings[]
@@ -119,6 +161,7 @@ interface SessionSetup {
 
 interface StopSignals {
   isInterrupted: boolean
+  stopMode?: StopMode
   isLate: boolean
 }
 
@@ -130,6 +173,8 @@ export class Worker {
   readonly #prepare: (ticket: Ticket) => SessionSetup
   readonly #provider: Provider
   readonly #repository: Repository
+  readonly #run: WorkerControl
+  readonly #history: TicketHistory
   readonly #interrupt = new AbortController()
   /** In US dollars, for all sessions of this run. */
   #cost = 0
@@ -140,11 +185,17 @@ export class Worker {
     // Read all files now, so that a ticket cannot change the rules of the next ticket.
     this.#prepare = prepareSessions(options)
     this.#repository = new Repository(options.project)
-    this.#provider = new Provider(options.boardFolder, options.worker)
+    this.#run = options.run
+    this.#history = new TicketHistory(options.boardFolder)
+    const { identity, provider } = options.worker
+    const queue = { folder: options.boardFolder, board: process.env.LPM_BOARD_PATH, identity, provider }
+    this.#provider = new Provider(queue)
+    this.#run.describe({ queue })
   }
 
   /** Does tickets until there is no ticket for `idle_timeout`, or until a signal. Returns the exit code. */
   async run(): Promise<number> {
+    await this.#recoverCrashes()
     this.#repository.requireClean()
     const onSignal = () => {
       if (!this.#interrupt.signal.aborted) log('Stopping. The worker saves the changes first.')
@@ -158,10 +209,22 @@ export class Worker {
     }
   }
 
+  /** An earlier run in this folder can have a ticket that nobody works on. */
+  async #recoverCrashes(): Promise<void> {
+    const { boardFolder, project } = this.#options
+    for (const folder of RunFolder.all(boardFolder)) {
+      const { id, exit_code, ticket, folder: workspace } = folder.read()
+      if (workspace !== project || exit_code !== undefined || id === this.#run.run.id || folder.isAlive()) continue
+      if (ticket) log(`${ticket.id}: the earlier run stopped without a result. The worker saves its changes and returns the ticket to the queue.`)
+      await callUntilDone('fail', () => new RunRecovery(boardFolder).recover(folder, 'returned'))
+    }
+  }
+
   async #doTickets(): Promise<number> {
     let idleSince = Date.now()
     let isFirst = true
-    while (!this.#interrupt.signal.aborted) {
+    while (!this.#interrupt.signal.aborted && !this.#run.stopMode) {
+      this.#run.setPhase('waiting')
       const ticket = isFirst ? await firstTicket(this.#provider) : await nextTicket(this.#provider)
       isFirst = false
       if (!ticket) {
@@ -174,6 +237,7 @@ export class Worker {
         continue
       }
       const exitCode = await this.#doTicket(ticket)
+      this.#run.endTicket()
       if (exitCode !== undefined) return exitCode
       if (this.#worker.max_cost !== undefined && this.#cost >= this.#worker.max_cost) {
         log(`The worker stops, because its sessions cost ${this.#cost.toFixed(2)} USD and "max_cost" is ${this.#worker.max_cost}.`)
@@ -187,16 +251,22 @@ export class Worker {
   /** Returns an exit code when the worker must stop. */
   async #doTicket(ticket: Ticket): Promise<number | undefined> {
     log(`${ticket.id}: ${ticket.title}`)
+    const home = this.#repository.state()
+    const started = new Date().toISOString()
+    const attempt = this.#history.attempts().filter((earlier) => earlier.ticket === ticket.id).length + 1
+    this.#run.setPhase('setup')
+    this.#run.startTicket({ id: ticket.id, title: ticket.title, started, attempt, start: home, home, activity: NO_ACTIVITY, changes: [], checks: [] })
+    // The person asked while the provider selected the ticket.
+    if (this.#run.stopMode) return this.#giveBack(ticket, { ...NO_SESSION, start: home }, new Retry(STOPPED, 0))
     if (this.#worker.max_turns !== undefined) {
       if (ticket.turns === undefined) {
-        return this.#giveBack(ticket, { start: this.#repository.state(), report: '', conversations: [] }, new Retry('The worker has "max_turns", but the provider returned a ticket without "turns".', 1))
+        return this.#giveBack(ticket, { ...NO_SESSION, start: home }, new Retry('The worker has "max_turns", but the provider returned a ticket without "turns".', 1))
       }
       if (ticket.turns > this.#worker.max_turns) return this.#askPerson(ticket, ticket.turns - 1)
     }
-    const home = this.#repository.state()
     try {
       const obstacle = ticket.branch && await this.#enterBranch(ticket, ticket.branch)
-      if (obstacle) return await this.#giveBack(ticket, { start: home, report: '', conversations: [] }, obstacle)
+      if (obstacle) return await this.#giveBack(ticket, { ...NO_SESSION, start: home }, obstacle)
       const outcome = await this.#workOn(ticket)
       return outcome.failure ? await this.#giveBack(ticket, outcome, outcome.failure) : await this.#finish(ticket, outcome)
     } finally {
@@ -215,6 +285,7 @@ export class Worker {
     try {
       while (!this.#repository.enter(branch)) {
         if (this.#interrupt.signal.aborted) return new Retry(INTERRUPTED, 0)
+        if (this.#run.stopMode === 'park' || this.#run.stopMode === 'kill') return new Retry(STOPPED, 0)
         const remaining = end - Date.now()
         if (remaining <= 0) return new Retry(`A different worktree uses the branch "${branch.name}". "git worktree list" shows its folder. To release the branch, run "git switch --detach" there.`, 1)
         if (!hasLog) log(`${id}: the worker waits, because a different worktree uses the branch "${branch.name}".`)
@@ -227,44 +298,76 @@ export class Worker {
     }
   }
 
-  /** Waits for `poll_interval`, but not longer than `limit`. A signal ends the pause. */
+  /** Waits for `poll_interval`, but not longer than `limit`. A signal or a stop request ends the pause. */
   async #pause(limit: number): Promise<void> {
-    await sleep(Math.min(this.#worker.poll_interval, limit), undefined, { signal: this.#interrupt.signal }).catch(() => {})
+    // After a request to finish, the worker still waits for the branch of its ticket.
+    const signal = this.#run.stopMode === 'finish' ? this.#interrupt.signal : AbortSignal.any([this.#interrupt.signal, this.#run.stopping])
+    await sleep(Math.min(this.#worker.poll_interval, limit), undefined, { signal }).catch(() => {})
   }
 
   /** Without a next owner, the ticket waits for a person. A different agent would only take another turn. */
   async #askPerson(ticket: Ticket, turns: number): Promise<undefined> {
     const message = `This ticket reached the limit "max_turns" of the worker. Agents took it ${turns} times and did not complete it. A person must decide how to continue. The count starts again when the person clears the flag.`
+    this.#history.record(this.#run.run, { result: 'escalated', message, needs_person: true })
     await callUntilDone(`fail ${ticket.id}`, () => this.#provider.fail({ ticket: ticket.id, message, report: '', conversations: [], action: 'escalate' }))
     log(`${ticket.id}: no session, because the ticket reached "max_turns".`)
   }
 
   async #workOn(ticket: Ticket): Promise<TicketOutcome> {
     const { project, tools, index } = this.#options
-    const timeout = AbortSignal.timeout(this.#worker.ticket_timeout)
+    const timeout = this.#run.timeout(this.#worker.ticket_timeout)
     const signal = AbortSignal.any([this.#interrupt.signal, timeout])
     let start = this.#repository.state()
     // For the setup commands and the guardrails. Only a session of a worker has a ticket.
     process.env.ASM_TICKET = ticket.id
     try {
       const { sessionType, guardrails } = this.#prepare(ticket)
+      this.#run.describe({ model: new SessionModels(sessionType).reference(), session_type: sessionType.reference.toString() })
       runSetupCommands(sessionType.setup, project)
       // A setup command can update the branch, and those commits are not the work of this ticket.
       start = this.#repository.state()
-      const session = await runSession({ project, ticket: ticket.id, prompt: ticket.prompt + WORKER_RULES, tools, index, keepFolder: false, signal, sessionType: { ...sessionType, setup: [] }, guardrails })
+      this.#updateStart(start)
+      const session = await runSession({ observer: this.#run, continueWork: () => this.#continueWork(ticket), project, ticket: ticket.id, prompt: ticket.prompt + WORKER_RULES, tools, index, keepFolder: false, signal, sessionType: { ...sessionType, setup: [] }, guardrails })
       this.#cost += session.cost
+      this.#run.addCost(session.cost, session.hasPrice)
       if (this.#worker.max_cost !== undefined && session.cost === 0) {
         log(`${ticket.id}: the session reported no cost, so "max_cost" cannot limit it. OpenCode possibly has no price for the model.`)
       }
-      return { failure: findFailure(session, sessionType.autonomy, { isInterrupted: this.#interrupt.signal.aborted, isLate: timeout.aborted }), report: reportOf(session), start, conversations: session.conversations }
+      return { failure: findFailure(session, sessionType.autonomy, { isInterrupted: this.#interrupt.signal.aborted, isLate: timeout.aborted, stopMode: this.#run.stopMode }), report: reportOf(session), start, conversations: session.conversations }
     } catch (error) {
       if (!(error instanceof UserError)) log(String(error instanceof Error ? error.stack : error))
       const message = `The session did not start: ${error instanceof Error ? error.message : error}`
-      return { failure: new Retry(message, this.#interrupt.signal.aborted ? 0 : 1), report: '', start, conversations: [] }
+      const failure = this.#run.stopMode === 'kill' ? new Pause('killed') : new Retry(message, this.#interrupt.signal.aborted ? 0 : 1)
+      return { ...NO_SESSION, failure, start }
     }
   }
 
+  #updateStart(start: StartState): void {
+    const { ticket } = this.#run.run
+    if (ticket) this.#run.startTicket({ ...ticket, start })
+  }
+
+  /** Puts the files of a parked, killed or crashed attempt in the folder, and describes them for the prompt. */
+  #continueWork(ticket: Ticket): string {
+    const saved = this.#history.savedWork(ticket.id)
+    if (!saved) return ''
+    const { branch, note } = saved
+    const lines = [EARLIER_WORK]
+    try {
+      const conflicts = branch === undefined ? [] : this.#repository.restore(branch)
+      if (branch !== undefined) lines.push(`The changed files are in the folder again, without a commit. They come from the branch \`${branch}\`. Look at them with \`git status\` and \`git diff HEAD\`.`)
+      if (conflicts.length > 0) lines.push(`These files have conflicts with newer commits. Resolve them first: ${conflicts.join(', ')}.`)
+    } catch (error) {
+      log(`${ticket.id}: ${error instanceof Error ? error.message : error}`)
+      lines.push(`The changed files are not in the folder, because git cannot restore the branch \`${branch}\`.`)
+    }
+    if (note) lines.push(`Handover note of the agent:\n\n${note}`)
+    log(`${ticket.id}: the agent continues earlier work${branch ? ` from ${branch}` : ''}.`)
+    return lines.join('\n\n')
+  }
+
   async #finish(ticket: Ticket, outcome: TicketOutcome): Promise<number | undefined> {
+    this.#run.setPhase('saving')
     const { start, report, conversations } = outcome
     let commit: string | undefined
     if (this.#worker.commit) {
@@ -275,6 +378,7 @@ export class Worker {
         return this.#giveBack(ticket, outcome, new Escalate(message))
       }
     }
+    this.#history.record(this.#run.run, { result: 'done', needs_person: false })
     const hasChanges = this.#worker.commit ? commit !== undefined : this.#repository.changes() !== ''
     await callUntilDone(`complete ${ticket.id}`, () => this.#provider.complete({ ticket: ticket.id, report: hasChanges ? report : `${report}\n\nNo file changed.`, conversations, commit }))
     log(`${ticket.id}: complete${commit ? `, commit ${commit.slice(0, 10)}` : ''}`)
@@ -283,13 +387,26 @@ export class Worker {
     return 0
   }
 
-  async #giveBack(ticket: Ticket, { start, report, conversations }: TicketOutcome, unfinished: Unfinished): Promise<number | undefined> {
-    const { message, action, exitCode } = unfinished
+  async #giveBack(ticket: Ticket, outcome: TicketOutcome, unfinished: Unfinished): Promise<number | undefined> {
+    this.#run.setPhase('saving')
+    const { start, report, conversations } = outcome
+    const { message, action, exitCode, result, reason } = unfinished
+    // The agent could not end its last git command.
+    if (result === 'killed') this.#repository.unlock()
     const branch = this.#repository.saveAndRestore(start, ticket.id, `${ticket.id}: unfinished work`)
+    const escalate = unfinished.nextOwner(this.#worker.escalate)
+    this.#history.record(this.#run.run, { result, message, needs_person: action === 'escalate' && escalate?.kind !== 'agent', saved: this.#savedWork(ticket, unfinished, branch) })
     await callUntilDone(`fail ${ticket.id}`, () =>
-      this.#provider.fail({ ticket: ticket.id, message, report, conversations, branch, action, escalate: unfinished.nextOwner(this.#worker.escalate) }))
+      this.#provider.fail({ ticket: ticket.id, message, report, conversations, branch, action, escalate, reason, to_role: this.#run.run.copy_of !== undefined }))
     log(`${ticket.id}: not complete${branch ? `, changes in ${branch}` : ''}. ${message}`)
     return exitCode
+  }
+
+  /** What the next agent continues. A new agent starts again after an escalation, because the work was possibly wrong. */
+  #savedWork(ticket: Ticket, unfinished: Unfinished, branch: string | undefined): SavedWork | undefined {
+    if (unfinished instanceof Pause) return { branch, note: unfinished.note }
+    const earlier = this.#history.savedWork(ticket.id)
+    return earlier && unfinished.result === 'returned' ? { ...earlier, ...(branch !== undefined && { branch }) } : undefined
   }
 }
 
@@ -324,15 +441,20 @@ function matches(when: Record<string, unknown>, metadata: Record<string, unknown
 }
 
 /** The board shows this text to a person. */
-function reportOf({ declaration, report }: SessionResult): string {
-  if (declaration?.kind !== 'complete') return report
-  const assumptions = declaration.assumptions.map((assumption) => `- ${assumption}`)
-  return [declaration.report, ...(assumptions.length > 0 ? [`Assumptions:\n\n${assumptions.join('\n')}`] : [])].join('\n\n')
+function reportOf({ declaration, report, messages }: SessionResult): string {
+  const assumptions = declaration?.kind === 'complete' ? declaration.assumptions : []
+  return [declaration?.kind === 'complete' ? declaration.report : report, ...listOf('Assumptions', assumptions), ...listOf('Messages from a person', messages)].filter(Boolean).join('\n\n')
 }
 
-function findFailure({ exitCode, failures, declaration }: SessionResult, autonomy: Autonomy, { isInterrupted, isLate }: StopSignals): Unfinished | undefined {
+function listOf(title: string, entries: readonly string[]): string[] {
+  return entries.length > 0 ? [`${title}:\n\n${entries.map((entry) => `- ${entry}`).join('\n')}`] : []
+}
+
+function findFailure({ exitCode, failures, declaration }: SessionResult, autonomy: Autonomy, { isInterrupted, isLate, stopMode }: StopSignals): Unfinished | undefined {
   // The guardrails allowed this result, and one of them possibly closed the ticket. A stop after that must not discard the work.
   if (declaration?.kind === 'complete' && failures.length === 0) return undefined
+  if (stopMode === 'kill') return new Pause('killed')
+  if (declaration?.kind === 'park') return new Pause('parked', declaration.note)
   if (isInterrupted) return new Retry(INTERRUPTED, 0)
   if (declaration?.kind === 'help') {
     const message = `The agent asked for help: ${declaration.reason}`
@@ -342,6 +464,7 @@ function findFailure({ exitCode, failures, declaration }: SessionResult, autonom
   // For example, the model provider is not available. The ticket is not the cause, so it stays in the queue.
   if (exitCode !== 0) return new Retry(`OpenCode stopped with exit code ${exitCode}.`, 1)
   if (failures.length > 0) return new Escalate(failures.map(({ name, reason }) => `The guardrail "${name}" failed: ${reason}`).join('\n\n'))
+  if (!declaration && stopMode === 'park') return new Pause('parked')
   if (!declaration) return new Escalate('The agent stopped and did not declare a result. Its last message can contain a question.')
   return undefined
 }

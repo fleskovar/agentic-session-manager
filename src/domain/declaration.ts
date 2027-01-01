@@ -12,5 +12,12 @@ export interface HelpRequest {
   reason: string
 }
 
+/** The agent says that it stopped at a clean point, because a person asked for it. */
+export interface ParkedTicket {
+  kind: 'park'
+  /** What is done, what is open, and the next step. */
+  note: string
+}
+
 /** The result that the agent declares for a ticket. */
-export type Declaration = CompletedTicket | HelpRequest
+export type Declaration = CompletedTicket | HelpRequest | ParkedTicket

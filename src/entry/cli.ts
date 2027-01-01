@@ -10,10 +10,13 @@ import { runSession } from '../application/session.ts'
 import { SkillPackage } from '../application/skill-package.ts'
 import { SquadRunner } from '../application/squad-runner.ts'
 import { Worker } from '../application/worker.ts'
+import { WorkerControl } from '../application/worker-control.ts'
 import { createWorktree, findSettings, findWorktree, mainProjectFolder, workspaceFolder } from '../application/worktree.ts'
 import type { Interviewer, Person } from '../domain/interviewer.ts'
 import type { SessionResult, SessionType } from '../domain/session.ts'
+import { SessionModels } from '../domain/session-models.ts'
 import { SessionReference } from '../domain/session-reference.ts'
+import type { SquadMember } from '../domain/squad.ts'
 import type { TeamMember } from '../domain/team.ts'
 import { UserError } from '../domain/user-error.ts'
 import type { WorkerConfig } from '../domain/worker.ts'
@@ -22,6 +25,7 @@ import { GuardrailCatalog } from '../infrastructure/guardrails/guardrail-catalog
 import { ModelAccount } from '../infrastructure/opencode/model-account.ts'
 import { OpenCode } from '../infrastructure/opencode/open-code.ts'
 import { readRecords, recordsFile, statisticsTable } from '../infrastructure/records.ts'
+import { RunFolder } from '../infrastructure/run-folder.ts'
 import { applyOverrides, findProject, listSessionTypes, loadProjectConfig, loadSessionType, lookForProject, parseControl } from '../infrastructure/settings.ts'
 import { Templates } from '../infrastructure/templates.ts'
 import { TEST_COMMAND_QUESTION } from '../infrastructure/test-command-finder.ts'
@@ -230,9 +234,9 @@ async function main(argv: string[]): Promise<number> {
     else await claude[name]()
     return 0
   }
-  if (group === 'run' && command) return startWorker(command, values, terminal)
+  if (group === 'run' && command) return startWorker({ name: command, values, person: terminal })
   if (group === 'session' && command === 'new') {
-    if (values.worker) return startWorker(values.worker, values, terminal, name)
+    if (values.worker) return startWorker({ name: values.worker, values, person: terminal, sessionType: name })
     const control = parseControl({ autonomy: values.autonomy, permission_mode: values['permission-mode'] })
     if (values.prompt !== undefined && control.autonomy === 'ask') throw new UserError('--autonomy ask is not possible with --prompt, because nobody can answer the agent. Start the session without --prompt, or use --autonomy auto.')
     const setup = new ProjectSetup(process.cwd(), interviewer)
@@ -265,11 +269,32 @@ async function main(argv: string[]): Promise<number> {
 
 type Values = ReturnType<typeof parseArguments>['values']
 
-async function startWorker(nameOrFile: string, values: Values, person: Person, sessionTypeName?: string): Promise<number> {
+/** What the command line says about the worker to start. */
+interface WorkerStart {
+  /** A worker file, or <squad>/<agent>. */
+  name: string
+  values: Values
+  person: Person
+  /** Replaces the session type of the worker. */
+  sessionType?: string
+}
+
+function startWorker(start: WorkerStart): Promise<number> {
+  const id = process.env.ASM_RUN
+  if (id === undefined) return runWorker(start)
+  // The program that starts a worker in the background created its run, so the cockpit also shows a failed start.
+  delete process.env.ASM_RUN
+  const run = new WorkerControl(RunFolder.open(mainProjectFolder(findSettings(process.cwd())), id))
+  return run.live(() => runWorker(start, run))
+}
+
+async function runWorker({ name, values, person, sessionType: otherSessionType }: WorkerStart, background?: WorkerControl): Promise<number> {
   if (values.prompt !== undefined || values.keep) throw new UserError('A worker does not support --prompt or --keep.')
   const control = parseControl({ autonomy: values.autonomy, permission_mode: values['permission-mode'] })
   const { project, workspace } = findFolders(values)
-  const worker = loadSquadWorker(project, nameOrFile) ?? loadWorker(project, nameOrFile)
+  const squadWorker = loadSquadWorker(project, name, values.as)
+  if (!squadWorker && values.as !== undefined) throw new UserError('Use --as only with an agent of a squad: asm run <squad>/<agent> --as <name>')
+  const worker = squadWorker?.worker ?? loadWorker(project, name)
   // The agent can call lpm in its session. These calls must have its identity, not the identity of the person.
   process.env.LPM_USER = worker.identity
   // Git uses this name for each commit, so that a review can find who wrote it.
@@ -278,7 +303,7 @@ async function startWorker(nameOrFile: string, values: Values, person: Person, s
     disable: [...worker.guardrails.disable, ...values['guardrails-disable']],
     enable: [...worker.guardrails.enable, ...values['guardrails-enable']],
   }
-  const sessionType = loadChangedType(project, sessionTypeName ?? worker.session_type, values)
+  const sessionType = loadChangedType(project, otherSessionType ?? worker.session_type, values)
   const boardFolder = mainProjectFolder(project)
   new BoardLocation(boardFolder, worker.board ?? sessionType.board).share()
   await AgentPackage.prepare([sessionType, ...worker.route.map(({ set }) => ({ ...sessionType, ...set }))], person)
@@ -288,7 +313,13 @@ async function startWorker(nameOrFile: string, values: Values, person: Person, s
   const config = loadProjectConfig(project)
   const changedWorker = { ...worker, guardrails }
   await new GuardrailPackages(GuardrailPackages.guardrailsOf(project, sessionType, changedWorker), config, workspace, person).prepare()
-  return new Worker({
+  const run = background ?? new WorkerControl(RunFolder.create(boardFolder, {
+    ...(squadWorker?.member ?? { agent: basename(name, '.yml') }),
+    session_type: sessionType.reference.toString(),
+    model: new SessionModels(sessionType).reference(),
+    folder: workspace,
+  }))
+  const work = () => new Worker({
     project: workspace,
     settingsFolder: project,
     boardFolder,
@@ -297,7 +328,9 @@ async function startWorker(nameOrFile: string, values: Values, person: Person, s
     control,
     tools: config.tools,
     index: conversationIndex(project),
+    run,
   }).run()
+  return background ? work() : run.live(work)
 }
 
 /** All worktrees use the index of the main checkout, because a worktree can go away. */
@@ -305,13 +338,19 @@ function conversationIndex(project: string): ConversationIndex {
   return new ConversationIndex(lookForProject(mainProjectFolder(project)) ?? project)
 }
 
+/** An agent of a squad, with its settings. */
+interface SquadWorker {
+  worker: WorkerConfig
+  member: SquadMember
+}
+
 /** `text` is <squad>/<agent>. For the name or the path of a worker file, this function returns nothing. */
-function loadSquadWorker(project: string, text: string): WorkerConfig | undefined {
+function loadSquadWorker(project: string, text: string, copy?: string): SquadWorker | undefined {
   const [, squad, agent] = /^([^/]+)\/([^/]+)$/.exec(text) ?? []
   if (!squad || !agent || existsSync(text)) return undefined
   const file = new SquadFile(project, squad, mainProjectFolder(project))
-  new SquadRunner(file).join()
-  return file.worker(agent)
+  new SquadRunner(file).join(agent, copy)
+  return { worker: file.worker(agent, copy), member: file.member(agent, copy) }
 }
 
 interface Folders {
@@ -352,6 +391,7 @@ function parseArguments(argv: string[]) {
         'permission-mode': { type: 'string' },
         keep: { type: 'boolean', default: false },
         worktree: { type: 'string' },
+        as: { type: 'string' },
         'no-link': { type: 'boolean', default: false },
         person: { type: 'string' },
         board: { type: 'string' },

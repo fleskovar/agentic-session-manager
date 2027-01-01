@@ -33,6 +33,7 @@ export type FakeModel = {
  * the assumptions. A prompt "EXECUTE <code>" gets one call of the tool execute, which can call MCP servers. The synopsis of a conversation is "Synopsis by <model>". The server refuses the synopsis of a
  * conversation that contains REFUSE-SYNOPSIS. In a path, SESSION is the folder of the session. The title of a conversation that contains SLOW-TITLE takes 2 seconds.
  * The synopsis of a conversation that contains SLOW-SYNOPSIS takes 5 seconds.
+ * A request to park the ticket gets one call of park_ticket with the note "HANDOVER-NOTE".
  * It judges a tool call by a word in the call: JUDGE-NO refuses it, JUDGE-UNCLEAR gets no clear answer, JUDGE-FAIL gets an
  * error. It allows each other call.
  */
@@ -98,7 +99,7 @@ function judgement(call: string): string {
 
 type ToolCall = { name: string; arguments: string }
 
-const DECLARATIONS = ['complete_ticket', 'ask_for_help']
+const DECLARATIONS = ['complete_ticket', 'ask_for_help', 'park_ticket']
 
 /** A text, or one call of a tool. */
 function nextAnswer({ messages, tools = [] }: ChatRequest, action?: string, value?: string): string | ToolCall {
@@ -108,6 +109,7 @@ function nextAnswer({ messages, tools = [] }: ChatRequest, action?: string, valu
   const hasAnswered = messages.some(({ role, content }) => role === 'assistant' && question !== undefined && JSON.stringify(content)?.includes(question))
   if (question && !(once && hasAnswered)) return question
   if (value) return toolCall(action, value)
+  if (messages.at(-1)?.role === 'user' && texts.at(-1)?.includes('asks you to park this ticket')) return { name: 'park_ticket', arguments: JSON.stringify({ note: 'HANDOVER-NOTE' }) }
   const lastCall = messages.at(-1)?.role === 'tool' ? messages.findLast(({ tool_calls }) => tool_calls)?.tool_calls?.at(-1)?.function.name : undefined
   if (!tools.some(({ function: { name } }) => name === 'complete_ticket') || DECLARATIONS.includes(lastCall ?? '')) return 'done'
   return { name: 'complete_ticket', arguments: JSON.stringify({ report: 'done', assumptions: question ? [`Answer to: ${question}`] : [] }) }

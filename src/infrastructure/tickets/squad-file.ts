@@ -2,7 +2,7 @@ import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
 import type { SessionType } from '../../domain/session.ts'
-import type { Squad, SquadAgent } from '../../domain/squad.ts'
+import type { Squad, SquadAgent, SquadMember } from '../../domain/squad.ts'
 import { UserError } from '../../domain/user-error.ts'
 import type { WorkerConfig } from '../../domain/worker.ts'
 import { duration } from '../duration.ts'
@@ -63,8 +63,8 @@ export class SquadFile {
     for (const [agent, settings] of Object.entries(this.squad.agents)) this.#check(agent, settings)
   }
 
-  /** The settings for the worker of this agent, with the ids of the board. A squad with a board must join it first. */
-  worker(agent: string): WorkerConfig {
+  /** The settings for the worker of this agent, with the ids of the board. A squad with a board must join it first. `copy` is the name of a temporary copy of the agent. */
+  worker(agent: string, copy?: string): WorkerConfig {
     const { role, description, escalate, ...settings } = this.agent(agent)
     const isAgent = escalate !== undefined && Object.hasOwn(this.squad.agents, escalate)
     return {
@@ -72,9 +72,18 @@ export class SquadFile {
       autonomy: settings.autonomy ?? this.squad.autonomy,
       permission_mode: settings.permission_mode ?? this.squad.permission_mode,
       board: this.squad.board,
-      identity: this.#idOf(agent),
+      identity: this.#idOf(copy ?? agent),
       escalate: escalate === undefined ? undefined : { to: this.#idOf(escalate), kind: isAgent ? 'agent' : 'person', support_ticket: isAgent },
     }
+  }
+
+  /** Only an agent with a role can have a copy, because a copy gets the tickets of the role. */
+  member(agent: string, copy?: string): SquadMember {
+    const { role } = this.agent(agent)
+    if (copy === undefined) return { squad: this.squad.name, agent, role }
+    if (role === undefined) throw new UserError(`The agent "${agent}" has no role, so a copy would get no ticket. Write the key "role" in ${this.#file}.`)
+    if (Object.hasOwn(this.squad.agents, copy)) throw new UserError(`"${copy}" is an agent of the squad "${this.squad.name}". Use a different name for the copy.`)
+    return { squad: this.squad.name, agent: copy, role, copy_of: agent }
   }
 
   agent(name: string): SquadAgent {

@@ -1,8 +1,9 @@
 import { spawnSync } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import type { TicketBranch } from '../domain/ticket.ts'
+import type { StartState, TicketBranch } from '../domain/ticket.ts'
 import { UserError } from '../domain/user-error.ts'
+import type { ChangedFile } from '../domain/worker-run.ts'
 
 /** The lpm provider changes the board while the agent works, so the board is not a part of the ticket. */
 const WORK = ['--', ':/', ':(exclude,glob)**/.lpm', ':(exclude,glob)**/.lpm/**']
@@ -11,12 +12,6 @@ const WORK = ['--', ':/', ':(exclude,glob)**/.lpm', ':(exclude,glob)**/.lpm/**']
 const HIDDEN = '# Added by asm'
 
 const ENTER_ATTEMPTS = 3
-
-/** The state of the project before a ticket. */
-export interface StartState {
-  commit: string
-  branch?: string
-}
 
 export class Repository {
   readonly #folder: string
@@ -111,6 +106,29 @@ export class Repository {
     if (start.branch) this.#git('branch', '--force', start.branch, start.commit)
     this.goTo(start)
     return branch
+  }
+
+  /** Puts the saved changes of a branch in the folder, without a commit. Returns the files with conflicts. */
+  restore(branch: string): string[] {
+    const { status, stdout, stderr } = this.#try('merge', '--squash', '--quiet', branch)
+    const conflicts = this.#conflicts()
+    if (status !== 0 && conflicts.length === 0) throw new Error(`Git cannot restore the changes of the branch "${branch}":\n${(stderr + stdout).trim()}`)
+    return conflicts
+  }
+
+  /** All changes since the start, also the ones in the commits of the agent. It waits for no lock of git, because the agent can use git now. */
+  changedFiles({ commit }: StartState): ChangedFile[] {
+    const diff = (format: string) => this.#git('--no-optional-locks', 'diff', format, '--no-renames', commit, ...WORK).split('\n').filter(Boolean).map((line) => line.split('\t'))
+    const statuses = new Map(diff('--name-status').map(([status = '', path = '']) => [path, status]))
+    const tracked = diff('--numstat').map(([added, deleted, path = '']) => ({ path, status: statuses.get(path) ?? 'M', added: Number(added) || 0, deleted: Number(deleted) || 0 }))
+    const root = this.#git('rev-parse', '--show-toplevel')
+    const untracked = this.#git('ls-files', '--others', '--exclude-standard', '--full-name', ...WORK).split('\n').filter((path) => path !== '' && existsSync(join(root, path)))
+    return [...tracked, ...untracked.map((path) => ({ path, status: 'A', added: readFileSync(join(root, path), 'utf8').split('\n').length - 1, deleted: 0 }))]
+  }
+
+  /** Removes the lock of a git command that was killed. Call it only when no other program uses this checkout. */
+  unlock(): void {
+    rmSync(this.#git('rev-parse', '--path-format=absolute', '--git-path', 'index.lock'), { force: true })
   }
 
   /** True if a commit of a branch, or the index, has or had this file. */

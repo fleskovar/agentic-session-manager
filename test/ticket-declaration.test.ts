@@ -32,9 +32,9 @@ test('W12: a request for help replaces an earlier result', () => {
   const folder = createFolder({})
   const declaration = new TicketDeclaration(folder)
   declaration.complete('Done.', [])
-  assert.equal(declaration.isHelpRequest(), false)
+  assert.equal(declaration.isPaused(), false)
   declaration.requestHelp('Which database?')
-  assert.equal(declaration.isHelpRequest(), true)
+  assert.equal(declaration.isPaused(), true)
   assert.deepEqual(TicketDeclaration.read(folder), { kind: 'help', reason: 'Which database?' })
 })
 

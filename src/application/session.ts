@@ -7,10 +7,11 @@ import type { Declaration } from '../domain/declaration.ts'
 import type { EngineOutcome, GuardrailFailure, GuardrailSettings } from '../domain/guardrail.ts'
 import { SessionControl } from '../domain/session-control.ts'
 import { SessionModels, type AgentSettings } from '../domain/session-models.ts'
-import type { PermissionRule, SessionResult, SessionType } from '../domain/session.ts'
+import type { Activity, PermissionRule, SessionResult, SessionType } from '../domain/session.ts'
 import { UserError } from '../domain/user-error.ts'
 import type { ConversationIndex } from '../infrastructure/conversation-index.ts'
-import { readActivity, totalUsage } from '../infrastructure/opencode/activity.ts'
+import { hasPrice, readActivity, totalUsage } from '../infrastructure/opencode/activity.ts'
+import type { AgentConversation } from '../infrastructure/opencode/agent-conversation.ts'
 import { toOpenCodeAgent } from '../infrastructure/opencode/agent-file.ts'
 import { ConversationLog } from '../infrastructure/opencode/conversation-log.ts'
 import { OpenCode, type SessionStart } from '../infrastructure/opencode/open-code.ts'
@@ -38,6 +39,31 @@ export interface SessionOptions {
   ticket?: string
   /** Stops the agent of a ticket when it aborts. */
   signal?: AbortSignal
+  /** Only for a ticket. */
+  observer?: SessionObserver
+  /**
+   * Puts earlier work in the project folder and returns a text about it for the prompt. It runs after the guardrails
+   * recorded their first state, so that they also check the earlier work.
+   */
+  continueWork?: () => string
+}
+
+/** The parts of a session that a person can control while the agent works. */
+export interface LiveSession {
+  conversation: AgentConversation
+  declaration: TicketDeclaration
+  readActivity: () => Activity
+  readOutcome: () => EngineOutcome
+}
+
+/** Gets the live session of a ticket. */
+export interface SessionObserver {
+  /** The agent works now. */
+  started(session: LiveSession): void
+  /** The agent has no more work. Returns true when it got new work, so that the session continues. The signal ends the wait for a person. */
+  continues(signal?: AbortSignal): Promise<boolean>
+  /** The session does not exist after this. */
+  ended(): void
 }
 
 /** What the plugin in the OpenCode process needs. */
@@ -55,7 +81,7 @@ export interface PluginSettings {
   gate: GateSettings
 }
 
-export async function runSession({ project, sessionType: selectedType, guardrails, tools, index, prompt, keepFolder, ticket, signal }: SessionOptions): Promise<SessionResult> {
+export async function runSession({ project, sessionType: selectedType, guardrails, tools, index, prompt, keepFolder, ticket, signal, observer, continueWork }: SessionOptions): Promise<SessionResult> {
   const audience = audienceOf({ prompt, ticket })
   const control = new SessionControl(selectedType, audience)
   control.check()
@@ -79,7 +105,9 @@ export async function runSession({ project, sessionType: selectedType, guardrail
     writePlugins(configFolder, plugin, sessionType)
     await OpenCode.prepareDatabase()
     const start = { project, sessionType, configFolder }
-    const exitCode = ticket === undefined || prompt === undefined ? await OpenCode.run(start, prompt) : await doTicket(start, prompt, signal)
+    const exitCode = ticket === undefined || prompt === undefined
+      ? await OpenCode.run(start, prompt)
+      : await doTicket(start, prompt + (continueWork?.() ?? ''), (conversation) => ({ conversation, declaration: new TicketDeclaration(folder), readActivity: () => readActivity(folder), readOutcome: () => readOutcome(engineFolder) }), { signal, observer })
     const outcome = readOutcome(engineFolder)
     const declaration = TicketDeclaration.read(folder)
     const failures = guardrailFailures(outcome, guardrails, { exitCode, isUnattended: prompt !== undefined, declaration })
@@ -98,18 +126,22 @@ export async function runSession({ project, sessionType: selectedType, guardrail
     } catch (error) {
       console.error(`Warning: cannot add the session to the index of the conversations. ${error instanceof Error ? error.message : error}`)
     }
-    return { exitCode, failures, declaration, report: activity.report, cost: totalUsage(activity, 'cost'), conversations: conversations.map(({ id }) => id) }
+    return { exitCode, failures, declaration, report: activity.report, cost: totalUsage(activity, 'cost'), hasPrice: hasPrice(activity), messages: activity.messages, conversations: conversations.map(({ id }) => id) }
   } finally {
     if (keepFolder) console.error(`Session folder: ${folder}`)
     else rmSync(folder, { recursive: true, force: true })
   }
 }
 
-async function doTicket(start: SessionStart, prompt: string, signal?: AbortSignal): Promise<number> {
+async function doTicket(start: SessionStart, prompt: string, describe: (conversation: AgentConversation) => LiveSession, { signal, observer }: Pick<SessionOptions, 'signal' | 'observer'>): Promise<number> {
   const conversation = await OpenCode.serve(start, prompt)
   try {
-    return await conversation.wait(signal)
+    observer?.started(describe(conversation))
+    let exitCode = await conversation.wait(signal)
+    while (!signal?.aborted && await observer?.continues(signal)) exitCode = await conversation.wait(signal)
+    return exitCode
   } finally {
+    observer?.ended()
     await conversation.stop()
   }
 }
@@ -251,8 +283,8 @@ interface EndOfSession {
 
 function guardrailFailures({ checked, failures }: EngineOutcome, guardrails: GuardrailSettings[], { exitCode, isUnattended, declaration }: EndOfSession): GuardrailFailure[] {
   const hasStopGuardrail = guardrails.some(({ hooks }) => hooks.includes('stop'))
-  // The work is not complete after a request for help, so no guardrail checks it.
-  if (!hasStopGuardrail || declaration?.kind === 'help') return []
+  // The work is not complete after a request for help or a handover note, so no guardrail checks it.
+  if (!hasStopGuardrail || (declaration && declaration.kind !== 'complete')) return []
   // The hook that starts these guardrails is experimental. If it does not run, the work is not verified.
   // After a stop, only a declared result needs this check: without one, the exit code already tells that the work is not complete.
   if (isUnattended && !checked && (exitCode === 0 || declaration)) return [{ name: 'agentic-session-manager', reason: 'The session ended, but the guardrails did not check the result.' }]

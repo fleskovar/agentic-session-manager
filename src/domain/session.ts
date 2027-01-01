@@ -80,6 +80,10 @@ export interface SessionResult {
   report: string
   /** In US dollars. It is 0 when OpenCode has no price for the model. */
   cost: number
+  /** False when OpenCode has no price for the model. */
+  hasPrice: boolean
+  /** What a person wrote to the agent during the session. */
+  messages: string[]
   /** The ids of the conversations. */
   conversations: string[]
 }
@@ -94,6 +98,23 @@ export interface Activity {
   agents: Record<string, number>
   /** The last text of the main agent. */
   report: string
+  /** The last tool calls, with the newest at the end. */
+  recent: RecentCall[]
+  /** What a person wrote to the agent during the session. */
+  messages: string[]
+  /** The start of the "stop" guardrails, while they check the work. */
+  checking_since?: string
+}
+
+/** One tool call, for a person who looks at the progress. */
+export interface RecentCall {
+  /** The start, in ISO 8601 format. */
+  time: string
+  tool: string
+  /** The file, the command or the other main input. */
+  target: string
+  /** The time that the call needed. Nothing while it runs. */
+  seconds?: number
 }
 
 export interface Usage {

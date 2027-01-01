@@ -18,6 +18,12 @@ export interface TicketBranch {
   base: string
 }
 
+/** The state of the project before a ticket. */
+export interface StartState {
+  commit: string
+  branch?: string
+}
+
 /** What the worker tells the provider about a ticket. */
 export interface TicketReport {
   ticket: string
@@ -40,7 +46,35 @@ export interface Failure extends TicketReport {
   action: FailureAction
   /** The new owner. An escalation without it waits for any person. */
   escalate?: Escalation
+  /** Why the ticket waits for a person. The default is "help". */
+  reason?: WaitReason
+  /** The agent is temporary, so its role gets a returned ticket. */
+  to_role?: boolean
 }
+
+/** "paused": a person stopped the work, and decides when it continues. */
+export type WaitReason = 'help' | 'paused'
+
+/** Returns a ticket that waits for a person to the queue. */
+export interface TicketRelease {
+  ticket: string
+  /** For the next agent. */
+  message?: string
+}
+
+/** A ticket that an agent did not start. */
+export interface QueuedTicket {
+  id: string
+  title: string
+  /** The agent or the role that gets the ticket, by its name. */
+  assignee?: string
+  state: QueueState
+  /** The tickets that must close first. */
+  blocked_by: string[]
+}
+
+/** "unreleased": a person must first move the ticket to the queue. */
+export type QueueState = 'ready' | 'blocked' | 'unreleased' | 'waits_for_person'
 
 export type FailureAction = 'escalate' | 'retry'
 
@@ -50,4 +84,8 @@ export interface TicketProvider {
   next(): Promise<Ticket | null>
   complete(completion: Completion): Promise<void>
   fail(failure: Failure): Promise<void>
+  /** The tickets in the order in which the agents will probably take them. Optional for a provider command. */
+  list(): Promise<QueuedTicket[]>
+  /** Optional for a provider command. */
+  release(release: TicketRelease): Promise<void>
 }

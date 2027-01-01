@@ -1,6 +1,6 @@
 import { text } from 'node:stream/consumers'
 import { z } from 'zod'
-import type { Completion, Failure, Ticket, TicketProvider } from '../../domain/ticket.ts'
+import type { Completion, Failure, QueuedTicket, QueueState, Ticket, TicketProvider, TicketRelease } from '../../domain/ticket.ts'
 import { UserError } from '../../domain/user-error.ts'
 import { FeatureBranches } from './feature-branches.ts'
 import { Lpm } from './lpm-program.ts'
@@ -10,6 +10,10 @@ import type { ProviderInput } from './provider.ts'
 const CLAIM_ATTEMPTS = 5
 /** The most tickets that one call of "next_tasks" can return. */
 const QUEUE_LIMIT = 50
+/** The most documents that one call of "list_documents" can return. */
+const DOCUMENT_LIMIT = 500
+/** The id in a line of "lpm queue simulate", for example "  1.   T-6     Title". */
+const SIMULATED_TICKET = /^\s*\d+\.\s+(\S+-\d+)\s/gm
 
 const lpmOptions = z.strictObject({
   /** The status of a ticket that can start. A ticket that returns to the queue gets it. The default is "ready", or the first status of the board. */
@@ -43,9 +47,11 @@ export async function runLpmProvider(operation: string, project: string): Promis
 async function run(board: TicketProvider, operation: string, data: object): Promise<object> {
   // The worker and this provider are two parts of one program, so the types agree.
   if (operation === 'next') return { ticket: await board.next() }
+  if (operation === 'list') return { tickets: await board.list() }
   if (operation === 'complete') await board.complete(data as Completion)
   else if (operation === 'fail') await board.fail(data as Failure)
-  else throw new UserError(`Unknown provider operation: ${operation}. Use next, complete or fail.`)
+  else if (operation === 'release') await board.release(data as TicketRelease)
+  else throw new UserError(`Unknown provider operation: ${operation}. Use next, complete, fail, list or release.`)
   return {}
 }
 
@@ -78,6 +84,12 @@ const boardOverview = z.object({
   statuses: z.array(z.object({ id: z.string(), terminal: z.boolean().default(false), active: z.boolean().default(false), review: z.boolean().default(false) })),
   defaultStatus: z.string(),
 })
+const issueList = z.object({
+  documents: z.array(z.object({
+    id: z.string(), title: z.string(), parentId: z.string().nullable(), status: z.string(), assignee: z.string().nullable(), dependsOn: z.array(z.string()), flag: z.string().nullish(),
+  })),
+})
+const resourceList = z.object({ documents: z.array(z.object({ id: z.string(), title: z.string() })) })
 const brief = z.object({ instructions: z.string() })
 const createdDocument = z.object({ created: z.string() })
 
@@ -126,14 +138,14 @@ class Board implements TicketProvider {
   }
 
   async fail(failure: Failure): Promise<void> {
-    const { ticket, message, report, conversations, branch, action, escalate } = failure
+    const { ticket, message, report, conversations, branch, action, escalate, reason = 'help' } = failure
     const comment = [message, report && `Last message of the agent:\n\n${report}`, branch && `The changes are in the local branch \`${branch}\`.`, conversationLine(conversations)]
     // The session stopped just after a guardrail closed the ticket. With a branch, the changes are not in the closed ticket, so it opens again.
     if (!branch && this.#isClosed(ticket)) return this.#comment(ticket, comment)
     const status = this.#returnStatus(ticket)
     if (action === 'retry') {
       this.#comment(ticket, comment)
-      this.#move(ticket, { status })
+      this.#move(ticket, { status, assignee: failure.to_role ? this.#role() : undefined })
       return
     }
     if (escalate?.support_ticket) {
@@ -150,7 +162,51 @@ class Board implements TicketProvider {
       return
     }
     if (escalate) this.#move(ticket, { assignee: escalate.to })
-    this.#lpm.run(['flag', ticket, '--reason', 'help', '--file', '-', `--author=${this.#agent().title}`], joinParts(comment))
+    this.#lpm.run(['flag', ticket, '--reason', reason, '--file', '-', `--author=${this.#agent().title}`], joinParts(comment))
+  }
+
+  async list(): Promise<QueuedTicket[]> {
+    // ponytail: "list_documents" gives 500 issues at most. Read the board in parts when it has more issues.
+    const all = issueList.parse(this.#lpm.call('list_documents', { kind: 'issue', limit: DOCUMENT_LIMIT })).documents
+    const units = issueList.parse(this.#lpm.call('list_documents', { kind: 'issue', workUnitsOnly: true, limit: DOCUMENT_LIMIT })).documents
+    const names = new Map(resourceList.parse(this.#lpm.call('list_documents', { kind: 'resource', limit: DOCUMENT_LIMIT })).documents.map(({ id, title }) => [id, title]))
+    const overview = this.#overview()
+    const unreleased = this.#unreleasedStatus(overview)
+    const statuses = new Map(overview.statuses.map((status) => [status.id, status]))
+    const byId = new Map(all.map((issue) => [issue.id, issue]))
+    const isOpen = (id: string) => !statuses.get(byId.get(id)?.status ?? '')?.terminal
+    /** An issue also waits for what its parents wait for. */
+    const blockersOf = (id: string | null): string[] => {
+      const issue = id === null ? undefined : byId.get(id)
+      return issue ? [...issue.dependsOn.filter(isOpen), ...blockersOf(issue.parentId)] : []
+    }
+    const order = this.#predictedOrder()
+    const position = ({ id }: { id: string }) => (order.includes(id) ? order.indexOf(id) : order.length)
+    return units
+      .filter(({ status, flag }) => !statuses.get(status)?.terminal && (flag || !statuses.get(status)?.active))
+      .sort((left, right) => position(left) - position(right))
+      .map(({ id, title, status, flag, assignee }) => {
+        const blocked_by = [...new Set(blockersOf(id))]
+        const state: QueueState = flag ? 'waits_for_person' : status === unreleased ? 'unreleased' : blocked_by.length > 0 ? 'blocked' : 'ready'
+        return { id, title, assignee: assignee === null ? undefined : names.get(assignee) ?? assignee, state, blocked_by }
+      })
+  }
+
+  /** The role gets the ticket, because the agent with the ticket possibly does not run again. */
+  async release({ ticket, message }: TicketRelease): Promise<void> {
+    this.#lpm.run(['flag', 'clear', ticket, '--comment', message || 'The work can continue.'])
+    this.#move(ticket, { status: this.#returnStatus(ticket), assignee: this.#role() })
+  }
+
+  // ponytail: this command has no JSON output, so only the ids come from its table. Use the JSON when lpm has it.
+  #predictedOrder(): string[] {
+    return [...this.#lpm.run(['queue', 'simulate', '--team', '--limit', String(DOCUMENT_LIMIT)]).matchAll(SIMULATED_TICKET)].map(([, id = '']) => id)
+  }
+
+  /** The first role of the agent, or the agent when it has no role. */
+  #role(): string {
+    const { id, covers: [role = id] } = this.#agent()
+    return role
   }
 
   /** Returns false when a different worker took the ticket first. */
@@ -217,8 +273,7 @@ class Board implements TicketProvider {
   }
 
   /** The status of a new ticket. A ticket waits there until somebody makes it ready. Without a separate ready status, no ticket waits. */
-  #unreleasedStatus(): string | undefined {
-    const overview = this.#overview()
+  #unreleasedStatus(overview = this.#overview()): string | undefined {
     return overview.defaultStatus === this.#readyStatus(overview) ? undefined : overview.defaultStatus
   }
 
