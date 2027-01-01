@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
@@ -13,8 +13,7 @@ import type { ConversationIndex } from '../infrastructure/conversation-index.ts'
 import { readActivity, totalUsage } from '../infrastructure/opencode/activity.ts'
 import { toOpenCodeAgent } from '../infrastructure/opencode/agent-file.ts'
 import { ConversationLog } from '../infrastructure/opencode/conversation-log.ts'
-import { prepareDatabase } from '../infrastructure/opencode/database.ts'
-import { OpenCode } from '../infrastructure/opencode/open-code.ts'
+import { OpenCode, type SessionStart } from '../infrastructure/opencode/open-code.ts'
 import { saveRecord } from '../infrastructure/records.ts'
 import { BoardIssues } from '../infrastructure/tickets/board-issues.ts'
 import { AgentPackage } from './agent-package.ts'
@@ -22,8 +21,6 @@ import { GuardrailEngine, readOutcome } from './guardrail-engine.ts'
 import type { GateSettings } from './permission-gate.ts'
 import { TicketDeclaration } from './ticket-declaration.ts'
 
-/** OpenCode gets this time to stop its processes before the tool kills it. */
-const STOP_TIME_MS = 10_000
 const PLUGIN_SOURCE = join(import.meta.dirname, '../entry/plugin.ts')
 
 export interface SessionOptions {
@@ -39,7 +36,7 @@ export interface SessionOptions {
   keepFolder: boolean
   /** The id of the ticket. The agent must then declare a result with a tool. */
   ticket?: string
-  /** Stops OpenCode when it aborts. */
+  /** Stops the agent of a ticket when it aborts. */
   signal?: AbortSignal
 }
 
@@ -65,7 +62,7 @@ export async function runSession({ project, sessionType: selectedType, guardrail
   // The last rule that matches decides, so these rules come after those of the session type.
   const sessionType = { ...selectedType, permissions: [...selectedType.permissions, ...control.permissions()] }
   const folder = mkdtempSync(join(tmpdir(), `asm-session-${sessionType.name}-`))
-  const start = new Date()
+  const startTime = new Date()
   try {
     const configFolder = createConfigFolder(folder, project, sessionType, control)
     runSetupCommands(sessionType.setup, project)
@@ -80,15 +77,16 @@ export async function runSession({ project, sessionType: selectedType, guardrail
       gate: { mode: sessionType.permission_mode, isAttended: audience === 'person', rules: [readSkills(configFolder), ...sessionType.permissions] },
     }
     writePlugins(configFolder, plugin, sessionType)
-    await prepareDatabase(OpenCode.path, OpenCode.version)
-    const exitCode = await startOpenCode({ project, sessionType, prompt, configFolder, signal })
+    await OpenCode.prepareDatabase()
+    const start = { project, sessionType, configFolder }
+    const exitCode = ticket === undefined || prompt === undefined ? await OpenCode.run(start, prompt) : await doTicket(start, prompt, signal)
     const outcome = readOutcome(engineFolder)
     const declaration = TicketDeclaration.read(folder)
     const failures = guardrailFailures(outcome, guardrails, { exitCode, isUnattended: prompt !== undefined, declaration })
     const activity = readActivity(folder)
     const conversations = new ConversationLog(folder, project).conversations()
     try {
-      saveRecord({ start, project, sessionType, ticket, exitCode, failures: failures.map(({ name }) => name), outcome, declaration, activity })
+      saveRecord({ start: startTime, project, sessionType, ticket, exitCode, failures: failures.map(({ name }) => name), outcome, declaration, activity })
     } catch (error) {
       // The result of the agent is more important than its record.
       console.error(`Warning: cannot save the record of the session. ${error instanceof Error ? error.message : error}`)
@@ -96,7 +94,7 @@ export async function runSession({ project, sessionType: selectedType, guardrail
     try {
       const board = new BoardIssues()
       const linked = conversations.map((conversation) => ({ ...conversation, issues: [...(ticket ? [ticket] : []), ...board.existing(conversation.issues ?? [])] }))
-      await index.save(linked, sessionType, start)
+      await index.save(linked, sessionType, startTime)
     } catch (error) {
       console.error(`Warning: cannot add the session to the index of the conversations. ${error instanceof Error ? error.message : error}`)
     }
@@ -104,6 +102,15 @@ export async function runSession({ project, sessionType: selectedType, guardrail
   } finally {
     if (keepFolder) console.error(`Session folder: ${folder}`)
     else rmSync(folder, { recursive: true, force: true })
+  }
+}
+
+async function doTicket(start: SessionStart, prompt: string, signal?: AbortSignal): Promise<number> {
+  const conversation = await OpenCode.serve(start, prompt)
+  try {
+    return await conversation.wait(signal)
+  } finally {
+    await conversation.stop()
   }
 }
 
@@ -250,42 +257,4 @@ function guardrailFailures({ checked, failures }: EngineOutcome, guardrails: Gua
   // After a stop, only a declared result needs this check: without one, the exit code already tells that the work is not complete.
   if (isUnattended && !checked && (exitCode === 0 || declaration)) return [{ name: 'agentic-session-manager', reason: 'The session ended, but the guardrails did not check the result.' }]
   return failures
-}
-
-interface StartOptions extends Pick<SessionOptions, 'project' | 'sessionType' | 'prompt' | 'signal'> {
-  configFolder: string
-}
-
-function startOpenCode({ project, sessionType, prompt, configFolder, signal }: StartOptions): Promise<number> {
-  // "--auto" allows each tool call that no rule denies. In the other permission modes, the gate in the plugin decides.
-  const args = prompt === undefined
-    ? ['--standalone']
-    : ['run', '--standalone', ...(sessionType.permission_mode === 'allow_all' ? ['--auto'] : []), '--model', new SessionModels(sessionType).reference(), '--', prompt]
-  const child = spawn(OpenCode.path, args, { cwd: project, env: openCodeEnvironment(sessionType, configFolder), stdio: 'inherit' })
-
-  // The terminal sends Ctrl+C to OpenCode too. This process must stay to delete the session folder.
-  const ignoreInterrupt = () => {}
-  const forwardTermination = () => child.kill('SIGTERM')
-  process.on('SIGINT', ignoreInterrupt).on('SIGTERM', forwardTermination)
-  let killTimer: NodeJS.Timeout | undefined
-  const stop = () => {
-    child.kill('SIGTERM')
-    killTimer = setTimeout(() => child.kill('SIGKILL'), STOP_TIME_MS)
-  }
-  if (signal?.aborted) stop()
-  signal?.addEventListener('abort', stop, { once: true })
-  return new Promise<number>((resolve, reject) => {
-    child.once('error', reject)
-    child.once('exit', (code) => resolve(code ?? 1))
-  }).finally(() => {
-    clearTimeout(killTimer)
-    signal?.removeEventListener('abort', stop)
-    process.off('SIGINT', ignoreInterrupt).off('SIGTERM', forwardTermination)
-  })
-}
-
-function openCodeEnvironment({ project_assets }: SessionType, configFolder: string): NodeJS.ProcessEnv {
-  const { OPENCODE_DISABLE_PROJECT_CONFIG, OPENCODE_DISABLE_CLAUDE_CODE, OPENCODE_CONFIG, OPENCODE_CONFIG_CONTENT, ...inherited } = process.env
-  const isolation = project_assets === 'all' ? {} : { OPENCODE_DISABLE_PROJECT_CONFIG: '1', OPENCODE_DISABLE_CLAUDE_CODE: '1' }
-  return { ...inherited, ...isolation, OPENCODE_CONFIG_DIR: configFolder, OPENCODE_DISABLE_FREE_MODELS: '1' }
 }

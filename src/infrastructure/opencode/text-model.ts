@@ -30,10 +30,14 @@ export class TextModel {
 
   /** `model` has the form provider/model or provider/model#effort. The name of a model can contain "/". */
   constructor(model: string, generate: GenerateText) {
+    this.#model = TextModel.referenceOf(model)
+    this.#generate = generate
+  }
+
+  static referenceOf(model: string): ModelReference {
     const [name = '', variant] = model.split('#')
     const separator = name.indexOf('/')
-    this.#model = { providerID: name.slice(0, separator), id: name.slice(separator + 1), ...(variant ? { variant } : {}) }
-    this.#generate = generate
+    return { providerID: name.slice(0, separator), id: name.slice(separator + 1), ...(variant ? { variant } : {}) }
   }
 
   /** Returns one line, or nothing when the model gives no text. */

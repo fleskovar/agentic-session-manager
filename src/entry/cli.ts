@@ -19,7 +19,6 @@ import { UserError } from '../domain/user-error.ts'
 import type { WorkerConfig } from '../domain/worker.ts'
 import { ConversationIndex } from '../infrastructure/conversation-index.ts'
 import { GuardrailCatalog } from '../infrastructure/guardrails/guardrail-catalog.ts'
-import { prepareDatabase } from '../infrastructure/opencode/database.ts'
 import { ModelAccount } from '../infrastructure/opencode/model-account.ts'
 import { OpenCode } from '../infrastructure/opencode/open-code.ts'
 import { readRecords, recordsFile, statisticsTable } from '../infrastructure/records.ts'
@@ -219,7 +218,7 @@ async function main(argv: string[]): Promise<number> {
   }
   if (group === 'login' && command) {
     if (!terminal.isPresent) throw new UserError('A login needs a terminal.')
-    await prepareDatabase(OpenCode.path, OpenCode.version)
+    await OpenCode.prepareDatabase()
     await ModelAccount.for(command, new OpenCode(process.env)).connect()
     return 0
   }

@@ -71,8 +71,8 @@ The code is TypeScript that Node runs directly, without a build step.
 | 8 | `runSetupCommand` | The `setup` commands run in the project folder |
 | 9 | `startGuardrails` | Each guardrail records the first state |
 | 10 | `writePlugins` | A file of two lines that loads our plugin, and one line for each plugin of the session type |
-| 11 | `prepareDatabase` | The OpenCode database exists (only the first time) |
-| 12 | `startOpenCode` | The agent works |
+| 11 | `OpenCode.prepareDatabase` | The OpenCode database exists (only the first time) |
+| 12 | `OpenCode.run` or `OpenCode.serve` | The agent works. A ticket uses a [private server](#the-private-server-of-a-ticket) |
 | 13 | `readOutcome`, `TicketDeclaration.read`, `readActivity`, `saveRecord`, `ConversationIndex.save` | Result, report, one line in the log and one entry in the conversation index |
 | 14 | `finally` | The tool deletes the temporary folder |
 
@@ -123,7 +123,7 @@ A relative path such as `./package` starts from the folder of the session type. 
 
 ### How the other assets stay hidden
 
-`openCodeEnvironment` sets variables that point OpenCode to our folder and stop the project configuration: `OPENCODE_CONFIG_DIR`, `OPENCODE_DISABLE_PROJECT_CONFIG` and `OPENCODE_DISABLE_CLAUDE_CODE`. These do not hide the skills in `~/.agents/skills`, so `openCodeConfig` also adds a policy that permits only the installed skills.
+`OpenCode.run` and `OpenCode.serve` set variables that point OpenCode to our folder and stop the project configuration: `OPENCODE_CONFIG_DIR`, `OPENCODE_DISABLE_PROJECT_CONFIG` and `OPENCODE_DISABLE_CLAUDE_CODE`. These do not hide the skills in `~/.agents/skills`, so `openCodeConfig` also adds a policy that permits only the installed skills.
 
 `project_assets` selects the level: `none`, `instructions` (the default, adds only `AGENTS.md` or `CLAUDE.md` of the project) or `all`.
 
@@ -143,6 +143,14 @@ A policy also permits only the providers of the models in `<name>.session.yml` (
 4. `PermissionGate.evaluate` returns the decision. When nobody is present, "ask" becomes a refusal with a reason.
 
 The mode is a field of `PermissionGate`, so `/mode` can change it during the session. Rules in `opencode.json` cannot change during a session. See [Permission modes](features/permission-modes.md).
+
+### The private server of a ticket
+
+For a ticket, `OpenCode.serve` starts `opencode serve` with the environment of the session folder. The server listens only on `127.0.0.1`, and a request without its random password gets the status 401. `AgentConversation` creates the conversation, sends the prompt and waits until the agent has no more work. Another process of `asm` can thus send the agent a message, or show the conversation to a person.
+
+- The server stays active during the hook `idle`, so the reminders and the `stop` guardrails finish before the session ends.
+- `--stdio` ends the server when the worker process ends, also after a crash.
+- Only the classes `OpenCode` and `AgentConversation` start or contact OpenCode. Otherwise nobody can guarantee the skills, the guardrails and the plugins of the session type. `test/open-code.test.ts` checks this.
 
 ## 4. Guardrails
 
@@ -373,7 +381,7 @@ The worker does not know about squads. Each agent is an independent process: one
 | Add a built-in guardrail | A class with the parent `BuiltInGuardrail` in `src/infrastructure/guardrails/`, and one line in `registry.ts`. The method `dependencies` names its packages. Give the check and its options a text with `.describe()`, and `npm run docs` adds them to the [guardrail index](guardrails.md) |
 | Support the packages of a different language | A class with the parent `PackageManager` in `src/infrastructure/packages/`, and a key in `GuardrailDependencies` |
 | Support a different board | A new provider command in a worker file or a squad file. The worker does not change |
-| Support a different harness | A replacement for `src/entry/plugin.ts`, for `src/infrastructure/opencode/`, and for `startOpenCode` and `openCodeConfig` |
+| Support a different harness | A replacement for `src/entry/plugin.ts`, for `src/infrastructure/opencode/`, and for `openCodeConfig` |
 | Update OpenCode | `package.json`, then `npm test`. The end-to-end tests start the real program |
 
 **Tests.** `test/fake-model.ts` is a small server that acts as a model. `test/session-project.ts` creates a project that uses it. Thus the tests run the real OpenCode, `apm`, `git` and `lpm`, but no real model.

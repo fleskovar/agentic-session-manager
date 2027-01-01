@@ -3,7 +3,6 @@ import { SessionModels } from '../domain/session-models.ts'
 import type { SessionType } from '../domain/session.ts'
 import { UserError } from '../domain/user-error.ts'
 import type { Route } from '../domain/worker.ts'
-import { prepareDatabase } from '../infrastructure/opencode/database.ts'
 import { ClaudeAccount, ModelAccount } from '../infrastructure/opencode/model-account.ts'
 import { OpenCode } from '../infrastructure/opencode/open-code.ts'
 
@@ -37,7 +36,7 @@ export class ModelAccess {
   /** Leads the person through the login of each missing account. Without a person, it stops with the command that connects the account. */
   async prepare(): Promise<void> {
     if (this.#models.length === 0) return
-    await prepareDatabase(OpenCode.path, OpenCode.version)
+    await OpenCode.prepareDatabase()
     const openCode = new OpenCode(this.#usesSubscription ? ClaudeAccount.withoutApiKey(process.env) : process.env)
     // Both lists take about one second, so OpenCode makes them at the same time.
     await Promise.all([openCode.connectedProviders(), openCode.models()])
