@@ -97,6 +97,7 @@ An agent can push only when its session type allows it.
 | Document | Content |
 | --- | --- |
 | [Quick start](docs/guides/squad-quick-start.md) | Start a session, then a squad that works on a board |
+| [Quick start for the squad template](docs/guides/squad-template-quick-start.md) | Add a squad of 8 agents and a board to a project with one script |
 | [Plan a product](docs/guides/product-planning.md) | Refine an idea, write a PRD and draft the architecture with Claude Fable 5.2 |
 | [Tutorials](docs/guides/tutorials.md) | Use and test each function, step by step |
 | [Features](docs/features/index.md) | Each feature, its behaviour and its limits |
