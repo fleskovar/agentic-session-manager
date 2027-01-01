@@ -79,6 +79,24 @@ describe('a squad in the background', { concurrency: 4, skip: NO_LPM }, () => {
     assert.equal(readFileSync(join(project, '.asm/squads/shop.squad.yml'), 'utf8'), before)
   })
 
+  test('a copy does not take a ticket that names the original agent, but it takes the next ticket of the role', async () => {
+    const { cockpit, project, workerWith, hasCommand, agent, issue } = createSquad(`agents:\n  ada: { role: Builder, session_type: dev, ${TIMES} }\n`, { First: ['Builder', 'sleep 300'] })
+    await cockpit.start('shop', 'ada', NOBODY)
+    await workerWith('ada', hasCommand)
+    const add = (title: string, assignee: string) => runLpm(project, 'new', 'user_story', title, '--parent', 'T-3', '--status', 'ready', '--assignee', assignee)
+    add('Named', 'ada')
+    const { assignee } = issue('T-5')
+    await cockpit.copy('shop', 'ada', NOBODY)
+    await workerWith('ada-2', ({ state }) => state === 'waiting')
+    assert.deepEqual([issue('T-5').status, issue('T-5').assignee], ['ready', assignee])
+
+    add('Of the role', 'Builder')
+    const copy = await workerWith('ada-2', ({ run }) => run?.ticket !== undefined)
+    assert.equal(copy.run?.ticket?.id, 'T-6')
+    assert.deepEqual([issue('T-5').status, issue('T-5').assignee], ['ready', assignee])
+    assert.equal((await agent('squad', 'down', 'shop')).code, 0)
+  })
+
   test('a parked ticket has the flag "paused", no agent takes it, and a resume gives it to the role with the message', async () => {
     const { cockpit, project, shop, workerWith, hasCommand, agent, issue } = createSquad(`agents:\n  ada: { role: Builder, session_type: dev, ${TIMES} }\n  eve: { role: Builder, session_type: dev, ${TIMES} }\n`, { First: ['Builder', 'echo part > part.txt; sleep 3'] })
     await cockpit.start('shop', 'ada', NOBODY)
