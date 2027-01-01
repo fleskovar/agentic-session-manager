@@ -89,7 +89,12 @@ describe('the cockpit', { concurrency: 4 }, () => {
     await cockpit.refreshQueue(undefined)
     assert.ok(existsSync(join(board, 'slow-fail.json')), 'the list came too late for this test')
     assert.equal(await ended, 0)
-    assert.deepEqual(others().needsPerson.map(({ id, reason }) => [id, reason]), [['T-1', 'killed']])
+    const waiting = () => others().needsPerson.map(({ id, reason }) => [id, reason])
+    assert.deepEqual(waiting(), [['T-1', 'killed']])
+    // That overview asked for a new list. With no wait between the two, this one comes while the list loads.
+    assert.deepEqual(waiting(), [['T-1', 'killed']], 'the ticket disappears while the list loads')
+    await cockpit.refreshQueue(undefined)
+    assert.deepEqual(waiting(), [['T-1', 'killed']])
   })
 
   test('without the operation "release", the person must return the ticket, and it still waits', async () => {

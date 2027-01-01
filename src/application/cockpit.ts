@@ -44,6 +44,8 @@ interface QueueAnswer {
   attempts: number
 }
 
+const NO_ANSWER: QueueAnswer = { tickets: [], time: 0, active: [], attempts: 0, isLoading: false }
+
 /** A squad file with the time of its last change. */
 interface LoadedSquad {
   changed: number
@@ -137,10 +139,9 @@ export class Cockpit {
   /** Asks the provider of the squad for the upcoming tickets. */
   async refreshQueue(squad: string | undefined): Promise<void> {
     const time = Date.now()
-    const earlier = this.#queues.get(squad)
-    const progress = { active: this.#activeTickets(), attempts: this.#history.attempts().length }
-    this.#queues.set(squad, { tickets: earlier?.tickets ?? [], problem: earlier?.problem, time: earlier?.time ?? 0, isLoading: true, ...progress })
-    const answer: QueueAnswer = { tickets: [], time, isLoading: false, ...progress }
+    // The earlier answer stays complete until the new one is there.
+    this.#queues.set(squad, { ...(this.#queues.get(squad) ?? NO_ANSWER), isLoading: true })
+    const answer: QueueAnswer = { tickets: [], time, active: this.#activeTickets(), attempts: this.#history.attempts().length, isLoading: false }
     try {
       answer.tickets = await new Provider(this.#accessOf(squad), () => {}).list()
     } catch (error) {
@@ -225,7 +226,7 @@ export class Cockpit {
 
   /** The last answer. An old one starts a new request in the background. */
   #queueOf(squad: string | undefined, runs: SeenRun[], file: SquadFile | undefined): QueueAnswer {
-    const answer = this.#queues.get(squad) ?? { tickets: [], time: 0, isLoading: false, active: [], attempts: 0 }
+    const answer = this.#queues.get(squad) ?? NO_ANSWER
     const hasQueue = file !== undefined || runs.some(({ run }) => run.queue)
     const hasProgress = answer.attempts !== this.#history.attempts().length || answer.active.join() !== this.#activeTickets().join()
     const isOld = hasProgress || Date.now() - answer.time > QUEUE_REFRESH_MS
