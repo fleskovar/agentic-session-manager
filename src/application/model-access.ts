@@ -10,7 +10,7 @@ import { OpenCode } from '../infrastructure/opencode/open-code.ts'
 const LOGIN_HELP: Record<string, string> = {
   anthropic: 'You need an API key. Create one at https://platform.claude.com/settings/keys, then paste it here.',
   [ClaudeAccount.provider]: 'Use your Claude subscription. Claude Code opens the login in your browser.',
-  opencode: 'Select a login method. The models need credit in your OpenCode account.',
+  opencode: 'Select a login method. The paid models need credit in your OpenCode account.',
 }
 
 /** Makes sure that a session can use its models before it starts. */
@@ -40,7 +40,7 @@ export class ModelAccess {
     const openCode = new OpenCode(this.#usesSubscription ? ClaudeAccount.withoutApiKey(process.env) : process.env)
     // Both lists take about one second, so OpenCode makes them at the same time.
     await Promise.all([openCode.connectedProviders(), openCode.models()])
-    for (const model of this.#models) await this.#connect(model, ModelAccount.for(ModelAccess.#providerOf(model), openCode))
+    for (const model of this.#models) await this.#connect(model, openCode)
     for (const model of this.#models) await this.#checkModel(model, openCode)
   }
 
@@ -51,8 +51,11 @@ export class ModelAccess {
     delete process.env.ANTHROPIC_API_KEY
   }
 
-  async #connect(model: string, account: ModelAccount): Promise<void> {
-    if (await account.isConnected()) return
+  async #connect(model: string, openCode: OpenCode): Promise<void> {
+    const account = ModelAccount.for(ModelAccess.#providerOf(model), openCode)
+    // Without an account, OpenCode lists only its free models. For a different provider, the list does not show if the account is missing.
+    const isFree = account.provider === 'opencode' && (await openCode.models()).includes(model)
+    if (isFree || await account.isConnected()) return
     const need = `The model ${model} needs the account "${account.provider}".`
     if (!this.#person.isPresent) throw new UserError(`${need} Connect it in a terminal: asm login ${account.provider}`)
     console.error([`${need} The login starts now.`, LOGIN_HELP[account.provider] ?? []].flat().join('\n'))
@@ -80,7 +83,7 @@ export class ModelAccess {
     // A login clears the list of the models.
     while (!(await openCode.models()).includes(model)) {
       if (!this.#person.isPresent) return console.error(`Warning: ${problem}`)
-      if (await this.#person.confirm(`${problem}\nStart anyway?`)) return
+      if (await this.#person.confirm(`${problem}\nIn the terminal, OpenCode can then use a different model, also a free one.\nStart anyway?`)) return
       if (!await this.#person.confirm(`Log in to "${provider}" with a different account now?`)) {
         throw new UserError(`Nothing started, because the model ${model} is not available. Change the model in the settings, or add credit. Then run the same command again.`)
       }

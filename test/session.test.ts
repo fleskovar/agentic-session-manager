@@ -210,6 +210,14 @@ flavors:
   })
 
   // S8: an agent can select its own model, and the session must not use a different provider for it.
+  test('a session uses a free model of OpenCode, also for a sub-agent', async () => {
+    const { run } = createProject('opencode_agents: { explore: { model: opencode/deepseek-v4.1-flash-free } }\n', 'opencode/big-pickle')
+    const { code, stderr } = await run('DELEGATE explore FREE-TASK')
+    assert.equal(code, 0, stderr)
+    assert.equal(JSON.parse(model.sentText('DELEGATE explore FREE-TASK')).model, 'big-pickle')
+    assert.equal(model.delegatedRequest('FREE-TASK').model, 'deepseek-v4.1-flash-free')
+  })
+
   test('the session configuration permits only the provider of the model', async () => {
     const { temporary, run } = createProject()
     await run('prompt-policy', '--keep')

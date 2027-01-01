@@ -118,7 +118,7 @@ export class OpenCode {
   static #environmentOf({ project_assets }: SessionType, configFolder: string): NodeJS.ProcessEnv {
     const { OPENCODE_DISABLE_PROJECT_CONFIG, OPENCODE_DISABLE_CLAUDE_CODE, OPENCODE_CONFIG, OPENCODE_CONFIG_CONTENT, ...inherited } = process.env
     const isolation = project_assets === 'all' ? {} : { OPENCODE_DISABLE_PROJECT_CONFIG: '1', OPENCODE_DISABLE_CLAUDE_CODE: '1' }
-    return { ...inherited, ...isolation, OPENCODE_CONFIG_DIR: configFolder, OPENCODE_DISABLE_FREE_MODELS: '1' }
+    return { ...inherited, ...isolation, OPENCODE_CONFIG_DIR: configFolder }
   }
 
   /** The providers with an account or an environment variable. An account that needs a new login is not in the list. */
@@ -143,9 +143,7 @@ export class OpenCode {
 
   async #read(...args: string[]): Promise<string> {
     try {
-      // A session does not use the free models, because their providers can keep the code.
-      const env = { ...this.environment, OPENCODE_DISABLE_FREE_MODELS: '1' }
-      const { stdout } = await promisify(execFile)(OpenCode.#path, [...args, '--standalone'], { env, maxBuffer: 64 * 1024 * 1024 })
+      const { stdout } = await promisify(execFile)(OpenCode.#path, [...args, '--standalone'], { env: this.environment, maxBuffer: 64 * 1024 * 1024 })
       return stdout
     } catch (error) {
       throw new UserError(`OpenCode cannot list the accounts and the models.\n${error instanceof Error ? error.message : error}`, { cause: error })

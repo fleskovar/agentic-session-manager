@@ -34,6 +34,8 @@ opencode:
       settings: { baseURL: "${model.url}", apiKey: x }
       models:
         cheap: { name: cheap, limit: { context: 100000, output: 1000 } }
+    # The free models of OpenCode have no account. Here, the fake model gets their requests.
+    opencode: { settings: { baseURL: "${model.url}" } }
 ${settings.replace(/^opencode_agents:.*\n/m, '')}`,
   })
   const git = (...args: string[]) => execFileSync('git', args, { cwd: project, encoding: 'utf8' })

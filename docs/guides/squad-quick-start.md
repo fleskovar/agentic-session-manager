@@ -64,7 +64,7 @@ If an account is missing, the command names it, and the login starts immediately
 
 | Account | Used by | What you do |
 | --- | --- | --- |
-| `opencode` | The developers, and the search sub-agent of all types | Select a login method. The models need OpenCode credit |
+| `opencode` | The developers, and the search sub-agent of all types | Select a login method. The models need OpenCode credit. The [free models](../features/model-accounts.md#free-models) need no account, but some providers keep or use your code |
 | `claude-agent` | The types with Claude Opus | Log in to Claude Code in the browser, with your Claude subscription |
 | `anthropic` | `supervisor` | Paste an Anthropic API key |
 
@@ -598,7 +598,7 @@ A worker does not start with the modes `manual` and `plan`. They are for a sessi
 | Symptom | Cause and solution |
 | --- | --- |
 | `needs the account ... Connect it in a terminal` | The command ran without a terminal, or with `--yes`. Run the command `asm login <provider>` that the message contains. |
-| `does not offer the model` | The account is connected, but its list does not contain the model. Add credit, or correct the name. To use a different account, answer no to `Start anyway?`, and the command offers the login. |
+| `does not offer the model` | The account is connected, but its list does not contain the model. Add credit, or correct the name. If you start anyway, a session in the terminal can use a different model, also a free one. To use a different account, answer no to `Start anyway?`, and the command offers the login. |
 | The session starts, and the model refuses the key | OpenCode accepts a wrong key at the login. Replace it with `asm login <provider>`. |
 | `This needs the program "lpm"` | Run `npm install --global light-plan`. |
 | `There is no light-plan board` | Run `asm lpm init` in the project. |

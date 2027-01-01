@@ -65,6 +65,8 @@ high_intelligence: anthropic/claude-opus-5-6#high
 cheap: anthropic/claude-haiku-5-5
 ```
 
+`asm` also permits the free models of OpenCode. Some of their providers keep or use your code, so read [Free models](docs/features/model-accounts.md#free-models) before you select one.
+
 The [specification](docs/specification.md#4-files) describes all keys. The [guardrail index](docs/guardrails.md) lists the checks that come with the tool.
 
 **Security:** a session type runs commands on your computer. Read a session type from another person before you use it.

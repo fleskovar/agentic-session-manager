@@ -167,7 +167,8 @@ approval_model: cheap         # a model or an alias. The permission mode auto ne
 - **S5.** Each session has a different folder. Two sessions of one project can run at the same time.
 - **S6.** The tool deletes the session folder when the session ends. `--keep` keeps it.
 - **S7.** An invalid file stops the start. The message names the file, the key and the valid values.
-- **S8.** The session uses only the providers that `<name>.session.yml` names, in `model` and in the models of `opencode.agents`. If the model of the session is not available, the session fails. If the model of a sub-agent is not available, its task fails. The tool never selects a different model.
+- **S8.** The session uses only the providers that `<name>.session.yml` names, in `model` and in the models of `opencode.agents`. If the model of a sub-agent is not available, its task fails. If the model of the session is not available, a worker and a session with `--prompt` fail. In the terminal, OpenCode can use a different model of these providers, also a free one. The tool says this and asks before the start. The tool never selects a different model.
+- **S22.** The tool permits the free models of OpenCode, and they need no account. The user decides, and can turn them off with the variable `OPENCODE_DISABLE_FREE_MODELS=1`. The documents name the risk.
 - **S13.** `opencode.agents.<name>.model` selects the model of a sub-agent, in the form `provider/model` or `provider/model#effort`. It has priority over the model in the agent file of a package.
 - **S9.** `--overrides-file` (`-of`) merges a YAML file over the session type. `--guardrails-disable` and `--guardrails-enable` change the guardrails of one session.
 - **S11.** `--prompt <text>` does one task with no person present, then exits. The worker uses the same path.

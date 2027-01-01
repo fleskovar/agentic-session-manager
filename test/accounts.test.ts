@@ -106,6 +106,26 @@ describe('accounts without a terminal', { concurrency: 4 }, () => {
     assert.match(stderr, /anthropic\/no-such-model[^]*exit code 7/)
   })
 
+  test('a free model of OpenCode needs no account', async () => {
+    const project = createProject(`model: opencode/big-pickle\n${STOP}`)
+    const { stderr } = await runAgent(project, ['session', 'new', 'dev', '--prompt', 'x'], createHome().env)
+    assert.match(stderr, /exit code 7/)
+    assert.doesNotMatch(stderr, /asm login|does not offer/)
+  })
+
+  test('a paid model of OpenCode needs an account', async () => {
+    const project = createProject(`model: opencode/deepseek-v4.1-flash\n${STOP}`)
+    const { stderr } = await runAgent(project, ['session', 'new', 'dev', '--prompt', 'x'], createHome().env)
+    assert.match(stderr, /opencode\/deepseek-v4\.1-flash .*asm login opencode/)
+    assert.doesNotMatch(stderr, /exit code 7/)
+  })
+
+  test('the user can turn the free models off with the variable of OpenCode', async () => {
+    const project = createProject(`model: opencode/big-pickle\n${STOP}`)
+    const { stderr } = await runAgent(project, ['session', 'new', 'dev', '--prompt', 'x'], { ...createHome().env, OPENCODE_DISABLE_FREE_MODELS: '1' })
+    assert.match(stderr, /asm login opencode/)
+  })
+
   test('asm login needs a terminal', async () => {
     const { code, stderr } = await runAgent(createFolder({}), ['login', 'anthropic'], createHome().env)
     assert.equal(code, 1)
@@ -195,7 +215,7 @@ describe('accounts with a person at the terminal', () => {
     const [yes, no] = [createPerson(true), createPerson(false)]
     await access('model: anthropic/no-such-model', yes).prepare()
     assert.equal(yes.questions.length, 1)
-    assert.match(yes.questions[0]!, /anthropic\/no-such-model/)
+    assert.match(yes.questions[0]!, /anthropic\/no-such-model[^]*different model[^]*Start anyway\?/)
     await assert.rejects(access('model: anthropic/no-such-model', no).prepare(), /anthropic\/no-such-model[^]*same command/)
   })
 
