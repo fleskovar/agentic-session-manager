@@ -43,3 +43,11 @@ _Avoid_: Critical path, protected file
 **Review ticket**:
 A ticket in which a person or an agent approves the result of a different ticket. The next tickets wait for it.
 _Avoid_: Approval, consultation
+
+**Cockpit**:
+The terminal screen on which a person sees and controls all workers of a project.
+_Avoid_: Dashboard, TUI, monitor
+
+**Worker run**:
+The life of one worker process, from its start to its end. It can have many **Sessions**.
+_Avoid_: Run, session
