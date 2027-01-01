@@ -80,8 +80,6 @@ export interface SessionResult {
   report: string
   /** In US dollars. It is 0 when OpenCode has no price for the model. */
   cost: number
-  /** False when OpenCode has no price for the model. */
-  hasPrice: boolean
   /** What a person wrote to the agent during the session. */
   messages: string[]
   /** The ids of the conversations. */

@@ -1,17 +1,17 @@
 <?xml version='1.0' encoding='UTF-8'?>
 <xmi:XMI xmlns:xmi="http://www.omg.org/spec/XMI/20110701" xmlns:uml="http://www.omg.org/spec/UML/20110701" xmlns:cdec="http://code-constraints/ext/1" xmi:version="2.1">
   <uml:Model xmi:id="model-root" name="RootModel" cdec:status="unchanged" cdec:sourceLanguage="typescript" cdec:rootPath="src">
-    <cdec:info kind="design" id="4b885c035787" created="2026-12-31T13:20:54+00:00" author="francisco">
-      <cdec:basedOn kind="snapshot" id="864213556915" created="2026-12-31T13:18:14+00:00" author="francisco" commit="5e5bb8b7d57fd7d3614cae16ba3fe2ba6689d7c6" branch="main" source="src" dirty="true"/>
+    <cdec:info kind="design" id="1e147931cf27" created="2027-01-01T14:21:13+00:00" author="francisco">
+      <cdec:basedOn kind="snapshot" id="0fbc7a126171" created="2027-01-01T14:02:35+00:00" author="francisco" commit="2b05d8fdc56b3b22daa0adef15ddb566762fd77d" branch="main" source="src"/>
     </cdec:info>
     <packagedElement xmi:type="uml:Package" xmi:id="package-7199c7e0b96f9e61" name="application" cdec:qualifiedName="application" cdec:status="unchanged">
-      <packagedElement xmi:type="uml:Interface" xmi:id="class-49120d1004f87f0c" name="Harness" cdec:qualifiedName="application.Harness" cdec:kind="interface" cdec:status="unchanged" cdec:file="application/agent-package.ts" cdec:startLine="10" cdec:endLine="10">
+      <packagedElement xmi:type="uml:Interface" xmi:id="class-49120d1004f87f0c" name="Harness" cdec:qualifiedName="application.Harness" cdec:kind="interface" cdec:status="unchanged" cdec:file="application/agent-package.ts" cdec:startLine="13" cdec:endLine="13">
         <ownedComment xmi:type="uml:Comment" xmi:id="comment-c62b049248d7203d">
           <body>The coding agent that reads the package. The names are targets of apm.</body>
         </ownedComment>
         <ownedAttribute xmi:type="uml:Property" name="_alias" visibility="public" cdec:type="'opencode' | 'claude'" cdec:status="unchanged"/>
       </packagedElement>
-      <packagedElement xmi:type="uml:Class" xmi:id="class-a2c1156e73e06f5e" name="AgentPackage" cdec:qualifiedName="application.AgentPackage" cdec:kind="class" cdec:status="unchanged" cdec:file="application/agent-package.ts" cdec:startLine="13" cdec:endLine="65">
+      <packagedElement xmi:type="uml:Class" xmi:id="class-a2c1156e73e06f5e" name="AgentPackage" cdec:qualifiedName="application.AgentPackage" cdec:kind="class" cdec:status="unchanged" cdec:file="application/agent-package.ts" cdec:startLine="16" cdec:endLine="81">
         <ownedComment xmi:type="uml:Comment" xmi:id="comment-9ec5444f757866d7">
           <body>The packages of a session, in its own folder.</body>
         </ownedComment>
@@ -638,6 +638,11 @@
         <ownedAttribute xmi:type="uml:Property" name="keepFolder" visibility="public" cdec:type="boolean" cdec:status="unchanged"/>
         <ownedAttribute xmi:type="uml:Property" name="ticket" visibility="public" cdec:type="string" cdec:status="unchanged"/>
         <ownedAttribute xmi:type="uml:Property" name="signal" visibility="public" cdec:type="AbortSignal" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="observer" visibility="public" cdec:type="SessionObserver" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-eac265a9da4fc433">
+            <body>Only for a ticket.</body>
+          </ownedComment>
+        </ownedAttribute>
       </packagedElement>
       <packagedElement xmi:type="uml:Interface" xmi:id="class-39edba91215a988b" name="PluginSettings" cdec:qualifiedName="application.PluginSettings" cdec:kind="interface" cdec:status="unchanged" cdec:file="application/session.ts" cdec:startLine="47" cdec:endLine="59">
         <ownedComment xmi:type="uml:Comment" xmi:id="comment-25064d56d046d6dd">
@@ -659,10 +664,6 @@
         <ownedAttribute xmi:type="uml:Property" name="exitCode" visibility="public" cdec:type="number" cdec:status="unchanged"/>
         <ownedAttribute xmi:type="uml:Property" name="isUnattended" visibility="public" cdec:type="boolean" cdec:status="unchanged"/>
         <ownedAttribute xmi:type="uml:Property" name="declaration" visibility="public" cdec:type="Declaration" cdec:status="unchanged"/>
-      </packagedElement>
-      <packagedElement xmi:type="uml:Interface" xmi:id="class-d72d0752f8ddec3c" name="StartOptions" cdec:qualifiedName="application.StartOptions" cdec:kind="interface" cdec:status="unchanged" cdec:file="application/session.ts" cdec:startLine="254" cdec:endLine="256">
-        <generalization xmi:type="uml:Generalization" cdec:general="Pick&lt;SessionOptions, 'project' | 'sessionType' | 'prompt' | 'signal'&gt;"/>
-        <ownedAttribute xmi:type="uml:Property" name="configFolder" visibility="public" cdec:type="string" cdec:status="unchanged"/>
       </packagedElement>
       <packagedElement xmi:type="uml:Class" xmi:id="class-802bb0858ed51fdf" name="SkillPackage" cdec:qualifiedName="application.SkillPackage" cdec:kind="class" cdec:status="unchanged" cdec:file="application/skill-package.ts" cdec:startLine="15" cdec:endLine="80">
         <ownedComment xmi:type="uml:Comment" xmi:id="comment-7facf093d7500a86">
@@ -706,10 +707,11 @@
           <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="boolean"/>
         </ownedOperation>
       </packagedElement>
-      <packagedElement xmi:type="uml:Class" xmi:id="class-f848a172f6c044be" name="SquadRunner" cdec:qualifiedName="application.SquadRunner" cdec:kind="class" cdec:status="unchanged" cdec:file="application/squad-runner.ts" cdec:startLine="15" cdec:endLine="100">
+      <packagedElement xmi:type="uml:Class" xmi:id="class-f848a172f6c044be" name="SquadRunner" cdec:qualifiedName="application.SquadRunner" cdec:kind="class" cdec:status="unchanged" cdec:file="application/squad-runner.ts" cdec:startLine="16" cdec:endLine="112">
         <ownedComment xmi:type="uml:Comment" xmi:id="comment-f30e900546d3e9f2">
           <body>Puts the agents of a squad on the board and runs their workers.</body>
         </ownedComment>
+        <cdec:dependency type="infrastructure.RunFolder"/>
         <ownedAttribute xmi:type="uml:Property" name="#file" visibility="private" cdec:type="SquadFile" isReadOnly="true" cdec:status="unchanged"/>
         <ownedOperation xmi:type="uml:Operation" name="constructor" visibility="public" cdec:status="unchanged">
           <ownedParameter xmi:type="uml:Parameter" name="file" direction="in" cdec:type="SquadFile"/>
@@ -719,14 +721,6 @@
             <body>Puts each agent and its role on the board. It changes nothing that the board has. A squad without a board has nothing to do here.</body>
           </ownedComment>
           <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="void"/>
-        </ownedOperation>
-        <ownedOperation xmi:type="uml:Operation" name="start" visibility="public" cdec:status="unchanged">
-          <ownedComment xmi:type="uml:Comment" xmi:id="comment-3a799c5ec99abd13">
-            <body>Connects the accounts, installs the packages, joins the board, starts one process for each agent and waits for all of them. Returns 1 when one of them failed.</body>
-          </ownedComment>
-          <ownedParameter xmi:type="uml:Parameter" name="agents" direction="in" cdec:type="string[]"/>
-          <ownedParameter xmi:type="uml:Parameter" name="person" direction="in" cdec:type="Person"/>
-          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;number&gt;"/>
         </ownedOperation>
         <ownedOperation xmi:type="uml:Operation" name="#prepareApm" visibility="private" cdec:status="unchanged">
           <ownedComment xmi:type="uml:Comment" xmi:id="comment-06b20b4192e05cc8">
@@ -756,10 +750,6 @@
           <ownedParameter xmi:type="uml:Parameter" name="name" direction="in" cdec:type="string"/>
           <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="void"/>
         </ownedOperation>
-        <ownedOperation xmi:type="uml:Operation" name="#startAgent" visibility="private" cdec:status="unchanged">
-          <ownedParameter xmi:type="uml:Parameter" name="agent" direction="in" cdec:type="string"/>
-          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="ChildProcess"/>
-        </ownedOperation>
         <ownedOperation xmi:type="uml:Operation" name="#follow" visibility="private" cdec:status="unchanged">
           <ownedComment xmi:type="uml:Comment" xmi:id="comment-9ee821a6ecf8d8be">
             <body>Prints the output of an agent until it ends, and returns its exit code.</body>
@@ -767,6 +757,40 @@
           <ownedParameter xmi:type="uml:Parameter" name="child" direction="in" cdec:type="ChildProcess"/>
           <ownedParameter xmi:type="uml:Parameter" name="label" direction="in" cdec:type="string"/>
           <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;number&gt;"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="start" visibility="public" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-c7db2f189277a433">
+            <body>Does the checks, then starts one background process for each agent that does not run.</body>
+          </ownedComment>
+          <ownedParameter xmi:type="uml:Parameter" name="agents" direction="in" cdec:type="string[]"/>
+          <ownedParameter xmi:type="uml:Parameter" name="person" direction="in" cdec:type="Person"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;void&gt;"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="copy" visibility="public" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-a0baf72f968e35e7">
+            <body>Starts a temporary copy of the agent, and returns its name.</body>
+          </ownedComment>
+          <ownedParameter xmi:type="uml:Parameter" name="agent" direction="in" cdec:type="string"/>
+          <ownedParameter xmi:type="uml:Parameter" name="person" direction="in" cdec:type="Person"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;string&gt;"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="wait" visibility="public" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-074be6fa71f842c4">
+            <body>Prints the lines of the agents until all of them end. For a start without a terminal.</body>
+          </ownedComment>
+          <ownedParameter xmi:type="uml:Parameter" name="agents" direction="in" cdec:type="string[]"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;number&gt;"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="stop" visibility="public" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-f15f0a8b341f38db">
+            <body>Each agent returns its ticket and ends.</body>
+          </ownedComment>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;void&gt;"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="#startAgent" visibility="private" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="agent" direction="in" cdec:type="string"/>
+          <ownedParameter xmi:type="uml:Parameter" name="copy" direction="in" cdec:type="string | undefined"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="ChildProcess"/>
         </ownedOperation>
       </packagedElement>
       <packagedElement xmi:type="uml:Interface" xmi:id="class-4ef5a7342d1d75e6" name="DeclarationState" cdec:qualifiedName="application.DeclarationState" cdec:kind="interface" cdec:status="unchanged" cdec:file="application/ticket-declaration.ts" cdec:startLine="10" cdec:endLine="13">
@@ -817,6 +841,23 @@
           <ownedParameter xmi:type="uml:Parameter" name="changes" direction="in" cdec:type="Partial&lt;DeclarationState&gt;"/>
           <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="void"/>
         </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="park" visibility="public" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="note" direction="in" cdec:type="string"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="void"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="isPaused" visibility="public" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-806746ef4471c431">
+            <body>The agent parked its work, so the stop guardrails must not check it.</body>
+          </ownedComment>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="boolean"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="attend" visibility="public" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-be26366740bb4fa8">
+            <body>While a person is in the conversation, the agent gets no reminder.</body>
+          </ownedComment>
+          <ownedParameter xmi:type="uml:Parameter" name="isPresent" direction="in" cdec:type="boolean"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="void"/>
+        </ownedOperation>
       </packagedElement>
       <packagedElement xmi:type="uml:Interface" xmi:id="class-21b677615563503d" name="WorkerOptions" cdec:qualifiedName="application.WorkerOptions" cdec:kind="interface" cdec:status="unchanged" cdec:file="application/worker.ts" cdec:startLine="48" cdec:endLine="61">
         <ownedAttribute xmi:type="uml:Property" name="project" visibility="public" cdec:type="string" cdec:status="unchanged"/>
@@ -827,6 +868,8 @@
         <ownedAttribute xmi:type="uml:Property" name="control" visibility="public" cdec:type="ControlSettings" cdec:status="unchanged"/>
         <ownedAttribute xmi:type="uml:Property" name="tools" visibility="public" cdec:type="Record&lt;string, string&gt;" cdec:status="unchanged"/>
         <ownedAttribute xmi:type="uml:Property" name="index" visibility="public" cdec:type="ConversationIndex" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="squad" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="agent" visibility="public" cdec:type="string" cdec:status="unchanged"/>
       </packagedElement>
       <packagedElement xmi:type="uml:Class" xmi:id="class-1b734140728bf113" name="Unfinished" cdec:qualifiedName="application.Unfinished" cdec:kind="abstract" cdec:status="unchanged" isAbstract="true" cdec:file="application/worker.ts" cdec:startLine="64" cdec:endLine="78">
         <ownedComment xmi:type="uml:Comment" xmi:id="comment-38cad67c4d273d55">
@@ -1051,6 +1094,240 @@
         <ownedAttribute xmi:type="uml:Property" name="settings" visibility="public" cdec:type="WorktreeSettings" cdec:status="unchanged"/>
         <ownedAttribute xmi:type="uml:Property" name="link" visibility="public" cdec:type="boolean" cdec:status="unchanged"/>
       </packagedElement>
+      <packagedElement xmi:type="uml:Class" xmi:id="class-3fac2803218faebe" name="Worker" cdec:qualifiedName="application.Worker" cdec:kind="class" cdec:status="unchanged">
+        <ownedComment xmi:type="uml:Comment" xmi:id="comment-e9809d8934128dfc">
+          <body>Does the tickets of a queue. It replaces the function `runWorker` and the functions in it.</body>
+        </ownedComment>
+        <cdec:dependency type="application.RunRecovery"/>
+        <cdec:dependency type="application.Pause"/>
+        <cdec:dependency type="application.TicketOutcome"/>
+        <ownedAttribute xmi:type="uml:Property" name="#options" visibility="private" cdec:type="WorkerOptions" isReadOnly="true" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="#provider" visibility="private" cdec:type="Provider" isReadOnly="true" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="#repository" visibility="private" cdec:type="Repository" isReadOnly="true" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="#control" visibility="private" cdec:type="WorkerControl" isReadOnly="true" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="#history" visibility="private" cdec:type="TicketHistory" isReadOnly="true" cdec:status="unchanged"/>
+        <ownedOperation xmi:type="uml:Operation" name="constructor" visibility="public" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="options" direction="in" cdec:type="WorkerOptions"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="run" visibility="public" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-08ffdf616922ec5c">
+            <body>Does tickets until the idle timeout, a limit or a stop. Returns the exit code.</body>
+          </ownedComment>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;number&gt;"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="#doTicket" visibility="private" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="ticket" direction="in" cdec:type="Ticket"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;number | undefined&gt;"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="#enterBranch" visibility="private" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="ticket" direction="in" cdec:type="Ticket"/>
+          <ownedParameter xmi:type="uml:Parameter" name="branch" direction="in" cdec:type="TicketBranch"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;Unfinished | undefined&gt;"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="#workOn" visibility="private" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="ticket" direction="in" cdec:type="Ticket"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;TicketOutcome&gt;"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="#finish" visibility="private" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="ticket" direction="in" cdec:type="Ticket"/>
+          <ownedParameter xmi:type="uml:Parameter" name="outcome" direction="in" cdec:type="TicketOutcome"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;number | undefined&gt;"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="#giveBack" visibility="private" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="ticket" direction="in" cdec:type="Ticket"/>
+          <ownedParameter xmi:type="uml:Parameter" name="outcome" direction="in" cdec:type="TicketOutcome"/>
+          <ownedParameter xmi:type="uml:Parameter" name="unfinished" direction="in" cdec:type="Unfinished"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;number | undefined&gt;"/>
+        </ownedOperation>
+      </packagedElement>
+      <packagedElement xmi:type="uml:Interface" xmi:id="class-c942ef1429b0eac3" name="LiveSession" cdec:qualifiedName="application.LiveSession" cdec:kind="interface" cdec:status="unchanged">
+        <ownedComment xmi:type="uml:Comment" xmi:id="comment-d122b88a8d2c3d46">
+          <body>The parts of a session that a person can control while the agent works.</body>
+        </ownedComment>
+        <ownedAttribute xmi:type="uml:Property" name="conversation" visibility="public" cdec:type="AgentConversation" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="declaration" visibility="public" cdec:type="TicketDeclaration" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="readActivity" visibility="public" cdec:type="() =&gt; Activity" cdec:status="unchanged"/>
+      </packagedElement>
+      <packagedElement xmi:type="uml:Interface" xmi:id="class-1aa55a051e752bc8" name="SessionObserver" cdec:qualifiedName="application.SessionObserver" cdec:kind="interface" cdec:status="unchanged">
+        <ownedComment xmi:type="uml:Comment" xmi:id="comment-00366368c1bd004c">
+          <body>Gets the live session when the agent starts.</body>
+        </ownedComment>
+        <ownedOperation xmi:type="uml:Operation" name="started" visibility="public" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="session" direction="in" cdec:type="LiveSession"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="void"/>
+        </ownedOperation>
+      </packagedElement>
+      <packagedElement xmi:type="uml:Class" xmi:id="class-a7347c9695d94765" name="WorkerControl" cdec:qualifiedName="application.WorkerControl" cdec:kind="class" cdec:status="unchanged">
+        <ownedComment xmi:type="uml:Comment" xmi:id="comment-9d560d3dbd85e291">
+          <body>The side of the worker that the cockpit talks to. It writes the state of the run, and applies the commands of the person.</body>
+        </ownedComment>
+        <generalization xmi:type="uml:Generalization" cdec:general="SessionObserver"/>
+        <ownedAttribute xmi:type="uml:Property" name="stopMode" visibility="public" cdec:type="StopMode | undefined" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="#folder" visibility="private" cdec:type="RunFolder" isReadOnly="true" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="#run" visibility="private" cdec:type="WorkerRun" isReadOnly="true" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="#session" visibility="private" cdec:type="LiveSession | undefined" isReadOnly="true" cdec:status="unchanged"/>
+        <ownedOperation xmi:type="uml:Operation" name="constructor" visibility="public" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="folder" direction="in" cdec:type="RunFolder"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="setPhase" visibility="public" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="phase" direction="in" cdec:type="WorkerPhase"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="void"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="startTicket" visibility="public" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="ticket" direction="in" cdec:type="Ticket"/>
+          <ownedParameter xmi:type="uml:Parameter" name="start" direction="in" cdec:type="StartState"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="void"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="started" visibility="public" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="session" direction="in" cdec:type="LiveSession"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="void"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="endTicket" visibility="public" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="cost" direction="in" cdec:type="number"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="void"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="timeout" visibility="public" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-0c97b06797acd4fc">
+            <body>The time in the live conversation does not count.</body>
+          </ownedComment>
+          <ownedParameter xmi:type="uml:Parameter" name="milliseconds" direction="in" cdec:type="number"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="AbortSignal"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="close" visibility="public" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="exitCode" direction="in" cdec:type="number"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="void"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="#apply" visibility="private" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="command" direction="in" cdec:type="WorkerCommand"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;void&gt;"/>
+        </ownedOperation>
+      </packagedElement>
+      <packagedElement xmi:type="uml:Class" xmi:id="class-145c5f68f42df64c" name="Pause" cdec:qualifiedName="application.Pause" cdec:kind="class" cdec:status="unchanged">
+        <ownedComment xmi:type="uml:Comment" xmi:id="comment-e72163765d9516af">
+          <body>A person parked or killed the ticket. It waits for that person, and the worker stops.</body>
+        </ownedComment>
+        <generalization xmi:type="uml:Generalization" cdec:general="Unfinished"/>
+        <ownedAttribute xmi:type="uml:Property" name="action" visibility="public" cdec:type="" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="exitCode" visibility="public" cdec:type="number" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="reason" visibility="public" cdec:type="WaitReason" cdec:status="unchanged"/>
+        <ownedOperation xmi:type="uml:Operation" name="constructor" visibility="public" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="message" direction="in" cdec:type="string"/>
+        </ownedOperation>
+      </packagedElement>
+      <packagedElement xmi:type="uml:Class" xmi:id="class-163835f3507b5cad" name="RunRecovery" cdec:qualifiedName="application.RunRecovery" cdec:kind="class" cdec:status="unchanged">
+        <ownedComment xmi:type="uml:Comment" xmi:id="comment-8f62211ebea952d8">
+          <body>Saves the work of a run whose process is dead, and tells the provider. The worker uses it after a crash, and the cockpit uses it after a kill.</body>
+        </ownedComment>
+        <cdec:dependency type="infrastructure.Repository"/>
+        <cdec:dependency type="infrastructure.RunFolder"/>
+        <ownedAttribute xmi:type="uml:Property" name="#provider" visibility="private" cdec:type="Provider" isReadOnly="true" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="#history" visibility="private" cdec:type="TicketHistory" isReadOnly="true" cdec:status="unchanged"/>
+        <ownedOperation xmi:type="uml:Operation" name="constructor" visibility="public" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="provider" direction="in" cdec:type="Provider"/>
+          <ownedParameter xmi:type="uml:Parameter" name="history" direction="in" cdec:type="TicketHistory"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="recover" visibility="public" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="folder" direction="in" cdec:type="RunFolder"/>
+          <ownedParameter xmi:type="uml:Parameter" name="result" direction="in" cdec:type="AttemptResult"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;void&gt;"/>
+        </ownedOperation>
+      </packagedElement>
+      <packagedElement xmi:type="uml:Class" xmi:id="class-23eb149624d3037b" name="Cockpit" cdec:qualifiedName="application.Cockpit" cdec:kind="class" cdec:status="unchanged">
+        <ownedComment xmi:type="uml:Comment" xmi:id="comment-4af788799e59d901">
+          <body>What a person can see and do for all workers of a project. It draws nothing.</body>
+        </ownedComment>
+        <cdec:dependency type="infrastructure.RunFolder"/>
+        <cdec:dependency type="infrastructure.opencode.OpenCode"/>
+        <cdec:dependency type="application.SquadRunner"/>
+        <cdec:dependency type="application.RunRecovery"/>
+        <cdec:dependency type="infrastructure.tickets.Provider"/>
+        <cdec:dependency type="domain.WorkerCommand"/>
+        <ownedAttribute xmi:type="uml:Property" name="#project" visibility="private" cdec:type="string" isReadOnly="true" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="#history" visibility="private" cdec:type="TicketHistory" isReadOnly="true" cdec:status="unchanged"/>
+        <ownedOperation xmi:type="uml:Operation" name="constructor" visibility="public" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="project" direction="in" cdec:type="string"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="overview" visibility="public" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;Overview&gt;"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="send" visibility="public" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-1070d0717d528d2d">
+            <body>After a kill, it does the save itself when the worker does not answer.</body>
+          </ownedComment>
+          <ownedParameter xmi:type="uml:Parameter" name="run" direction="in" cdec:type="string"/>
+          <ownedParameter xmi:type="uml:Parameter" name="command" direction="in" cdec:type="WorkerCommand"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;void&gt;"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="resume" visibility="public" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="ticket" direction="in" cdec:type="string"/>
+          <ownedParameter xmi:type="uml:Parameter" name="message" direction="in" cdec:type="string"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;void&gt;"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="start" visibility="public" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="squad" direction="in" cdec:type="string"/>
+          <ownedParameter xmi:type="uml:Parameter" name="agent" direction="in" cdec:type="string"/>
+          <ownedParameter xmi:type="uml:Parameter" name="person" direction="in" cdec:type="Person"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;void&gt;"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="copy" visibility="public" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="squad" direction="in" cdec:type="string"/>
+          <ownedParameter xmi:type="uml:Parameter" name="agent" direction="in" cdec:type="string"/>
+          <ownedParameter xmi:type="uml:Parameter" name="person" direction="in" cdec:type="Person"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;string&gt;"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="openConversation" visibility="public" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="run" direction="in" cdec:type="string"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;void&gt;"/>
+        </ownedOperation>
+      </packagedElement>
+      <packagedElement xmi:type="uml:Interface" xmi:id="class-cfba65f43ef4b01b" name="Overview" cdec:qualifiedName="application.Overview" cdec:kind="interface" cdec:status="unchanged">
+        <ownedComment xmi:type="uml:Comment" xmi:id="comment-3f04285489c264b3">
+          <body>All that the screen shows at one moment.</body>
+        </ownedComment>
+        <ownedAttribute xmi:type="uml:Property" name="squads" visibility="public" cdec:type="SquadOverview[]" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-37cf9003688a9876">
+            <body>The single workers are one entry without a name.</body>
+          </ownedComment>
+        </ownedAttribute>
+      </packagedElement>
+      <packagedElement xmi:type="uml:Interface" xmi:id="class-d70668b4814567a7" name="SquadOverview" cdec:qualifiedName="application.SquadOverview" cdec:kind="interface" cdec:status="unchanged">
+        <ownedComment xmi:type="uml:Comment" xmi:id="comment-bb166cd947689f37">
+          <body>The content of the squad view.</body>
+        </ownedComment>
+        <ownedAttribute xmi:type="uml:Property" name="name" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="workers" visibility="public" cdec:type="WorkerOverview[]" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="needsPerson" visibility="public" cdec:type="TicketTotal[]" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="completed" visibility="public" cdec:type="TicketTotal[]" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="upcoming" visibility="public" cdec:type="QueuedTicket[]" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="queueProblem" visibility="public" cdec:type="string" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-591435c1d39e110f">
+            <body>Why the forecast is not available.</body>
+          </ownedComment>
+        </ownedAttribute>
+        <ownedAttribute xmi:type="uml:Property" name="costToday" visibility="public" cdec:type="number" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="costTotal" visibility="public" cdec:type="number" cdec:status="unchanged"/>
+      </packagedElement>
+      <packagedElement xmi:type="uml:Interface" xmi:id="class-311f61b418fc17ae" name="WorkerOverview" cdec:qualifiedName="application.WorkerOverview" cdec:kind="interface" cdec:status="unchanged">
+        <ownedComment xmi:type="uml:Comment" xmi:id="comment-3512e6be148e7b93">
+          <body>The content of one row, and of the worker view.</body>
+        </ownedComment>
+        <ownedAttribute xmi:type="uml:Property" name="run" visibility="public" cdec:type="WorkerRun" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="isCrashed" visibility="public" cdec:type="boolean" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="completed" visibility="public" cdec:type="TicketTotal[]" cdec:status="unchanged"/>
+      </packagedElement>
+      <packagedElement xmi:type="uml:Interface" xmi:id="class-1cf4663c64e42257" name="TicketTotal" cdec:qualifiedName="application.TicketTotal" cdec:kind="interface" cdec:status="unchanged">
+        <ownedComment xmi:type="uml:Comment" xmi:id="comment-eb1c633f9867a319">
+          <body>The sum of all attempts of a ticket.</body>
+        </ownedComment>
+        <ownedAttribute xmi:type="uml:Property" name="ticket" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="title" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="result" visibility="public" cdec:type="AttemptResult" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="attempts" visibility="public" cdec:type="number" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="seconds" visibility="public" cdec:type="number" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="cost" visibility="public" cdec:type="number" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="hasPrice" visibility="public" cdec:type="boolean" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="note" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+      </packagedElement>
     </packagedElement>
     <packagedElement xmi:type="uml:Package" xmi:id="package-a50e507c06527ba9" name="domain" cdec:qualifiedName="domain" cdec:status="unchanged">
       <packagedElement xmi:type="uml:Interface" xmi:id="class-78ca5466ec722d7d" name="Autonomy" cdec:qualifiedName="domain.Autonomy" cdec:kind="interface" cdec:status="unchanged" cdec:file="domain/control.ts" cdec:startLine="4" cdec:endLine="4">
@@ -1114,7 +1391,7 @@
         <ownedComment xmi:type="uml:Comment" xmi:id="comment-6977dfa53f3c03c3">
           <body>The result that the agent declares for a ticket.</body>
         </ownedComment>
-        <ownedAttribute xmi:type="uml:Property" name="_alias" visibility="public" cdec:type="CompletedTicket | HelpRequest" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="_alias" visibility="public" cdec:type="CompletedTicket | HelpRequest | ParkedTicket" cdec:status="unchanged"/>
       </packagedElement>
       <packagedElement xmi:type="uml:Interface" xmi:id="class-e6418402aebc3e65" name="Hook" cdec:qualifiedName="domain.Hook" cdec:kind="interface" cdec:status="unchanged" cdec:file="domain/guardrail.ts" cdec:startLine="1" cdec:endLine="1">
         <ownedAttribute xmi:type="uml:Property" name="_alias" visibility="public" cdec:type="'start' | 'stop' | 'before-tool' | 'after-tool'" cdec:status="unchanged"/>
@@ -1626,6 +1903,16 @@
         <ownedAttribute xmi:type="uml:Property" name="skills" visibility="public" cdec:type="Record&lt;string, number&gt;" cdec:status="unchanged"/>
         <ownedAttribute xmi:type="uml:Property" name="agents" visibility="public" cdec:type="Record&lt;string, number&gt;" cdec:status="unchanged"/>
         <ownedAttribute xmi:type="uml:Property" name="report" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="recent" visibility="public" cdec:type="RecentCall[]" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-fc5dd70ecddcf21d">
+            <body>The last 10 tool calls.</body>
+          </ownedComment>
+        </ownedAttribute>
+        <ownedAttribute xmi:type="uml:Property" name="messages" visibility="public" cdec:type="string[]" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-401d03325f181db1">
+            <body>What a person wrote to the agent.</body>
+          </ownedComment>
+        </ownedAttribute>
       </packagedElement>
       <packagedElement xmi:type="uml:Interface" xmi:id="class-501a15fd7012905a" name="Usage" cdec:qualifiedName="domain.Usage" cdec:kind="interface" cdec:status="unchanged" cdec:file="domain/session.ts" cdec:startLine="99" cdec:endLine="106">
         <ownedAttribute xmi:type="uml:Property" name="cost" visibility="public" cdec:type="number" cdec:status="unchanged"/>
@@ -1697,6 +1984,11 @@
         <ownedAttribute xmi:type="uml:Property" name="branch" visibility="public" cdec:type="string" cdec:status="unchanged"/>
         <ownedAttribute xmi:type="uml:Property" name="action" visibility="public" cdec:type="FailureAction" cdec:status="unchanged"/>
         <ownedAttribute xmi:type="uml:Property" name="escalate" visibility="public" cdec:type="Escalation" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="reason" visibility="public" cdec:type="WaitReason" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-f5a49e593933106a">
+            <body>For a ticket that waits for a person. The default is "help".</body>
+          </ownedComment>
+        </ownedAttribute>
       </packagedElement>
       <packagedElement xmi:type="uml:Interface" xmi:id="class-39d587359202ea04" name="FailureAction" cdec:qualifiedName="domain.FailureAction" cdec:kind="interface" cdec:status="unchanged" cdec:file="domain/ticket.ts" cdec:startLine="45" cdec:endLine="45">
         <ownedAttribute xmi:type="uml:Property" name="_alias" visibility="public" cdec:type="'escalate' | 'retry'" cdec:status="unchanged"/>
@@ -1717,6 +2009,19 @@
         </ownedOperation>
         <ownedOperation xmi:type="uml:Operation" name="fail" visibility="public" cdec:status="unchanged">
           <ownedParameter xmi:type="uml:Parameter" name="failure" direction="in" cdec:type="Failure"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;void&gt;"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="list" visibility="public" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-7abda8d5d0327343">
+            <body>Optional for a provider command.</body>
+          </ownedComment>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;QueuedTicket[]&gt;"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="release" visibility="public" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-bea1149554fee921">
+            <body>Optional for a provider command.</body>
+          </ownedComment>
+          <ownedParameter xmi:type="uml:Parameter" name="release" direction="in" cdec:type="TicketRelease"/>
           <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;void&gt;"/>
         </ownedOperation>
       </packagedElement>
@@ -1812,6 +2117,187 @@
         <ownedAttribute xmi:type="uml:Property" name="protection" visibility="public" cdec:type="PermissionRule[]" cdec:status="unchanged"/>
         <ownedAttribute xmi:type="uml:Property" name="isComplete" visibility="public" cdec:type="boolean" cdec:status="unchanged"/>
       </packagedElement>
+      <packagedElement xmi:type="uml:Interface" xmi:id="class-75f2921aa7cf0a9d" name="WorkerPhase" cdec:qualifiedName="domain.WorkerPhase" cdec:kind="interface" cdec:status="unchanged">
+        <ownedComment xmi:type="uml:Comment" xmi:id="comment-919aa1ae13e8d34c">
+          <body>What a worker does now.</body>
+        </ownedComment>
+        <ownedAttribute xmi:type="uml:Property" name="_alias" visibility="public" cdec:type="'starting' | 'waiting' | 'setup' | 'working' | 'parking' | 'saving' | 'stopped'" cdec:status="unchanged"/>
+      </packagedElement>
+      <packagedElement xmi:type="uml:Interface" xmi:id="class-3f9ac568daa11def" name="WorkerRun" cdec:qualifiedName="domain.WorkerRun" cdec:kind="interface" cdec:status="unchanged">
+        <ownedComment xmi:type="uml:Comment" xmi:id="comment-9441a58be9ecff48">
+          <body>The state of one run of a worker. The worker writes it, and the cockpit reads it.</body>
+        </ownedComment>
+        <ownedAttribute xmi:type="uml:Property" name="id" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="agent" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="squad" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="role" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="session_type" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="model" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="folder" visibility="public" cdec:type="string" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-65719b856f339e88">
+            <body>The worktree of the agent.</body>
+          </ownedComment>
+        </ownedAttribute>
+        <ownedAttribute xmi:type="uml:Property" name="pid" visibility="public" cdec:type="number" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="started" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="phase" visibility="public" cdec:type="WorkerPhase" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="phase_since" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="ticket" visibility="public" cdec:type="RunningTicket" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="cost" visibility="public" cdec:type="number" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="exit_code" visibility="public" cdec:type="number" cdec:status="unchanged"/>
+      </packagedElement>
+      <packagedElement xmi:type="uml:Interface" xmi:id="class-47408f598227f375" name="RunningTicket" cdec:qualifiedName="domain.RunningTicket" cdec:kind="interface" cdec:status="unchanged">
+        <ownedComment xmi:type="uml:Comment" xmi:id="comment-6aa53b6565dc2ee3">
+          <body>The ticket that a worker has now.</body>
+        </ownedComment>
+        <ownedAttribute xmi:type="uml:Property" name="id" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="title" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="started" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="start" visibility="public" cdec:type="StartState" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-86a42c9550f5e899">
+            <body>The commit before the ticket. A save after a crash needs it.</body>
+          </ownedComment>
+        </ownedAttribute>
+        <ownedAttribute xmi:type="uml:Property" name="activity" visibility="public" cdec:type="Activity" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="changes" visibility="public" cdec:type="ChangedFile[]" cdec:status="unchanged"/>
+      </packagedElement>
+      <packagedElement xmi:type="uml:Interface" xmi:id="class-e50bf7899f19f2a1" name="ChangedFile" cdec:qualifiedName="domain.ChangedFile" cdec:kind="interface" cdec:status="unchanged">
+        <ownedComment xmi:type="uml:Comment" xmi:id="comment-fc7a90d83b618725">
+          <body>A file that the agent changed, with the number of its lines.</body>
+        </ownedComment>
+        <ownedAttribute xmi:type="uml:Property" name="path" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="status" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="added" visibility="public" cdec:type="number" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="deleted" visibility="public" cdec:type="number" cdec:status="unchanged"/>
+      </packagedElement>
+      <packagedElement xmi:type="uml:Interface" xmi:id="class-f0c34452d07c0e8f" name="RecentCall" cdec:qualifiedName="domain.RecentCall" cdec:kind="interface" cdec:status="unchanged">
+        <ownedComment xmi:type="uml:Comment" xmi:id="comment-cbfff3f75cfa495a">
+          <body>One line of the activity of an agent.</body>
+        </ownedComment>
+        <ownedAttribute xmi:type="uml:Property" name="time" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="tool" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="target" visibility="public" cdec:type="string" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-5736dd3a9fe74110">
+            <body>The file or the command.</body>
+          </ownedComment>
+        </ownedAttribute>
+      </packagedElement>
+      <packagedElement xmi:type="uml:Interface" xmi:id="class-1390cb8cbc92dbe9" name="WorkerCommand" cdec:qualifiedName="domain.WorkerCommand" cdec:kind="interface" cdec:status="unchanged">
+        <ownedComment xmi:type="uml:Comment" xmi:id="comment-a1143d5feb56a707">
+          <body>What a person asks a worker to do.</body>
+        </ownedComment>
+        <ownedAttribute xmi:type="uml:Property" name="_alias" visibility="public" cdec:type="AgentMessage | StopRequest" cdec:status="unchanged"/>
+      </packagedElement>
+      <packagedElement xmi:type="uml:Interface" xmi:id="class-f125e5d277ae8972" name="AgentMessage" cdec:qualifiedName="domain.AgentMessage" cdec:kind="interface" cdec:status="unchanged">
+        <ownedComment xmi:type="uml:Comment" xmi:id="comment-143d7e97667daafa">
+          <body>A text for the agent. With `interrupt`, the present command of the agent stops first.</body>
+        </ownedComment>
+        <ownedAttribute xmi:type="uml:Property" name="kind" visibility="public" cdec:type="'message'" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="text" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="interrupt" visibility="public" cdec:type="boolean" cdec:status="unchanged"/>
+      </packagedElement>
+      <packagedElement xmi:type="uml:Interface" xmi:id="class-6bd7bdfc214c268e" name="StopRequest" cdec:qualifiedName="domain.StopRequest" cdec:kind="interface" cdec:status="unchanged">
+        <ownedComment xmi:type="uml:Comment" xmi:id="comment-6e835cebdbd66e9f">
+          <body>Ends the run of a worker.</body>
+        </ownedComment>
+        <ownedAttribute xmi:type="uml:Property" name="kind" visibility="public" cdec:type="'stop'" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="mode" visibility="public" cdec:type="StopMode" cdec:status="unchanged"/>
+      </packagedElement>
+      <packagedElement xmi:type="uml:Interface" xmi:id="class-0a3f3f28a4a4ea4b" name="StopMode" cdec:qualifiedName="domain.StopMode" cdec:kind="interface" cdec:status="unchanged">
+        <ownedComment xmi:type="uml:Comment" xmi:id="comment-813551e2212430ff">
+          <body>How a worker stops.</body>
+        </ownedComment>
+        <ownedAttribute xmi:type="uml:Property" name="_alias" visibility="public" cdec:type="'finish' | 'park' | 'kill'" cdec:status="unchanged"/>
+      </packagedElement>
+      <packagedElement xmi:type="uml:Interface" xmi:id="class-3b646ca56b7e5296" name="ParkedTicket" cdec:qualifiedName="domain.ParkedTicket" cdec:kind="interface" cdec:status="unchanged">
+        <ownedComment xmi:type="uml:Comment" xmi:id="comment-bd2041b176d495c4">
+          <body>The agent says that it stopped at a clean point.</body>
+        </ownedComment>
+        <ownedAttribute xmi:type="uml:Property" name="kind" visibility="public" cdec:type="'park'" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="note" visibility="public" cdec:type="string" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-726aadfc5c903a23">
+            <body>What is done, what is open, and the next step.</body>
+          </ownedComment>
+        </ownedAttribute>
+      </packagedElement>
+      <packagedElement xmi:type="uml:Interface" xmi:id="class-22c7127c5b17d03e" name="AttemptResult" cdec:qualifiedName="domain.AttemptResult" cdec:kind="interface" cdec:status="unchanged">
+        <ownedComment xmi:type="uml:Comment" xmi:id="comment-0960cf0ab24a9875">
+          <body>How an attempt ended.</body>
+        </ownedComment>
+        <ownedAttribute xmi:type="uml:Property" name="_alias" visibility="public" cdec:type="'done' | 'escalated' | 'returned' | 'parked' | 'killed'" cdec:status="unchanged"/>
+      </packagedElement>
+      <packagedElement xmi:type="uml:Interface" xmi:id="class-0f0dac10ece4efb3" name="TicketAttempt" cdec:qualifiedName="domain.TicketAttempt" cdec:kind="interface" cdec:status="unchanged">
+        <ownedComment xmi:type="uml:Comment" xmi:id="comment-88034897b9ef143b">
+          <body>One session of one agent on a ticket. The history has one line for each.</body>
+        </ownedComment>
+        <ownedAttribute xmi:type="uml:Property" name="time" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="ticket" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="title" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="squad" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="agent" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="run" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="session_type" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="model" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="seconds" visibility="public" cdec:type="number" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="cost" visibility="public" cdec:type="number" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="result" visibility="public" cdec:type="AttemptResult" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="saved" visibility="public" cdec:type="SavedWork" cdec:status="unchanged"/>
+      </packagedElement>
+      <packagedElement xmi:type="uml:Interface" xmi:id="class-5ff2d8fff3e273db" name="SavedWork" cdec:qualifiedName="domain.SavedWork" cdec:kind="interface" cdec:status="unchanged">
+        <ownedComment xmi:type="uml:Comment" xmi:id="comment-b281916ccdb16454">
+          <body>The unfinished work of a parked or killed ticket.</body>
+        </ownedComment>
+        <ownedAttribute xmi:type="uml:Property" name="branch" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="note" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+      </packagedElement>
+      <packagedElement xmi:type="uml:Interface" xmi:id="class-63bda221a062826b" name="WaitReason" cdec:qualifiedName="domain.WaitReason" cdec:kind="interface" cdec:status="unchanged">
+        <ownedComment xmi:type="uml:Comment" xmi:id="comment-12ca20a8c7e434d8">
+          <body>Why a ticket waits for a person.</body>
+        </ownedComment>
+        <ownedAttribute xmi:type="uml:Property" name="_alias" visibility="public" cdec:type="'help' | 'paused'" cdec:status="unchanged"/>
+      </packagedElement>
+      <packagedElement xmi:type="uml:Interface" xmi:id="class-4afbf8a35540a8fc" name="TicketRelease" cdec:qualifiedName="domain.TicketRelease" cdec:kind="interface" cdec:status="unchanged">
+        <ownedComment xmi:type="uml:Comment" xmi:id="comment-fd427f30ca67087a">
+          <body>Returns a waiting ticket to the queue.</body>
+        </ownedComment>
+        <ownedAttribute xmi:type="uml:Property" name="ticket" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="message" visibility="public" cdec:type="string" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-822b11252ae71e91">
+            <body>For the next agent.</body>
+          </ownedComment>
+        </ownedAttribute>
+      </packagedElement>
+      <packagedElement xmi:type="uml:Interface" xmi:id="class-a94c19ea7c5e4e35" name="QueueState" cdec:qualifiedName="domain.QueueState" cdec:kind="interface" cdec:status="unchanged">
+        <ownedComment xmi:type="uml:Comment" xmi:id="comment-7203a27799c40ae4">
+          <body>If a ticket can start.</body>
+        </ownedComment>
+        <ownedAttribute xmi:type="uml:Property" name="_alias" visibility="public" cdec:type="'ready' | 'blocked' | 'unreleased' | 'waits_for_person'" cdec:status="unchanged"/>
+      </packagedElement>
+      <packagedElement xmi:type="uml:Interface" xmi:id="class-9c36f4b8f1a222f1" name="QueuedTicket" cdec:qualifiedName="domain.QueuedTicket" cdec:kind="interface" cdec:status="unchanged">
+        <ownedComment xmi:type="uml:Comment" xmi:id="comment-76bbd4145ab5f562">
+          <body>A ticket in the forecast of the queue.</body>
+        </ownedComment>
+        <ownedAttribute xmi:type="uml:Property" name="id" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="title" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="assignee" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="state" visibility="public" cdec:type="QueueState" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="blocked_by" visibility="public" cdec:type="string[]" cdec:status="unchanged"/>
+      </packagedElement>
+      <packagedElement xmi:type="uml:Interface" xmi:id="class-dbd76fc0af60844c" name="StartState" cdec:qualifiedName="domain.StartState" cdec:kind="interface" cdec:status="unchanged" cdec:file="infrastructure/repository.ts" cdec:startLine="16" cdec:endLine="19">
+        <ownedComment xmi:type="uml:Comment" xmi:id="comment-3cbbc7702fc87268">
+          <body>The state of the project before a ticket. It moves here, because a run keeps it.</body>
+        </ownedComment>
+        <ownedAttribute xmi:type="uml:Property" name="commit" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="branch" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+      </packagedElement>
+      <packagedElement xmi:type="uml:Interface" xmi:id="class-5784db0523f11298" name="AgentConnection" cdec:qualifiedName="domain.AgentConnection" cdec:kind="interface" cdec:status="unchanged">
+        <ownedComment xmi:type="uml:Comment" xmi:id="comment-54067e8b7dd06834">
+          <body>How a process of `asm` reaches the private server of an agent.</body>
+        </ownedComment>
+        <ownedAttribute xmi:type="uml:Property" name="url" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="password" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="conversation" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+      </packagedElement>
     </packagedElement>
     <packagedElement xmi:type="uml:Package" xmi:id="package-7d953a31d4a9ecb5" name="entry" cdec:qualifiedName="entry" cdec:status="unchanged">
       <packagedElement xmi:type="uml:Class" xmi:id="class-4ae615a9227cc0e2" name="ClaudeCommands" cdec:qualifiedName="entry.ClaudeCommands" cdec:kind="class" cdec:status="unchanged" cdec:file="entry/claude-commands.ts" cdec:startLine="17" cdec:endLine="76">
@@ -1846,10 +2332,10 @@
           <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="void"/>
         </ownedOperation>
       </packagedElement>
-      <packagedElement xmi:type="uml:Interface" xmi:id="class-40eed9806a9193ab" name="Values" cdec:qualifiedName="entry.Values" cdec:kind="interface" cdec:status="unchanged" cdec:file="entry/cli.ts" cdec:startLine="265" cdec:endLine="265">
+      <packagedElement xmi:type="uml:Interface" xmi:id="class-40eed9806a9193ab" name="Values" cdec:qualifiedName="entry.Values" cdec:kind="interface" cdec:status="unchanged" cdec:file="entry/cli.ts" cdec:startLine="267" cdec:endLine="267">
         <ownedAttribute xmi:type="uml:Property" name="_alias" visibility="public" cdec:type="ReturnType&lt;typeof parseArguments&gt;['values']" cdec:status="unchanged"/>
       </packagedElement>
-      <packagedElement xmi:type="uml:Interface" xmi:id="class-2defadae68032b17" name="Folders" cdec:qualifiedName="entry.Folders" cdec:kind="interface" cdec:status="unchanged" cdec:file="entry/cli.ts" cdec:startLine="315" cdec:endLine="320">
+      <packagedElement xmi:type="uml:Interface" xmi:id="class-2defadae68032b17" name="Folders" cdec:qualifiedName="entry.Folders" cdec:kind="interface" cdec:status="unchanged" cdec:file="entry/cli.ts" cdec:startLine="318" cdec:endLine="323">
         <ownedAttribute xmi:type="uml:Property" name="project" visibility="public" cdec:type="string" cdec:status="unchanged"/>
         <ownedAttribute xmi:type="uml:Property" name="workspace" visibility="public" cdec:type="string" cdec:status="unchanged"/>
       </packagedElement>
@@ -1991,6 +2477,45 @@
         </ownedOperation>
         <ownedOperation xmi:type="uml:Operation" name="#askForCostLimit" visibility="private" cdec:status="unchanged">
           <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;number | undefined&gt;"/>
+        </ownedOperation>
+      </packagedElement>
+      <packagedElement xmi:type="uml:Class" xmi:id="class-b47e01d0f2d18975" name="CockpitScreen" cdec:qualifiedName="entry.CockpitScreen" cdec:kind="class" cdec:status="unchanged">
+        <ownedComment xmi:type="uml:Comment" xmi:id="comment-d48969955a7e793c">
+          <body>The screen in the terminal: it reads the keys, selects the view and asks for a confirmation.</body>
+        </ownedComment>
+        <ownedAttribute xmi:type="uml:Property" name="#cockpit" visibility="private" cdec:type="Cockpit" isReadOnly="true" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="#squadView" visibility="private" cdec:type="SquadView" isReadOnly="true" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="#workerView" visibility="private" cdec:type="WorkerView" isReadOnly="true" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="#terminal" visibility="private" cdec:type="Terminal" isReadOnly="true" cdec:status="unchanged"/>
+        <ownedOperation xmi:type="uml:Operation" name="constructor" visibility="public" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="cockpit" direction="in" cdec:type="Cockpit"/>
+          <ownedParameter xmi:type="uml:Parameter" name="terminal" direction="in" cdec:type="Terminal"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="open" visibility="public" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="squad" direction="in" cdec:type="string | undefined"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;void&gt;"/>
+        </ownedOperation>
+      </packagedElement>
+      <packagedElement xmi:type="uml:Class" xmi:id="class-f5d08b5d3d7c7594" name="SquadView" cdec:qualifiedName="entry.SquadView" cdec:kind="class" cdec:status="unchanged">
+        <ownedComment xmi:type="uml:Comment" xmi:id="comment-8b1d3a5092c1cfc5">
+          <body>Draws the squad view.</body>
+        </ownedComment>
+        <cdec:dependency type="application.SquadOverview"/>
+        <ownedOperation xmi:type="uml:Operation" name="render" visibility="public" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="squad" direction="in" cdec:type="SquadOverview"/>
+          <ownedParameter xmi:type="uml:Parameter" name="width" direction="in" cdec:type="number"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="string[]"/>
+        </ownedOperation>
+      </packagedElement>
+      <packagedElement xmi:type="uml:Class" xmi:id="class-463717a4aa8d2fae" name="WorkerView" cdec:qualifiedName="entry.WorkerView" cdec:kind="class" cdec:status="unchanged">
+        <ownedComment xmi:type="uml:Comment" xmi:id="comment-627cb4b4c08fe98d">
+          <body>Draws the worker view.</body>
+        </ownedComment>
+        <cdec:dependency type="application.WorkerOverview"/>
+        <ownedOperation xmi:type="uml:Operation" name="render" visibility="public" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="worker" direction="in" cdec:type="WorkerOverview"/>
+          <ownedParameter xmi:type="uml:Parameter" name="width" direction="in" cdec:type="number"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="string[]"/>
         </ownedOperation>
       </packagedElement>
     </packagedElement>
@@ -2263,6 +2788,9 @@
           <ownedParameter xmi:type="uml:Parameter" name="database" direction="in" cdec:type="DatabaseSync"/>
           <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="boolean"/>
         </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="isTaken" visibility="public" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="boolean"/>
+        </ownedOperation>
       </packagedElement>
       <packagedElement xmi:type="uml:Interface" xmi:id="class-b70557d96d9c3ef9" name="SessionRecord" cdec:qualifiedName="infrastructure.SessionRecord" cdec:kind="interface" cdec:status="unchanged" cdec:file="infrastructure/records.ts" cdec:startLine="9" cdec:endLine="29">
         <ownedAttribute xmi:type="uml:Property" name="time" visibility="public" cdec:type="string" cdec:status="unchanged"/>
@@ -2300,14 +2828,8 @@
         <ownedAttribute xmi:type="uml:Property" name="declaration" visibility="public" cdec:type="Declaration" cdec:status="unchanged"/>
         <ownedAttribute xmi:type="uml:Property" name="activity" visibility="public" cdec:type="Activity" cdec:status="unchanged"/>
       </packagedElement>
-      <packagedElement xmi:type="uml:Interface" xmi:id="class-45302a3b1f4436ea" name="StartState" cdec:qualifiedName="infrastructure.StartState" cdec:kind="interface" cdec:status="unchanged" cdec:file="infrastructure/repository.ts" cdec:startLine="16" cdec:endLine="19">
-        <ownedComment xmi:type="uml:Comment" xmi:id="comment-69771a4cff86b24d">
-          <body>The state of the project before a ticket.</body>
-        </ownedComment>
-        <ownedAttribute xmi:type="uml:Property" name="commit" visibility="public" cdec:type="string" cdec:status="unchanged"/>
-        <ownedAttribute xmi:type="uml:Property" name="branch" visibility="public" cdec:type="string" cdec:status="unchanged"/>
-      </packagedElement>
       <packagedElement xmi:type="uml:Class" xmi:id="class-662df3eb4039ca4f" name="Repository" cdec:qualifiedName="infrastructure.Repository" cdec:kind="class" cdec:status="unchanged" cdec:file="infrastructure/repository.ts" cdec:startLine="21" cdec:endLine="189">
+        <cdec:dependency type="domain.ChangedFile"/>
         <ownedAttribute xmi:type="uml:Property" name="#folder" visibility="private" cdec:type="string" isReadOnly="true" cdec:status="unchanged"/>
         <ownedOperation xmi:type="uml:Operation" name="constructor" visibility="public" cdec:status="unchanged">
           <ownedParameter xmi:type="uml:Parameter" name="folder" direction="in" cdec:type="string"/>
@@ -2434,6 +2956,17 @@
         </ownedOperation>
         <ownedOperation xmi:type="uml:Operation" name="#try" visibility="private" cdec:status="unchanged">
           <ownedParameter xmi:type="uml:Parameter" name="" direction="in" cdec:type="string[]"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="restore" visibility="public" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-2ed8b35d087074a0">
+            <body>Puts the saved changes in the folder, without a commit. Returns the files with conflicts.</body>
+          </ownedComment>
+          <ownedParameter xmi:type="uml:Parameter" name="branch" direction="in" cdec:type="string"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="string[]"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="changedFiles" visibility="public" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="start" direction="in" cdec:type="StartState"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="ChangedFile[]"/>
         </ownedOperation>
       </packagedElement>
       <packagedElement xmi:type="uml:Class" xmi:id="class-4deae7d994bc9caf" name="Templates" cdec:qualifiedName="infrastructure.Templates" cdec:kind="class" cdec:status="unchanged" cdec:file="infrastructure/templates.ts" cdec:startLine="13" cdec:endLine="72">
@@ -2573,6 +3106,106 @@
         <ownedOperation xmi:type="uml:Operation" name="#read" visibility="private" cdec:status="unchanged">
           <ownedParameter xmi:type="uml:Parameter" name="file" direction="in" cdec:type="string"/>
           <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="WorkspaceRecord"/>
+        </ownedOperation>
+      </packagedElement>
+      <packagedElement xmi:type="uml:Class" xmi:id="class-9aa4a4f44e429c87" name="RunFolder" cdec:qualifiedName="infrastructure.RunFolder" cdec:kind="class" cdec:status="unchanged">
+        <ownedComment xmi:type="uml:Comment" xmi:id="comment-d43c417b7c3e9a60">
+          <body>The folder of one run in the state folder: its state, its commands, its connection and its log. The worker and the cockpit share only this folder.</body>
+        </ownedComment>
+        <cdec:dependency type="infrastructure.ProcessLock"/>
+        <cdec:dependency type="domain.WorkerRun"/>
+        <cdec:dependency type="domain.WorkerCommand"/>
+        <cdec:dependency type="domain.AgentConnection"/>
+        <ownedAttribute xmi:type="uml:Property" name="#folder" visibility="private" cdec:type="string" isReadOnly="true" cdec:status="unchanged"/>
+        <ownedAttribute xmi:type="uml:Property" name="#life" visibility="private" cdec:type="ProcessLock" isReadOnly="true" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-2f2558ffb9a1da41">
+            <body>The worker holds it. The system releases it when the process ends.</body>
+          </ownedComment>
+        </ownedAttribute>
+        <ownedAttribute xmi:type="uml:Property" name="#view" visibility="private" cdec:type="ProcessLock" isReadOnly="true" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-5eaa836850b5f8a5">
+            <body>The cockpit holds it while a person is in the conversation.</body>
+          </ownedComment>
+        </ownedAttribute>
+        <ownedOperation xmi:type="uml:Operation" name="create" visibility="public" isStatic="true" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-dd397e017c8d83e5">
+            <body>Deletes the oldest runs of the agent, so that 10 stay.</body>
+          </ownedComment>
+          <ownedParameter xmi:type="uml:Parameter" name="project" direction="in" cdec:type="string"/>
+          <ownedParameter xmi:type="uml:Parameter" name="run" direction="in" cdec:type="WorkerRun"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="RunFolder"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="all" visibility="public" isStatic="true" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="project" direction="in" cdec:type="string"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="RunFolder[]"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="read" visibility="public" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="WorkerRun"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="write" visibility="public" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="run" direction="in" cdec:type="WorkerRun"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="void"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="isAlive" visibility="public" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-e81ccfdca2d97806">
+            <body>False with no exit code is a crash.</body>
+          </ownedComment>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="boolean"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="send" visibility="public" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="command" direction="in" cdec:type="WorkerCommand"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="void"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="takeCommands" visibility="public" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="WorkerCommand[]"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="connection" visibility="public" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="AgentConnection | undefined"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="share" visibility="public" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-04331b907a80eb81">
+            <body>Only the user can read the file.</body>
+          </ownedComment>
+          <ownedParameter xmi:type="uml:Parameter" name="connection" direction="in" cdec:type="AgentConnection"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="void"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="watch" visibility="public" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-d66f36a723df369f">
+            <body>Holds the view lock during the action.</body>
+          </ownedComment>
+          <ownedParameter xmi:type="uml:Parameter" name="action" direction="in" cdec:type="() =&gt; Promise&lt;number&gt;"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;number&gt;"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="isWatched" visibility="public" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="boolean"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="logFile" visibility="public" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="string"/>
+        </ownedOperation>
+      </packagedElement>
+      <packagedElement xmi:type="uml:Class" xmi:id="class-112c42f6b8af9ec5" name="TicketHistory" cdec:qualifiedName="infrastructure.TicketHistory" cdec:kind="class" cdec:status="unchanged">
+        <ownedComment xmi:type="uml:Comment" xmi:id="comment-141911af5253cb78">
+          <body>The attempts of all tickets of a project, in one file with one line for each attempt.</body>
+        </ownedComment>
+        <cdec:dependency type="domain.TicketAttempt"/>
+        <cdec:dependency type="domain.SavedWork"/>
+        <ownedAttribute xmi:type="uml:Property" name="#file" visibility="private" cdec:type="string" isReadOnly="true" cdec:status="unchanged"/>
+        <ownedOperation xmi:type="uml:Operation" name="constructor" visibility="public" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="project" direction="in" cdec:type="string"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="add" visibility="public" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="attempt" direction="in" cdec:type="TicketAttempt"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="void"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="attempts" visibility="public" cdec:status="unchanged">
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="TicketAttempt[]"/>
+        </ownedOperation>
+        <ownedOperation xmi:type="uml:Operation" name="savedWork" visibility="public" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-d661e08924e730e8">
+            <body>Of the last attempt.</body>
+          </ownedComment>
+          <ownedParameter xmi:type="uml:Parameter" name="ticket" direction="in" cdec:type="string"/>
+          <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="SavedWork | undefined"/>
         </ownedOperation>
       </packagedElement>
       <packagedElement xmi:type="uml:Package" xmi:id="package-d0ac3ae90d1ced92" name="claude" cdec:qualifiedName="infrastructure.claude" cdec:status="unchanged">
@@ -3174,6 +3807,10 @@
           <ownedOperation xmi:type="uml:Operation" name="#save" visibility="private" cdec:status="unchanged">
             <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="void"/>
           </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="addMessage" visibility="public" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="text" direction="in" cdec:type="string"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="void"/>
+          </ownedOperation>
         </packagedElement>
         <packagedElement xmi:type="uml:Interface" xmi:id="class-04ef6484b10574b8" name="ConvertedAgent" cdec:qualifiedName="infrastructure.opencode.ConvertedAgent" cdec:kind="interface" cdec:status="unchanged" cdec:file="infrastructure/opencode/agent-file.ts" cdec:startLine="5" cdec:endLine="8">
           <ownedAttribute xmi:type="uml:Property" name="text" visibility="public" cdec:type="string" cdec:status="unchanged"/>
@@ -3352,6 +3989,9 @@
           <ownedComment xmi:type="uml:Comment" xmi:id="comment-486d9abe0c082f54">
             <body>The OpenCode program that this tool contains.</body>
           </ownedComment>
+          <cdec:dependency type="infrastructure.opencode.SessionStart"/>
+          <cdec:dependency type="infrastructure.opencode.AgentConversation"/>
+          <cdec:dependency type="domain.AgentConnection"/>
           <ownedAttribute xmi:type="uml:Property" name="path" visibility="public" cdec:type="string" isStatic="true" isReadOnly="true" cdec:default="join(dirname(PACKAGE), 'bin/opencode.exe')" cdec:status="unchanged"/>
           <ownedAttribute xmi:type="uml:Property" name="version" visibility="public" cdec:type="string" isStatic="true" isReadOnly="true" cdec:default="(JSON.parse(readFileSync(PACKAGE, 'utf8')) as { version: string }).version" cdec:status="unchanged"/>
           <ownedAttribute xmi:type="uml:Property" name="environment" visibility="public" cdec:type="NodeJS.ProcessEnv" isReadOnly="true" cdec:status="unchanged"/>
@@ -3382,6 +4022,30 @@
           <ownedOperation xmi:type="uml:Operation" name="#read" visibility="private" cdec:status="unchanged">
             <ownedParameter xmi:type="uml:Parameter" name="" direction="in" cdec:type="string[]"/>
             <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;string&gt;"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="run" visibility="public" isStatic="true" cdec:status="unchanged">
+            <ownedComment xmi:type="uml:Comment" xmi:id="comment-d54179111093a8ef">
+              <body>A session with a person, or with --prompt.</body>
+            </ownedComment>
+            <ownedParameter xmi:type="uml:Parameter" name="start" direction="in" cdec:type="SessionStart"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;number&gt;"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="serve" visibility="public" isStatic="true" cdec:status="unchanged">
+            <ownedComment xmi:type="uml:Comment" xmi:id="comment-ebf27fe86dfb76e3">
+              <body>A session of a ticket.</body>
+            </ownedComment>
+            <ownedParameter xmi:type="uml:Parameter" name="start" direction="in" cdec:type="SessionStart"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;AgentConversation&gt;"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="watch" visibility="public" isStatic="true" cdec:status="unchanged">
+            <ownedComment xmi:type="uml:Comment" xmi:id="comment-2f3e38baa41bddc1">
+              <body>Shows the live conversation in the terminal.</body>
+            </ownedComment>
+            <ownedParameter xmi:type="uml:Parameter" name="connection" direction="in" cdec:type="AgentConnection"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;number&gt;"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="prepareDatabase" visibility="public" isStatic="true" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;void&gt;"/>
           </ownedOperation>
         </packagedElement>
         <packagedElement xmi:type="uml:Interface" xmi:id="class-a0acfa1cecc05802" name="SynopsisSource" cdec:qualifiedName="infrastructure.opencode.SynopsisSource" cdec:kind="interface" cdec:status="unchanged" cdec:file="infrastructure/opencode/synopsis-writer.ts" cdec:startLine="9" cdec:endLine="14">
@@ -3453,6 +4117,46 @@
             </ownedComment>
             <ownedParameter xmi:type="uml:Parameter" name="prompt" direction="in" cdec:type="string"/>
             <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;string | undefined&gt;"/>
+          </ownedOperation>
+        </packagedElement>
+        <packagedElement xmi:type="uml:Interface" xmi:id="class-c718fabdb6b963e1" name="SessionStart" cdec:qualifiedName="infrastructure.opencode.SessionStart" cdec:kind="interface" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-eed986d925b4b5f4">
+            <body>What OpenCode needs to start a session.</body>
+          </ownedComment>
+          <ownedAttribute xmi:type="uml:Property" name="project" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+          <ownedAttribute xmi:type="uml:Property" name="sessionType" visibility="public" cdec:type="SessionType" cdec:status="unchanged"/>
+          <ownedAttribute xmi:type="uml:Property" name="configFolder" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+          <ownedAttribute xmi:type="uml:Property" name="prompt" visibility="public" cdec:type="string" cdec:status="unchanged"/>
+          <ownedAttribute xmi:type="uml:Property" name="signal" visibility="public" cdec:type="AbortSignal" cdec:status="unchanged"/>
+        </packagedElement>
+        <packagedElement xmi:type="uml:Class" xmi:id="class-fe4514e9d16fc36a" name="AgentConversation" cdec:qualifiedName="infrastructure.opencode.AgentConversation" cdec:kind="class" cdec:status="unchanged">
+          <ownedComment xmi:type="uml:Comment" xmi:id="comment-933bc6c31a659632">
+            <body>The conversation of a ticket in its private server. Only `OpenCode.serve` makes one.</body>
+          </ownedComment>
+          <ownedAttribute xmi:type="uml:Property" name="connection" visibility="public" cdec:type="AgentConnection" cdec:status="unchanged"/>
+          <ownedAttribute xmi:type="uml:Property" name="#server" visibility="private" cdec:type="ChildProcess" isReadOnly="true" cdec:status="unchanged"/>
+          <ownedOperation xmi:type="uml:Operation" name="send" visibility="public" cdec:status="unchanged">
+            <ownedComment xmi:type="uml:Comment" xmi:id="comment-a19da5278a772f3e">
+              <body>The agent gets the text after its present command.</body>
+            </ownedComment>
+            <ownedParameter xmi:type="uml:Parameter" name="text" direction="in" cdec:type="string"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;void&gt;"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="interrupt" visibility="public" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="text" direction="in" cdec:type="string"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;void&gt;"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="end" visibility="public" cdec:status="unchanged">
+            <ownedComment xmi:type="uml:Comment" xmi:id="comment-afe156a4283b5d97">
+              <body>Waits until the agent has no more work, and stops the server. Returns the exit code of the session.</body>
+            </ownedComment>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;number&gt;"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="kill" visibility="public" cdec:status="unchanged">
+            <ownedComment xmi:type="uml:Comment" xmi:id="comment-b2b771fe94662148">
+              <body>Ends the server and all commands of the agent immediately.</body>
+            </ownedComment>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="void"/>
           </ownedOperation>
         </packagedElement>
       </packagedElement>
@@ -3844,8 +4548,10 @@
           <ownedAttribute xmi:type="uml:Property" name="status" visibility="public" cdec:type="string" cdec:status="unchanged"/>
           <ownedAttribute xmi:type="uml:Property" name="assignee" visibility="public" cdec:type="string" cdec:status="unchanged"/>
         </packagedElement>
-        <packagedElement xmi:type="uml:Class" xmi:id="class-e730cae32d5fd7b1" name="Board" cdec:qualifiedName="infrastructure.tickets.Board" cdec:kind="class" cdec:status="unchanged" cdec:file="infrastructure/tickets/lpm.ts" cdec:startLine="89" cdec:endLine="237">
+        <packagedElement xmi:type="uml:Class" xmi:id="class-e730cae32d5fd7b1" name="Board" cdec:qualifiedName="infrastructure.tickets.Board" cdec:kind="class" cdec:status="unchanged" cdec:file="infrastructure/tickets/lpm.ts" cdec:startLine="89" cdec:endLine="244">
           <generalization xmi:type="uml:Generalization" cdec:general="TicketProvider"/>
+          <cdec:dependency type="domain.QueuedTicket"/>
+          <cdec:dependency type="domain.TicketRelease"/>
           <ownedAttribute xmi:type="uml:Property" name="#lpm" visibility="private" cdec:type="Lpm" isReadOnly="true" cdec:status="unchanged"/>
           <ownedAttribute xmi:type="uml:Property" name="#input" visibility="private" cdec:type="LpmInput" isReadOnly="true" cdec:status="unchanged"/>
           <ownedAttribute xmi:type="uml:Property" name="#branches" visibility="private" cdec:type="FeatureBranches" isReadOnly="true" cdec:status="unchanged"/>
@@ -3899,6 +4605,10 @@
             <ownedParameter xmi:type="uml:Parameter" name="{ status, assignee }" direction="in" cdec:type="TicketMove"/>
             <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="void"/>
           </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="#isClosed" visibility="private" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="ticket" direction="in" cdec:type="string"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="boolean"/>
+          </ownedOperation>
           <ownedOperation xmi:type="uml:Operation" name="#returnStatus" visibility="private" cdec:status="unchanged">
             <ownedComment xmi:type="uml:Comment" xmi:id="comment-7285f33de4641ba5">
               <body>The status that puts the ticket back in its queue. A reopened ticket has the correct status already.</body>
@@ -3926,6 +4636,13 @@
           <ownedOperation xmi:type="uml:Operation" name="#overview" visibility="private" cdec:status="unchanged">
             <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="z.infer&lt;typeof boardOverview&gt;"/>
           </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="list" visibility="public" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;QueuedTicket[]&gt;"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="release" visibility="public" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="release" direction="in" cdec:type="TicketRelease"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;void&gt;"/>
+          </ownedOperation>
         </packagedElement>
         <packagedElement xmi:type="uml:Interface" xmi:id="class-9d201ad09a674da1" name="ProviderInput" cdec:qualifiedName="infrastructure.tickets.ProviderInput" cdec:kind="interface" cdec:status="unchanged" cdec:file="infrastructure/tickets/provider.ts" cdec:startLine="22" cdec:endLine="25">
           <ownedComment xmi:type="uml:Comment" xmi:id="comment-660aa483a72d2147">
@@ -3939,6 +4656,8 @@
             <body>Calls the provider command: one JSON object on stdin, one JSON object on stdout.</body>
           </ownedComment>
           <generalization xmi:type="uml:Generalization" cdec:general="TicketProvider"/>
+          <cdec:dependency type="domain.QueuedTicket"/>
+          <cdec:dependency type="domain.TicketRelease"/>
           <ownedAttribute xmi:type="uml:Property" name="#folder" visibility="private" cdec:type="string" isReadOnly="true" cdec:status="unchanged"/>
           <ownedAttribute xmi:type="uml:Property" name="#worker" visibility="private" cdec:type="WorkerConfig" isReadOnly="true" cdec:status="unchanged"/>
           <ownedOperation xmi:type="uml:Operation" name="constructor" visibility="public" cdec:status="unchanged">
@@ -3960,6 +4679,13 @@
             <ownedParameter xmi:type="uml:Parameter" name="operation" direction="in" cdec:type="string"/>
             <ownedParameter xmi:type="uml:Parameter" name="data" direction="in" cdec:type="object"/>
             <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;unknown&gt;"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="list" visibility="public" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;QueuedTicket[]&gt;"/>
+          </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="release" visibility="public" cdec:status="unchanged">
+            <ownedParameter xmi:type="uml:Parameter" name="release" direction="in" cdec:type="TicketRelease"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="Promise&lt;void&gt;"/>
           </ownedOperation>
         </packagedElement>
         <packagedElement xmi:type="uml:Interface" xmi:id="class-5f6bcca54970fdb1" name="LpmResource" cdec:qualifiedName="infrastructure.tickets.LpmResource" cdec:kind="interface" cdec:status="unchanged" cdec:file="infrastructure/tickets/roster.ts" cdec:startLine="11" cdec:endLine="16">
@@ -4043,13 +4769,6 @@
             <ownedParameter xmi:type="uml:Parameter" name="name" direction="in" cdec:type="string"/>
             <ownedParameter xmi:type="uml:Parameter" name="mainProject" direction="in" cdec:type="string"/>
           </ownedOperation>
-          <ownedOperation xmi:type="uml:Operation" name="worker" visibility="public" cdec:status="unchanged">
-            <ownedComment xmi:type="uml:Comment" xmi:id="comment-a1a380843f4ddfc8">
-              <body>The settings for the worker of this agent, with the ids of the board. A squad with a board must join it first.</body>
-            </ownedComment>
-            <ownedParameter xmi:type="uml:Parameter" name="agent" direction="in" cdec:type="string"/>
-            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="WorkerConfig"/>
-          </ownedOperation>
           <ownedOperation xmi:type="uml:Operation" name="agent" visibility="public" cdec:status="unchanged">
             <ownedParameter xmi:type="uml:Parameter" name="name" direction="in" cdec:type="string"/>
             <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="SquadAgent"/>
@@ -4080,21 +4799,46 @@
             <ownedParameter xmi:type="uml:Parameter" name="message" direction="in" cdec:type="string"/>
             <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="UserError"/>
           </ownedOperation>
+          <ownedOperation xmi:type="uml:Operation" name="worker" visibility="public" cdec:status="unchanged">
+            <ownedComment xmi:type="uml:Comment" xmi:id="comment-beae088f315d8fce">
+              <body>`copy` is the name of a temporary copy of the agent.</body>
+            </ownedComment>
+            <ownedParameter xmi:type="uml:Parameter" name="agent" direction="in" cdec:type="string"/>
+            <ownedParameter xmi:type="uml:Parameter" name="copy" direction="in" cdec:type="string | undefined"/>
+            <ownedParameter xmi:type="uml:Parameter" name="return" direction="return" cdec:type="WorkerConfig"/>
+          </ownedOperation>
         </packagedElement>
       </packagedElement>
     </packagedElement>
-    <packagedElement xmi:type="uml:Interaction" xmi:id="sequence-6441208785777360" name="Start without apm" cdec:status="unchanged">
-      <lifeline xmi:type="uml:Lifeline" name="cli" cdec:represents="cli.ts" cdec:status="unchanged"/>
-      <lifeline xmi:type="uml:Lifeline" name="packages" cdec:represents="application.AgentPackage" cdec:status="unchanged"/>
-      <lifeline xmi:type="uml:Lifeline" name="apm" cdec:represents="infrastructure.Apm" cdec:status="unchanged"/>
-      <lifeline xmi:type="uml:Lifeline" name="person" cdec:represents="domain.Person" cdec:status="unchanged"/>
-      <lifeline xmi:type="uml:Lifeline" name="access" cdec:represents="application.ModelAccess" cdec:status="unchanged"/>
-      <message xmi:type="uml:Message" name="prepare(sessionTypes, person)" cdec:sender="cli" cdec:receiver="packages" cdec:status="unchanged"/>
-      <message xmi:type="uml:Message" name="isInstalled()" cdec:sender="packages" cdec:receiver="apm" cdec:status="unchanged"/>
-      <message xmi:type="uml:Message" name="confirm(Try again?)" cdec:sender="packages" cdec:receiver="person" cdec:status="unchanged"/>
-      <message xmi:type="uml:Message" name="prepare()" cdec:sender="cli" cdec:receiver="access" cdec:status="unchanged"/>
-      <message xmi:type="uml:Message" name="install()" cdec:sender="cli" cdec:receiver="packages" cdec:status="unchanged"/>
-      <fragment xmi:type="uml:CombinedFragment" cdec:kind="loop" name="while apm is absent" cdec:startRow="1" cdec:endRow="2" cdec:status="unchanged"/>
+    <packagedElement xmi:type="uml:Interaction" xmi:id="sequence-6ac5a9a9048972cb" name="Interrupt an agent" cdec:status="unchanged">
+      <lifeline xmi:type="uml:Lifeline" name="screen" cdec:represents="entry.CockpitScreen" cdec:status="unchanged"/>
+      <lifeline xmi:type="uml:Lifeline" name="cockpit" cdec:represents="application.Cockpit" cdec:status="unchanged"/>
+      <lifeline xmi:type="uml:Lifeline" name="folder" cdec:represents="infrastructure.RunFolder" cdec:status="unchanged"/>
+      <lifeline xmi:type="uml:Lifeline" name="control" cdec:represents="application.WorkerControl" cdec:status="unchanged"/>
+      <lifeline xmi:type="uml:Lifeline" name="conversation" cdec:represents="infrastructure.opencode.AgentConversation" cdec:status="unchanged"/>
+      <message xmi:type="uml:Message" name="send(run, message with interrupt)" cdec:sender="screen" cdec:receiver="cockpit" cdec:status="unchanged"/>
+      <message xmi:type="uml:Message" name="send(command)" cdec:sender="cockpit" cdec:receiver="folder" cdec:status="unchanged"/>
+      <message xmi:type="uml:Message" name="takeCommands()" cdec:sender="control" cdec:receiver="folder" cdec:status="unchanged"/>
+      <message xmi:type="uml:Message" name="interrupt(text)" cdec:sender="control" cdec:receiver="conversation" cdec:status="unchanged"/>
+      <message xmi:type="uml:Message" name="write(run)" cdec:sender="control" cdec:receiver="folder" cdec:status="unchanged"/>
+    </packagedElement>
+    <packagedElement xmi:type="uml:Interaction" xmi:id="sequence-32d78b25c2ffc066" name="Park and resume a ticket" cdec:status="unchanged">
+      <lifeline xmi:type="uml:Lifeline" name="cockpit" cdec:represents="application.Cockpit" cdec:status="unchanged"/>
+      <lifeline xmi:type="uml:Lifeline" name="control" cdec:represents="application.WorkerControl" cdec:status="unchanged"/>
+      <lifeline xmi:type="uml:Lifeline" name="conversation" cdec:represents="infrastructure.opencode.AgentConversation" cdec:status="unchanged"/>
+      <lifeline xmi:type="uml:Lifeline" name="worker" cdec:represents="application.Worker" cdec:status="unchanged"/>
+      <lifeline xmi:type="uml:Lifeline" name="repository" cdec:represents="infrastructure.Repository" cdec:status="unchanged"/>
+      <lifeline xmi:type="uml:Lifeline" name="provider" cdec:represents="infrastructure.tickets.Provider" cdec:status="unchanged"/>
+      <lifeline xmi:type="uml:Lifeline" name="history" cdec:represents="infrastructure.TicketHistory" cdec:status="unchanged"/>
+      <message xmi:type="uml:Message" name="stop: park" cdec:sender="cockpit" cdec:receiver="control" cdec:status="unchanged"/>
+      <message xmi:type="uml:Message" name="send(request to park)" cdec:sender="control" cdec:receiver="conversation" cdec:status="unchanged"/>
+      <message xmi:type="uml:Message" name="saveAndRestore()" cdec:sender="worker" cdec:receiver="repository" cdec:status="unchanged"/>
+      <message xmi:type="uml:Message" name="fail(reason: paused)" cdec:sender="worker" cdec:receiver="provider" cdec:status="unchanged"/>
+      <message xmi:type="uml:Message" name="add(attempt with saved work)" cdec:sender="worker" cdec:receiver="history" cdec:status="unchanged"/>
+      <message xmi:type="uml:Message" name="release(ticket, message)" cdec:sender="cockpit" cdec:receiver="provider" cdec:status="unchanged"/>
+      <message xmi:type="uml:Message" name="next()" cdec:sender="worker" cdec:receiver="provider" cdec:status="unchanged"/>
+      <message xmi:type="uml:Message" name="savedWork(ticket)" cdec:sender="worker" cdec:receiver="history" cdec:status="unchanged"/>
+      <message xmi:type="uml:Message" name="restore(branch)" cdec:sender="worker" cdec:receiver="repository" cdec:status="unchanged"/>
     </packagedElement>
   </uml:Model>
 </xmi:XMI>

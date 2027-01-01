@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { basename, join, relative } from 'node:path'
 import { parseArgs } from 'node:util'
 import { AgentPackage } from '../application/agent-package.ts'
+import { Cockpit } from '../application/cockpit.ts'
 import { GuardrailPackages } from '../application/guardrail-packages.ts'
 import { ModelAccess } from '../application/model-access.ts'
 import { HUMAN_SUPERVISOR, ProjectSetup } from '../application/project-setup.ts'
@@ -35,6 +36,7 @@ import { Roster } from '../infrastructure/tickets/roster.ts'
 import { SquadFile } from '../infrastructure/tickets/squad-file.ts'
 import { loadWorker, WORKERS } from '../infrastructure/tickets/worker-file.ts'
 import { ClaudeCommands } from './claude-commands.ts'
+import { CockpitScreen } from './cockpit-screen.ts'
 import { LpmCommands } from './lpm-commands.ts'
 import { Table } from './table.ts'
 import { Terminal } from './terminal.ts'
@@ -60,8 +62,12 @@ const USAGE = `Usage
   asm squad new <name> [types...]       Create a squad file, its session types and its members on the board: the developers
                                         that you name, a senior developer and a supervisor.
                                         For example: asm squad new shop developer+python developer+typescript
-  asm squad up <name> [agents...]       Add the agents of a squad file to the board and start them, each in its own worktree.
-                                        Without agent names, start all of them. Ctrl+C stops them
+  asm squad up <name> [agents...]       Add the agents of a squad file to the board and start them in the background, each in
+                                        its own worktree. Without agent names, start all of them. Then open the cockpit.
+                                        Without a terminal, print the lines of the agents and wait. Ctrl+C stops them
+  asm squad down <name>                 Stop the agents of a squad. Each agent saves its changes and returns its ticket
+  asm cockpit [squad]                   See what each worker does, its tickets and its cost. Send a message to an agent, and
+                                        stop, start or copy a worker. The workers continue after you close the cockpit
   asm lpm init                          Create a light-plan board for a squad: its types of ticket, conditions and templates.
                                         Asks for the test command, the folders and the protected files
   asm lpm review <ticket>               Open the feature of a ticket in the worktree "review", and start the viewer of cdec
@@ -89,6 +95,7 @@ Options
                                  each assumption. The option has priority over the keys in the files
   --permission-mode <mode>       Which tool calls need an approval: manual, accept_edits, plan, auto or allow_all. The option has
                                  priority over the keys in the files. In an open session, use the command /mode <mode>
+  --as <name>                    Run a temporary copy of an agent with this name: asm run <squad>/<agent> --as <name>
   --keep                         Keep the session folder and print its path
   --person <id>                  The person on the board who decides for the squad. The default is "Human Supervisor"
   --board <path>                 The light-plan board of a new squad, for its squad file. A relative path starts from the
@@ -179,7 +186,25 @@ async function main(argv: string[]): Promise<number> {
   if (group === 'squad' && command === 'up' && name) {
     const project = findSettings(process.cwd())
     const file = new SquadFile(project, name, mainProjectFolder(project))
-    return new SquadRunner(file).start(positionals.length > 3 ? positionals.slice(3) : Object.keys(file.squad.agents), terminal)
+    const runner = new SquadRunner(file)
+    const runs = await runner.start(positionals.length > 3 ? positionals.slice(3) : Object.keys(file.squad.agents), terminal)
+    return isInteractive && process.stdout.isTTY ? openCockpit(project, terminal, name) : runner.wait(runs)
+  }
+  if (group === 'squad' && command === 'down' && name) {
+    const project = findSettings(process.cwd())
+    const runner = new SquadRunner(new SquadFile(project, name, mainProjectFolder(project)))
+    const runs = runner.active()
+    if (runs.length === 0) console.log(`No agent of the squad "${name}" runs.`)
+    const agentNames = (folders: RunFolder[]) => folders.map((run) => run.read().agent).join(', ')
+    if (runs.length > 0) console.error(`Each agent saves its changes and returns its ticket: ${agentNames(runs)}`)
+    const late = await runner.stop(runs)
+    if (runs.length > late.length) console.log('The changes are saved, and the tickets are in the queue again.')
+    if (late.length > 0) throw new UserError(`These agents did not stop: ${agentNames(late)}. Look at them with "asm cockpit ${name}", and use the key "k" to kill them.`)
+    return 0
+  }
+  if (group === 'cockpit') {
+    if (!process.stdin.isTTY || !process.stdout.isTTY) throw new UserError('The cockpit needs a terminal.')
+    return openCockpit(findSettings(process.cwd()), terminal, command)
   }
   if (group === 'lpm' && command === 'init') {
     await new LpmCommands(person, interviewer).init()
@@ -267,6 +292,11 @@ async function main(argv: string[]): Promise<number> {
   throw new UserError(`Unknown command: ${positionals.join(' ')}\n\n${USAGE}`)
 }
 
+async function openCockpit(project: string, person: Person, squad?: string): Promise<number> {
+  await new CockpitScreen(new Cockpit(mainProjectFolder(project), project), person).open(squad)
+  return 0
+}
+
 type Values = ReturnType<typeof parseArguments>['values']
 
 /** What the command line says about the worker to start. */
@@ -285,7 +315,15 @@ function startWorker(start: WorkerStart): Promise<number> {
   // The program that starts a worker in the background created its run, so the cockpit also shows a failed start.
   delete process.env.ASM_RUN
   const run = new WorkerControl(RunFolder.open(mainProjectFolder(findSettings(process.cwd())), id))
-  return run.live(() => runWorker(start, run))
+  return run.live(async () => {
+    try {
+      return await runWorker(start, run)
+    } catch (error) {
+      // The log must have the reason before the run ends.
+      console.error(error instanceof UserError ? error.message : error)
+      return 1
+    }
+  })
 }
 
 async function runWorker({ name, values, person, sessionType: otherSessionType }: WorkerStart, background?: WorkerControl): Promise<number> {

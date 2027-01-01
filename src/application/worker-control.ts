@@ -3,6 +3,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import type { EngineOutcome } from '../domain/guardrail.ts'
 import type { StopMode, WorkerCommand } from '../domain/worker-command.ts'
 import type { BlockedCheck, RunningTicket, WorkerPhase, WorkerRun } from '../domain/worker-run.ts'
+import { hasPrice, totalUsage } from '../infrastructure/opencode/activity.ts'
 import { Repository } from '../infrastructure/repository.ts'
 import type { RunFolder } from '../infrastructure/run-folder.ts'
 import type { LiveSession, SessionObserver } from './session.ts'
@@ -68,7 +69,8 @@ export class WorkerControl implements SessionObserver {
         return exit_code
       } finally {
         clearInterval(timer)
-        this.#update({ phase: 'stopped', phase_since: new Date().toISOString(), ticket: undefined, exit_code })
+        this.endTicket()
+        this.#update({ phase: 'stopped', phase_since: new Date().toISOString(), exit_code })
       }
     })
   }
@@ -87,11 +89,8 @@ export class WorkerControl implements SessionObserver {
 
   /** The worker recorded the result of the ticket. */
   endTicket(): void {
-    this.#update({ ticket: undefined })
-  }
-
-  addCost(cost: number, has_price: boolean): void {
-    this.#update({ cost: this.#run.cost + cost, has_price: this.#run.has_price && has_price })
+    const { ticket, cost, has_price } = this.#run
+    if (ticket) this.#update({ ticket: undefined, cost: cost + totalUsage(ticket.activity, 'cost'), has_price: has_price && hasPrice(ticket.activity) })
   }
 
   /** Aborts after this time. The time that a person spends in the conversation does not count. */

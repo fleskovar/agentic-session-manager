@@ -18,6 +18,7 @@ The tests run the real OpenCode, `apm`, `git` and `lpm`. A small local server ta
 | Claude Code | The real command `claude` with a stand-in for the model | The window of VS Code |
 | Systems | macOS | Linux and Windows. Windows will probably not work, because the commands use the syntax of a POSIX shell |
 | C# tests | A sample with 4 projects | A large solution with conditions in the project files |
+| Cockpit | A pseudo terminal with 80 and 120 columns, and a scripted model | Each terminal program, and a person who uses it for hours |
 | Duration | Runs of about 1 minute | A worker or a squad that runs for hours |
 
 ## Known limits
@@ -29,7 +30,7 @@ The tests run the real OpenCode, `apm`, `git` and `lpm`. A small local server ta
 - **Python packages need pip.** With uv or Poetry, install the packages of the guardrails yourself. See [Packages](features/guardrails/packages.md#limits).
 - **The worker commits all files that git does not ignore.** Put reports such as `.coverage` in `.gitignore`.
 - **Settings that git ignores may have no protection.** A worker may not restore changes in `.asm/` when git ignores this folder.
-- **A worker that you kill does not return its ticket.** The ticket stays `in_progress`. Ctrl+C returns it.
+- **A crashed worker does not return its ticket immediately.** The ticket stays `in_progress` until you start the agent again or resume the ticket in the cockpit.
 - **The cost of a synopsis is not in the statistics.** OpenCode does not report the cost of this request. Thus `asm stats` and `max_cost` do not include it.
 - **The conversation index does not see shell commands.** A document that a command such as `cat` or `sed` opens is not in the lists.
 - **An agent can close a ticket of a person.** `lpm` does not refuse it. Only the condition `human` prevents it, and the planner must add it.
@@ -38,7 +39,11 @@ The tests run the real OpenCode, `apm`, `git` and `lpm`. A small local server ta
 - **The files of the main checkout change while a squad works,** because each approved feature is merged there.
 - **A new version of the board template does not change a board.** `lpm board update` knows only the templates of `lpm`.
 - **An action that fails does not run again.** This also applies to the snapshot of `cdec` in the last ticket of a feature.
-- **A squad needs an open terminal.** `asm squad up` has no background mode.
+- **The cockpit shows only this computer.** It does not see the workers of a colleague. It also does not show sessions of `asm session new` and conversations in Claude Code.
+- **The totals start with this version.** Sessions from before the cockpit are not in the cost of a squad. `asm stats` has them.
+- **A resumed ticket goes to the role of the agent.** `lpm` does not record the first assignee. A different agent with the role can thus continue the work.
+- **The upcoming tickets are a prediction.** The order comes from `lpm queue simulate`. A provider without the operation `list` gives no list, and without `release` you must return a ticket in the queue yourself.
+- **A squad stops when the computer stops.** Nothing starts it again. Run `asm squad up` after a restart.
 - **Claude Code gets only a part of a session type.** `asm claude session new` installs the skills, the sub-agents, the instructions, the MCP servers, the guardrails and the permission rules, and selects the smaller models. An `allow` rule approves nothing there. [Permissions in Claude Code](features/claude-code/permissions.md#limits) has the other limits. Workers and squads do not run there.
 - **The time limit of a guardrail in Claude Code cannot stop all code.** An endless loop or `execSync` in a `guardrail.ts` stops only when Claude Code stops the hook. [Guardrails in Claude Code](features/claude-code/guardrails.md#limits) has the other limits.
 - **A long backlog can hide a ready ticket.** `lpm` shows a worker only the first 50 tickets of its queue, in the order of their priority. When none of them can start, the worker prints a message. Give the ready ticket a higher priority.

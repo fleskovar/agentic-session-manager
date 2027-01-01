@@ -2,7 +2,7 @@
 
 This guide starts one agent, and then a squad of agents that develops a project. The commands create the YAML files. You change a file only when you want a different behaviour. To learn one function at a time, use the [tutorials](tutorials.md).
 
-> **Tested:** a full squad on a board of `asm lpm init`, with the real `git`, `lpm`, `cdec` and `pmt`. A scripted model did a feature with a refused design and a correction, and then a bug.
+> **Tested:** a full squad on a board of `asm lpm init`, with the real `git`, `lpm`, `cdec` and `pmt`. A scripted model did a feature with a refused design and a correction, and then a bug. The cockpit, in a pseudo terminal with a scripted model: each key of step 6.
 >
 > **Not tested:** real models in a squad, and Unity tests. Do the first run on a test repository, and look at it while it works.
 
@@ -236,7 +236,7 @@ grep -w -B 8 -A 3 "APP-4" .asm/conversations/index.yml      # the conversations 
 - The model of the session writes the synopsis. To use a cheap model for it, add this line to `.asm/config.yml`: `synopsis_model: anthropic/claude-haiku-5-5`. This model then gets short parts of each conversation.
 - To give the skill to your own agent, for example Claude Code, run `asm apm install --target claude` in your project.
 
-[Tutorial 18](tutorials.md#18-find-an-earlier-conversation) shows each step.
+[Tutorial 19](tutorials.md#19-find-an-earlier-conversation) shows each step.
 
 ### Which files a session uses
 
@@ -454,15 +454,59 @@ asm squad up shop                          # all agents
 asm squad up shop python-developer         # only the agents that you name
 ```
 
-It first asks for the accounts that are missing, one time for all agents. Then it adds new agents and roles of the file to the board, and starts each agent as an independent process in its own worktree. Each line of the output starts with the name of the agent.
+It first asks for the accounts that are missing, one time for all agents. Then it adds new agents and roles of the file to the board, and starts each agent in the background, in its own worktree. Then the **cockpit** opens. [Step 6](#6-see-and-control-the-agents) explains it.
 
 - The first start creates the worktrees in `../<project>-worktrees/`. Do not edit files there.
 - Keep your main folder on the branch `main`. Each approved feature goes there, so its files change while the squad works. Your uncommitted changes in other files stay.
 - If the project has a remote, run `git pull` before the start and `git push` after it.
-- Ctrl+C stops all agents. Each one saves its unfinished changes in a local branch and returns its ticket to the queue.
-- If one agent stops with an error, the others continue. Start it again in a second terminal: `asm squad up shop <agent>`.
+- `q` closes only the cockpit. The agents continue. `asm cockpit shop` opens it again.
+- `asm squad down shop` stops all agents. Each one saves its unfinished changes in a local branch and returns its ticket to the queue.
+- If one agent stops with an error, the others continue. Press `l` on that agent to read the reason, and `s` to start it again.
+- In a script without a terminal, the command prints the lines of the agents and waits until they stop.
 
-## 6. Follow the work and decide
+For the first run, start one or two agents and look at them: `asm squad up shop product-manager python-developer`. When their work is good, press `s` on the others.
+
+## 6. See and control the agents
+
+```text
+shop · 2 of 4 working · 2h 14m · today $18.42 · all time $143.90
+
+NEEDS YOU
+  APP-31  Cart rounding                    parked by you   senior-developer   12m
+
+  WORKERS           MODEL       TICKET  DOING                       TIME  COST
+> python-developer  sonnet-5-6  APP-33  edit src/cart.py 4s         18m   $1.20
+  senior-developer  opus-5-6    APP-35  runs the checks 40s         52m   $6.75
+  supervisor        opus-5-6    -       waits for a ticket          9m    $2.10
+  troubleshooter    opus-5-6    -       stopped                     -     $0.00
+
+COMPLETED                               UPCOMING
+APP-30  done       24m    $2.31  ×2     APP-34  ready         Python Developer
+APP-29  escalated  1h 1m  $5.02  ×1     APP-36  after APP-34  Senior Developer
+enter open · m message · i interrupt + message · o open conversation · f finish · p park · k kill
+```
+
+Select a line with the arrow keys. Enter opens one agent: its last message, its last tool calls, its changed files and the checks that blocked it. Esc goes back. The last line shows the keys that you can use now.
+
+| You want to | Key | What occurs |
+| --- | --- | --- |
+| Correct an agent | `m` | It reads your message after its present command, and continues |
+| Stop a wrong command | `i` | The command stops, and the agent reads your message |
+| Talk with an agent | `o` | The live conversation opens in OpenCode. Ctrl+C goes back to the cockpit, and the agent continues alone |
+| Stop after this ticket | `f` | The agent completes its ticket, then it stops |
+| Stop now, and continue later | `p` | The agent writes a handover note, and `asm` saves the work in a branch |
+| Stop immediately | `k`, then `y` | The agent and its command end, and `asm` saves the work as it is |
+| Do this for the full squad | `F`, `P`, `K` | The same for each agent that runs |
+| Continue a stopped ticket | `r` on the ticket in NEEDS YOU | You can write a message. The next agent continues from the saved files, the note and your message |
+| Start a stopped agent | `s` | The agent takes the next ticket |
+| Do more tickets at the same time | `c` | A temporary copy starts, for example `python-developer-2`. The squad file does not change |
+| Read the lines of an agent | `l` | The log opens. `q` closes it |
+
+- A parked or killed ticket waits for you. No agent takes it before you press `r`.
+- "no price" means that OpenCode knows no price for the model. A subscription can also show `$0.00`.
+- After a crash or a restart of the computer, the agent shows "crashed". Press `r` on its ticket, or start the agent. `asm` saves its work first.
+
+## 7. Follow the board and decide
 
 ```sh
 lpm task next                 # the approvals and the epics that wait for you
@@ -545,7 +589,8 @@ A worker does not start with the modes `manual` and `plan`. They are for a sessi
 - **A review that declares no problem merges the feature.** The conditions of the feature must pass, but no check finds a supervisor that did not look at the commits.
 - **Unity tests are slow and need the Unity CLI.** When the editor has the project open, the tests also need the package `com.unity.pipeline`. Each worktree imports the project again.
 - **A squad needs the project in the root folder of its repository.** In a subfolder, the developers do not get the merged work, and the supervisor does not start.
-- **A stopped process.** If a worker process is killed, its ticket stays `in_progress` or `in_review`. Run `lpm move <id> --status ready`, or `--status to_review` for a review.
+- **A crashed worker.** Its ticket stays `in_progress` or `in_review`. Start the agent again, or press `r` on the ticket in the cockpit.
+- **Nothing starts a squad again by itself.** After a restart of the computer, run `asm squad up`.
 - **One computer.** All workers use the same board folder. Nothing deletes old branches.
 
 ## When something is wrong
@@ -569,6 +614,6 @@ A worker does not start with the modes `manual` and `plan`. They are for a sessi
 | `The session type ... is of an earlier version` | Its `setup` uses `origin/main`. The message names the files to move. |
 | `No current user set` | Run `lpm me "Human Supervisor"`. |
 | `The main checkout ... is not on the branch main` | Run `git switch main` in your main folder, then return the review. |
-| A worker waits for a branch | A different worktree uses it. `git worktree list` shows which one. After a killed worker, run `git switch --detach` in its worktree. |
-| The worker stops with exit code 1 | It prints the reason. Frequent causes are a wrong API key and a `setup` command. |
+| A worker waits for a branch | A different worktree uses it. `git worktree list` shows which one. If its worker crashed, start that agent again. |
+| The worker stops with exit code 1, or the cockpit shows `stopped with an error` | The log has the reason. Press `l` in the cockpit. Frequent causes are a wrong API key and a `setup` command. |
 | Each ticket escalates | Run the command of the guardrail `tests` in the worktree. If it fails there without a change, a file is absent. Add it to `link` or `copy` in `config.yml`. |

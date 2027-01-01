@@ -266,9 +266,13 @@ A provider is a command. The worker adds the operation as the last argument, wri
 | --- | --- | --- |
 | `next` | - | `{"ticket": {id, title, prompt, metadata, turns, branch}}` or `{"ticket": null}` |
 | `complete` | `ticket`, `report`, `conversations`, `commit` | `{}` |
-| `fail` | `ticket`, `message`, `report`, `conversations`, `branch`, `action`, `escalate` | `{}` |
+| `fail` | `ticket`, `message`, `report`, `conversations`, `branch`, `action`, `escalate`, `reason`, `to_role` | `{}` |
+| `list` (optional) | - | `{"tickets": [{id, title, assignee, state, blocked_by}]}` |
+| `release` (optional) | `ticket`, `message` | `{}` |
 
 `Provider` in `src/infrastructure/tickets/provider.ts` checks the output. The contract is a command and not a TypeScript interface, so a provider can use any language. `conversations` is a list with the OpenCode ids of the conversations about the ticket. It is empty when no session started. `turns` is only necessary for a worker with `max_turns`. `branch` is optional: `{name, base}` names the git branch for the commits of the ticket, and the branch from which a new one starts. A small script can also extend an existing provider. The worker stops a call after 10 minutes.
+
+Only the cockpit calls `list` and `release`. `list` returns the tickets that no agent started, in the order in which the agents will probably take them. `state` is `ready`, `blocked`, `unreleased` or `waits_for_person`. `release` returns a ticket that waits for a person to the queue. In `fail`, the `reason` `paused` means that a person stopped the work, and `to_role` means that the agent is a temporary copy.
 
 ### The `lpm` provider
 
@@ -284,7 +288,27 @@ A provider is a command. The worker adds the operation as the last argument, wri
 - `turns` is the number of `claimed` entries in the activity of the ticket, after the last entry `flag cleared`. `lpm` writes both entries, so the tool stores no count.
 - The provider sets `LPM_AUTO_ACTIONS=0`. `lpm` would fire the automatic actions of a ticket when the provider takes it, and nobody would read their prompts.
 - With the option `feature_branches`, `FeatureBranches` in `src/infrastructure/tickets/feature-branches.ts` finds the feature of the ticket and returns its branch. No other class knows this rule, and the worker sees only a name and a base.
-- An escalation to an agent changes the assignee and does not set a flag, because `lpm` offers no flagged ticket. An escalation to a person sets the flag `help`.
+- An escalation to an agent changes the assignee and does not set a flag, because `lpm` offers no flagged ticket. An escalation to a person sets the flag `help`. A parked or killed ticket gets the flag `paused`.
+- `list` takes the order from the table of `lpm queue simulate`, because this command has no JSON output. All other facts come from the JSON tools.
+
+### How a person controls a worker
+
+The worker and the cockpit are two processes. They share only the folder of the run in the state folder of `asm`, so a worker continues when the cockpit closes or crashes.
+
+| File | Writer | Content |
+| --- | --- | --- |
+| `run.json` | Worker | The phase, the ticket, the last tool calls, the changed files, the cost and the exit code |
+| `commands.jsonl` | Cockpit | One line for each message or stop request |
+| `connection.json` | Worker | The address and the password of the OpenCode server, while the agent works. Only the user can read it |
+| `life.lock` | Worker | The system releases it when the process ends. A released lock without an exit code is a crash |
+| `view.lock` | Cockpit | Taken while a person is in the live conversation |
+| `log.txt` | Worker | The lines that the worker prints |
+
+- `WorkerControl` in `src/application/worker-control.ts` writes the state one time each second, and does the commands.
+- `Cockpit` in `src/application/cockpit.ts` reads the runs and makes an `Overview`. `CockpitScreen` in `src/entry/cockpit-screen.ts` draws it and reads the keys.
+- `TicketHistory` in `src/infrastructure/ticket-history.ts` adds one line for each attempt to `attempts.jsonl`. The totals, "NEEDS YOU" and the saved work of a ticket come from this file.
+- `ProcessTree` in `src/infrastructure/process-tree.ts` kills OpenCode and all commands that it started.
+- `RunRecovery` in `src/application/run-recovery.ts` does the last steps of a dead worker: it saves the files, writes the attempt and tells the provider. It records each step, so a second call continues after an error.
 
 ## 6. Worktrees and records
 
@@ -345,7 +369,7 @@ A squad file defines several workers. Three classes do the work of `asm squad up
 | --- | --- |
 | `SquadFile` in `src/infrastructure/tickets/squad-file.ts` | Reads and checks the file. `worker` makes the `WorkerConfig` of one agent, with the ids of the board. When no agent uses the `lpm` provider, there is no `Roster`, and the ids are the names in the file |
 | `Roster` in `src/infrastructure/tickets/roster.ts` | `join` adds the agent as a person and its role as a role, and connects them |
-| `SquadRunner` in `src/application/squad-runner.ts` | Connects the accounts of all agents, installs the packages of their guardrails, and creates the worktrees one after the other. Then it starts the process `asm run <squad>/<agent>` for each agent, and prints its output |
+| `SquadRunner` in `src/application/squad-runner.ts` | Connects the accounts of all agents, installs the packages of their guardrails, and creates the worktrees one after the other. Then it starts the process `asm run <squad>/<agent>` for each agent in the background, with a log file. `wait` prints the logs when there is no terminal, and `stop` ends the processes |
 
 The worker does not know about squads. Each agent is an independent process: one that fails does not stop the others. This is also necessary, because `Worker` uses commands that block, such as `apm install`. `startWorker` in `src/entry/cli.ts` sets `LPM_USER`, so an agent that calls `lpm` acts with its own identity.
 

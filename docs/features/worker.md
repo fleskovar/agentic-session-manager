@@ -22,6 +22,9 @@ A person starts a worker, and the worker does the tickets of a queue with no per
 - When the first call of the provider fails, for example because `lpm` is missing, the worker stops with exit code 1. When a later call for a ticket fails, the worker tries again after `poll_interval`.
 - A session error, for example a model provider that is not available, returns the ticket and stops the worker with exit code 1.
 - Ctrl+C saves the changes and returns the ticket. When the `stop` guardrails allowed the result before that, the worker commits it and completes the ticket. `ticket_timeout` obeys the same rule.
+- A person can send a message to the agent, and finish, park or kill the worker from the [cockpit](cockpit.md).
+- The agent can park its ticket only after a person asks for it. The tool `park_ticket` takes the handover note.
+- When a ticket has saved work of an earlier attempt, the worker puts these files back before the agent starts. The agent gets the handover note and the names of the files with conflicts.
 - `idle_timeout` stops the worker with exit code 0.
 - `max_turns` and `max_cost` limit a worker. See [Limits](#limits).
 - With `commit: false`, the worker stops after the first ticket with changes, so that a person can review them.
@@ -126,15 +129,15 @@ Both settings are optional. Without them, the worker has no limit.
 - `src/infrastructure/repository.ts`, `Repository`: select a branch, commit, save and restore.
 - `src/infrastructure/tickets/provider.ts`, `Provider`: the JSON contract with a provider command.
 - `src/infrastructure/tickets/worker-file.ts`, `loadWorker`: the worker file.
-- `src/infrastructure/tickets/lpm.ts`, `runLpmProvider`: the operations `next`, `complete` and `fail` on a light-plan board.
+- `src/infrastructure/tickets/lpm.ts`, `runLpmProvider`: the operations of a provider on a light-plan board.
 - `src/infrastructure/tickets/feature-branches.ts`, `FeatureBranches`: the branch of an issue.
 - `src/infrastructure/tickets/lpm-program.ts`, `Lpm`: starts the program `lpm`. No other class starts it.
-- Tests: `test/worker.test.ts`, `test/feature-branch.test.ts`, `test/ticket-declaration.test.ts`, `test/lpm-provider.test.ts`, `test/without-lpm.test.ts`, `test/rename.test.ts`
+- Tests: `test/worker.test.ts`, `test/worker-control.test.ts`, `test/feature-branch.test.ts`, `test/ticket-declaration.test.ts`, `test/lpm-provider.test.ts`, `test/without-lpm.test.ts`, `test/rename.test.ts`
 
 ## Rules
 
 - A worker does not return a ticket because its branch is in use. Each return counts as a turn, and `max_turns` would give the ticket to a person.
-- A worker that a person kills keeps its branch, and the other workers wait. Run `git switch --detach` in its worktree to release the branch.
+- A worker whose process ends without a result keeps its branch, and the other workers wait. The next start of the agent, or a resume of its ticket in the cockpit, releases the branch.
 - The declared result is not a guardrail, because a person can disable a guardrail. Then a question of the agent could close its ticket.
 - A declared result does not prove that the work is good. A model can declare unfinished work. Use guardrails to check the work.
 - The worker saves changes before it restores the folder. It does not use `git reset --hard` or `git clean`.
@@ -143,7 +146,7 @@ Both settings are optional. Without them, the worker has no limit.
 - The lpm provider does not flag a ticket for an agent, because `lpm` offers no flagged ticket.
 - The limit `max_turns` goes to a person and not to the next agent, because an agent would only take another turn.
 - A review goes only to its assignee, because a finished review approves the work of other agents.
-- A ticket stays in progress when the worker process is killed. A person must return it to the queue.
+- A ticket stays in progress when the worker process ends without a result. The next start of the agent saves the work and returns the ticket. Nothing does this before, because a person must see the crash.
 - `ticket-done` closes the ticket before the commit. If the commit then fails, the ticket is done, and the worker stops with an error. A person must correct it.
 - The provider and `ticket-start` fire no board action, because nobody would read its prompt. Actions on the status `done` with the mode `auto` run when `ticket-done` closes the ticket. The agent does not get their prompts, because its work is complete.
 - `asm` does not read or check conditions. A different tool can use the same hooks and `ASM_TICKET`.
@@ -152,4 +155,5 @@ Both settings are optional. Without them, the worker has no limit.
 ## Related
 
 - [Agent sessions](agent-sessions.md): the session of each ticket.
+- [Cockpit](cockpit.md): see and control a worker.
 - [Guardrails](guardrails.md): the checks before the commit.

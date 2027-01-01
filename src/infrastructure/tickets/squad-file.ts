@@ -5,6 +5,7 @@ import type { SessionType } from '../../domain/session.ts'
 import type { Squad, SquadAgent, SquadMember } from '../../domain/squad.ts'
 import { UserError } from '../../domain/user-error.ts'
 import type { WorkerConfig } from '../../domain/worker.ts'
+import type { QueueAccess } from '../../domain/worker-run.ts'
 import { duration } from '../duration.ts'
 import { boardPath, controlSettings, loadModelAliases, loadSessionType, readYaml } from '../settings.ts'
 import { BoardLocation } from './board-location.ts'
@@ -49,11 +50,10 @@ export class SquadFile {
    * project folder in the main checkout.
    */
   constructor(project: string, name: string, mainProject: string) {
-    const folder = join(project, SQUADS)
-    const names = existsSync(folder) ? readdirSync(folder).filter((file) => file.endsWith(SQUAD_FILE_END)).map((file) => file.slice(0, -SQUAD_FILE_END.length)) : []
+    const names = SquadFile.names(project)
     if (!names.includes(name)) throw new UserError(`The squad "${name}" does not exist. Available: ${names.sort().join(', ') || 'none. To create one: asm squad new <name>'}.`)
     this.project = project
-    this.#file = join(folder, `${name}${SQUAD_FILE_END}`)
+    this.#file = join(project, SQUADS, `${name}${SQUAD_FILE_END}`)
     const { agents, ...settings } = readYaml(this.#file, squadSettings)
     const aliases = loadModelAliases(project)
     const withModels = Object.entries(agents).map(([agent, worker]) => [agent, { ...worker, route: aliases.applyToRoutes(worker.route, this.#file) }] as const)
@@ -61,6 +61,18 @@ export class SquadFile {
     const board = new BoardLocation(mainProject, this.squad.board)
     this.roster = this.#usesLpm() ? new Roster(board.folder) : undefined
     for (const [agent, settings] of Object.entries(this.squad.agents)) this.#check(agent, settings)
+  }
+
+  /** The names of the squad files of the project. */
+  static names(project: string): string[] {
+    const folder = join(project, SQUADS)
+    return existsSync(folder) ? readdirSync(folder).filter((file) => file.endsWith(SQUAD_FILE_END)).map((file) => file.slice(0, -SQUAD_FILE_END.length)) : []
+  }
+
+  /** How to reach the queue of this agent. `mainProject` is the project folder in the main checkout. */
+  queue(agent: string, mainProject: string): QueueAccess {
+    const { identity, provider, board } = this.worker(agent)
+    return { folder: mainProject, board: board === undefined ? undefined : new BoardLocation(mainProject, board).folder, identity, provider }
   }
 
   /** The settings for the worker of this agent, with the ids of the board. A squad with a board must join it first. `copy` is the name of a temporary copy of the agent. */

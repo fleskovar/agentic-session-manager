@@ -21,11 +21,12 @@ Each tutorial shows one function of `asm` and how to test it. Do tutorial 0 firs
 | 14 | [Select flavors](#14-select-flavors) | Yes |
 | 15 | [Add the skills of a tool](#15-add-the-skills-of-a-tool) | Yes |
 | 16 | [Start a squad](#16-start-a-squad) | Yes |
-| 17 | [Use a board in a different folder](#17-use-a-board-in-a-different-folder) | Yes |
-| 18 | [Find an earlier conversation](#18-find-an-earlier-conversation) | Yes |
-| 19 | [Give your own agent the skills of asm](#19-give-your-own-agent-the-skills-of-asm) | No |
-| 20 | [See the cost](#20-see-the-cost) | No |
-| 21 | [Test the tool itself](#21-test-the-tool-itself) | No |
+| 17 | [See and control a squad](#17-see-and-control-a-squad) | Yes |
+| 18 | [Use a board in a different folder](#18-use-a-board-in-a-different-folder) | Yes |
+| 19 | [Find an earlier conversation](#19-find-an-earlier-conversation) | Yes |
+| 20 | [Give your own agent the skills of asm](#20-give-your-own-agent-the-skills-of-asm) | No |
+| 21 | [See the cost](#21-see-the-cost) | No |
+| 22 | [Test the tool itself](#22-test-the-tool-itself) | No |
 
 A tutorial that uses a model starts a few short sessions, and your provider charges them.
 
@@ -100,7 +101,7 @@ asm session new basic --keep --prompt "Say hello."
 
 Open the folder. `.opencode/opencode.json` is the configuration that OpenCode got: the model, the rules and the assets. `guardrails/` and `activity.json` contain the results. Delete the folder when you do not need it.
 
-**Check:** `git status --short` shows only `hello.txt`. The tool also wrote an entry for each session in `.asm/conversations`, and git ignores this folder. [Tutorial 18](#18-find-an-earlier-conversation) uses these entries.
+**Check:** `git status --short` shows only `hello.txt`. The tool also wrote an entry for each session in `.asm/conversations`, and git ignores this folder. [Tutorial 18](#19-find-an-earlier-conversation) uses these entries.
 
 **Next:** the tool has ready-made session types for code, defects, products and architecture. Flavors adapt them to Python, TypeScript, C#, games and Unity. `asm session templates` lists them. `asm session add` copies one into the project, so that you can change it. `asm session new` starts it. See the [quick start](squad-quick-start.md#2-start-one-session).
 
@@ -764,32 +765,89 @@ lpm set TUT-7 --body-file /tmp/tutorial-body.md
 lpm move TUT-7 --status ready
 ```
 
-3. Commit the file, and start the squad. The command adds the agents to the board. It stops when no agent has a ticket:
+3. Commit the file, and start the squad. The command adds the agents to the board and starts them in the background. Then the cockpit opens:
 
 ```sh
 git add . && git commit --quiet -m "Add a squad"
 asm squad up tutorial
+```
+
+4. Look at the screen. `ada` and `linus` take one ticket each, and then the part `COMPLETED` lists both tickets with their time and cost. The agents stop when they have no ticket for 20 or 40 seconds. Press `q` to close the cockpit, then look at the results:
+
+```sh
 lpm team
 git log --oneline -1 ada
 git log --oneline -1 linus
 ```
 
-**Check:** each line of the agents starts with a name, for example `ada | `. `lpm team` shows that `ada` and `linus` cover the role `Writer`. Each writer did one of the tickets, and its commit is in the branch with its name.
+**Check:** `lpm team` shows that `ada` and `linus` cover the role `Writer`. Each writer did one of the tickets, and its commit is in the branch with its name.
 
-`asm squad up tutorial ada` starts only one agent. Ctrl+C stops all agents, and each one returns its ticket.
+`asm squad up tutorial ada` starts only one agent. In a script without a terminal, the command prints the lines of the agents, for example `ada | [worker] ...`, and waits until they stop.
 
-4. Delete the worktrees and their branches:
+**Next:** `asm lpm init` creates a board for a squad that develops a product. Its conditions control each step, from the requirements to the merge. See the [quick start](squad-quick-start.md#3-create-a-squad).
+
+## 17. See and control a squad
+
+This tutorial continues tutorial 16. You correct an agent, park its ticket, continue it with a message, and start a copy. None of this stops the other agents.
+
+1. In `.asm/squads/tutorial.squad.yml`, change each `idle_timeout` to `30m`, so that the agents do not stop while you read. Then create two slow tickets and commit:
 
 ```sh
-for name in ada linus grace; do
+for name in Alpha Beta; do
+  printf "Run the command: sleep 90. Then create the file $name.md with one sentence about the word $name.\n" > /tmp/tutorial-body.md
+  id=$(lpm new user_story "Write $name" --parent TUT-3 --assignee "Writer" | grep -o 'TUT-[0-9]*' | head -1)
+  lpm set "$id" --body-file /tmp/tutorial-body.md
+  lpm move "$id" --status ready
+done
+git add . && git commit --quiet -m "Give the agents more time"
+```
+
+2. Start the squad, and wait until both writers run their command:
+
+```sh
+asm squad up tutorial
+```
+
+3. **Look at one agent.** Select `ada` with the arrow keys and press Enter. You see its last message, its tool calls and its changed files. Press Esc.
+
+4. **Send a message.** Press `i`, write `Do not wait. Create the file now, and write two sentences.`, and press Enter. The command stops, and the agent continues with your message.
+
+5. **Park a ticket.** Select `linus` and press `p`. The agent writes a handover note and stops. The part `NEEDS YOU` shows its ticket. Select the ticket to read the note.
+
+6. **Continue the ticket.** On the ticket, press `r`, write `Write it in German.`, and press Enter. The ticket is in the queue again, and `ada` can take it, because both agents have the role `Writer`. Select `linus` and press `s` to start it again.
+
+7. **Close and open the cockpit.** Press `q`. The cockpit prints how many workers continue. Open it again:
+
+```sh
+asm cockpit tutorial
+```
+
+8. **Start a copy.** Select `ada` and press `c`. The new agent `ada-2` has the same role, so it takes the next ticket of the writers. The squad file does not change.
+
+9. **Kill an agent.** Select `ada-2`, press `k`, then `y`. The agent ends immediately. If it had a ticket, the ticket waits for you in `NEEDS YOU`.
+
+10. Close the cockpit with `q`, and stop the squad:
+
+```sh
+asm squad down tutorial
+lpm comment TUT-8 --list
+lpm comment TUT-9 --list
+```
+
+**Check:** the last command prints no error, and no agent runs: `asm squad down tutorial` now says so. The comments contain your messages, the handover note and the reports. The ticket that you parked has one commit, not two.
+
+11. Delete the worktrees and their branches:
+
+```sh
+for name in ada linus grace ada-2; do
   git worktree remove --force ../agent-tutorial-worktrees/$name
   git branch -D $name
 done
 ```
 
-**Next:** `asm lpm init` creates a board for a squad that develops a product. Its conditions control each step, from the requirements to the merge. See the [quick start](squad-quick-start.md#3-create-a-squad).
+The [cockpit](../features/cockpit.md) document has all keys.
 
-## 17. Use a board in a different folder
+## 18. Use a board in a different folder
 
 By default, a session uses the board in the main folder of the project. The key `board` selects a different one.
 
@@ -826,7 +884,7 @@ ls ~/agent-tutorial-board/.lpm/board
 
 A worker file and a squad file can also have the key `board`. They have priority over the session type, and the session type has priority over the variable.
 
-## 18. Find an earlier conversation
+## 19. Find an earlier conversation
 
 At the end of each session, `asm` adds the conversation to an index of the project. You can find a conversation by its subject, its documents or its ticket. This tutorial uses the session type `planner` of tutorial 15.
 
@@ -908,9 +966,9 @@ head -n 14 .asm/conversations/index.yml
 
 `asm stats` does not contain the cost of a synopsis, because OpenCode does not report it. See [Conversation index](../features/conversations.md) for all rules.
 
-## 19. Give your own agent the skills of asm
+## 20. Give your own agent the skills of asm
 
-Claude Code or a different agent that you start without `asm` can use the same skills. One command installs them in the project. This tutorial uses the conversation of tutorial 18.
+Claude Code or a different agent that you start without `asm` can use the same skills. One command installs them in the project. This tutorial uses the conversation of tutorial 19.
 
 1. Install the skills for Claude Code:
 
@@ -959,7 +1017,7 @@ ls .claude/skills
 
 In your own project, commit `apm.yml` and `apm.lock.yaml`. After each upgrade of `asm`, run `asm apm install` again. A colleague with `asm` in a different folder runs the same command, and `apm.yml` then gets the path of that computer.
 
-## 20. See the cost
+## 21. See the cost
 
 ```sh
 asm stats
@@ -967,7 +1025,7 @@ asm stats
 
 You see one row for each session type and model. A session type with flavors has its own row, for example `coder+python+release`. `BLOCKS` counts how often a guardrail sent the agent back. Each session is one JSON line in `~/.local/state/agentic-session-manager/sessions.jsonl`, with the tools, the skills and the guardrails that it used.
 
-## 21. Test the tool itself
+## 22. Test the tool itself
 
 These commands need no API key. The tests start the real OpenCode with a fake model and block other network traffic. Run them in the folder of this repository:
 

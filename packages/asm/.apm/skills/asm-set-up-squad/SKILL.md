@@ -77,7 +77,16 @@ asm squad up shop                       # all agents
 asm squad up shop python-developer      # only the agents that you name
 ```
 
-Each agent works in the worktree `../<project>-worktrees/<agent>`. Do not edit files there. Ctrl+C stops all agents, and each one returns its ticket.
+Each agent works in the worktree `../<project>-worktrees/<agent>`. Do not edit files there.
+
+The agents run in the background. In a terminal, the command then opens the cockpit, which shows each agent, its ticket and its cost. The agents continue after the person closes it. Use these commands later:
+
+```sh
+asm cockpit shop                       # opens the cockpit again. It needs a terminal, so the person runs it
+asm squad down shop                    # stops all agents. Each one saves its changes and returns its ticket
+```
+
+Without a terminal, `asm squad up` prints the lines of the agents and waits until they stop. Ctrl+C then stops them.
 
 The main folder must stay on the branch `main`, because the guardrail `review-done` merges each approved feature there. Its files thus change while the squad works. If the project has a remote, the person pulls before a run and pushes after it.
 
@@ -117,7 +126,7 @@ The board ignores the case of a name. Thus an agent `supervisor` and a role `Sup
 | `lpm worktree link` fails | Remove it from `run` in `config.yml`. The agents find the board without it |
 | An agent gets no ticket | The ticket needs the agent or its role as assignee, no flag, and finished dependencies |
 | Each ticket goes to a helper | Run the test command in the worktree. If it fails without a change, a file is absent. Add it to `copy` or `link` in `config.yml` |
-| One agent stopped, and the others work | Read its last lines. After you solve the problem, start it in a second terminal: `asm squad up <squad> <agent>` |
+| One agent stopped, and the others work | Read its last lines. The cockpit shows them with the key `l`. After you solve the problem, start it with the key `s`, or with `asm squad up <squad> <agent>` |
 
 ## Update an earlier squad
 

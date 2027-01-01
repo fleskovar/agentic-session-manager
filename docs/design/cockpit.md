@@ -1,6 +1,6 @@
 # Design: a cockpit for squads and workers
 
-Status: approved on 2027-01-01.
+Status: approved and built on 2027-01-01. [Cockpit](../features/cockpit.md) describes the present behaviour.
 
 The **cockpit** is a terminal screen that shows all workers of a project. A person uses it to see the progress and the cost, to correct an agent, and to stop or start a worker. It does not show the chat of an agent.
 

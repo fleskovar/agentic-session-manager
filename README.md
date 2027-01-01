@@ -8,6 +8,7 @@ An agent harness normally reads its settings from the project folder, so all age
 - **Guardrails.** An agent cannot finish until its checks pass: tests, coverage, protected files, architecture rules or a command of your own.
 - **Workers.** A worker does the tickets of a work queue with no person present. It makes one commit for each ticket, and asks for help when it cannot continue. `asm` has a provider for [light-plan](https://www.npmjs.com/package/light-plan) boards, and a command of your own can connect a different queue.
 - **Squads.** One file defines a team of agents, and one command starts it.
+- **Cockpit.** One terminal screen shows what each agent does, its tickets and its cost. You can send a message to an agent, and stop, start or copy a worker.
 - **Conversation index.** Each session gets an entry with a synopsis, its tickets and its documents. A person or an agent can look up why something changed.
 - **Records.** See the cost, the tokens and the failures of each session type.
 
@@ -81,7 +82,9 @@ A squad with developers, a senior developer, and a supervisor that reviews their
 
 ```sh
 asm squad new shop developer+python    # writes .asm/squads/shop.squad.yml
-asm squad up shop                      # starts each agent in its own worktree
+asm squad up shop                      # starts each agent in its own worktree, and opens the cockpit
+asm cockpit                            # opens the cockpit again. The agents continue when it is closed
+asm squad down shop                    # stops the agents, and each one returns its ticket
 asm stats                              # shows the cost and the failures
 ```
 

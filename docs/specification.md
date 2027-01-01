@@ -211,7 +211,7 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 ### 5.3 Worker
 
 - **W1.** `asm session new <name> --worker <file>` starts a worker. `asm run <file>` does the same with the session type in the file.
-- **W2.** The worker calls the provider with one of the operations `next`, `complete` or `fail`. The input is one JSON object on stdin. The output is one JSON object on stdout.
+- **W2.** The worker calls the provider with one of the operations `next`, `complete` or `fail`. The cockpit calls the optional operations `list` and `release`. The input is one JSON object on stdin. The output is one JSON object on stdout.
 - **W3.** `next` claims a ticket and returns `id`, `title`, `prompt` and `metadata`, or returns `{"ticket": null}`.
 - **W4.** The worker calls `complete` only after the agent declares the result and all `stop` guardrails allow.
 - **W5.** Each ticket gets a new session.
@@ -287,14 +287,25 @@ Tests, linters and type checkers are examples of the `command` guardrail.
 ### 5.6 Squads
 
 - **Q1.** `asm squad up <name>` adds the agents and the roles of the file to the board. It changes no person and no role that the board has, except that a person gets the role of the file.
-- **Q2.** The command starts one worker for each agent, each in the worktree with the name of the agent. With names of agents, it starts only these agents.
+- **Q2.** The command starts one worker for each agent in the background, each in the worktree with the name of the agent. With names of agents, it starts only these agents. It does not start an agent that runs already. In a terminal, it then opens the cockpit.
 - **Q3.** A ticket or a review with a role as its assignee goes to a free agent with this role. A ticket with an agent as its assignee goes only to that agent.
 - **Q4.** The command checks the full file first: the keys, the session types, the flavors, the helpers, and names that the board cannot distinguish. An error starts no agent and changes no board.
-- **Q5.** Ctrl+C stops all agents. Each one saves its changes and returns its ticket. An agent that fails does not stop the others, and the exit code is then 1.
+- **Q5.** `asm squad down <name>` stops all agents. Each one saves its changes and returns its ticket. Without a terminal, `asm squad up` waits for the agents, Ctrl+C does the same as `asm squad down`, and the exit code is 1 when an agent fails. An agent that fails does not stop the others.
 - **Q6.** `asm run <squad>/<agent>` runs one agent in the present folder.
 - **Q7.** A squad has one board. A session type that names a different board stops the command.
 - **Q8.** `asm squad new` also adds the agent `troubleshooter` with the type `bug-fixer`, and the agent `product-manager` with the type `technical-product-manager`.
 - **Q9.** The new squad file turns on one branch for each feature, for all agents. A ticket of the type `test` runs without the guardrail `tests` of the senior developer. A session type that uses `origin/main` in `setup` stops the command before the first change.
+
+### 5.6.1 Cockpit
+
+- **V1.** `asm cockpit [squad]` shows each worker of the project on this computer: the session type, the model, the ticket, the present action, the time and the cost. It shows the completed tickets, the upcoming tickets, and the cost of each squad for today and for all time.
+- **V2.** The workers continue after the cockpit closes.
+- **V3.** A message reaches the agent after its present command. With an interrupt, the present command stops first. The report of the ticket contains the message.
+- **V4.** A person can open the live conversation. The rules of the session type apply there. The time limit and the reminders wait until the person leaves.
+- **V5.** "Finish" completes the ticket and stops the worker. "Park" gets a handover note from the agent, and "kill" ends the agent and its commands in one second. Parked and killed work is in a branch, and the ticket waits for a person.
+- **V6.** A resume returns the ticket to the queue with the message of the person. The next agent continues from the saved files and the note, and the ticket gets one commit.
+- **V7.** When the process of a worker does not answer, the cockpit ends it and saves the work. A worker that crashed shows its ticket, and the next start or a resume saves its work.
+- **V8.** A copy of an agent runs under a different name and takes tickets of the same role. The squad file does not change.
 
 ### 5.7 Model aliases
 

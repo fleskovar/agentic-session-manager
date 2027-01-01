@@ -4,13 +4,20 @@ import { join } from 'node:path'
 import type { FakeModel } from './fake-model.ts'
 import { createSessionProject } from './session-project.ts'
 
-/** Gives the tickets of tickets.json one time, and writes each call to calls.jsonl. */
+/** Gives the tickets of tickets.json one time, lists the tickets of queue.json, and writes each other call to calls.jsonl.
+ * With slow-fail.json, a failed ticket needs 2 seconds, and then this file becomes queue.json. */
 const PROVIDER = `
 const fs = require('node:fs')
 const input = JSON.parse(fs.readFileSync(0, 'utf8'))
 const [folder, operation] = process.argv.slice(2)
 if (fs.existsSync(folder + '/broken-' + operation)) process.exit(3)
-if (operation !== 'next') {
+if (operation === 'list') {
+  console.log(fs.existsSync(folder + '/queue.json') ? fs.readFileSync(folder + '/queue.json', 'utf8') : '{ "tickets": [] }')
+} else if (operation !== 'next') {
+  if (operation === 'fail' && fs.existsSync(folder + '/slow-fail.json')) {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000)
+    fs.renameSync(folder + '/slow-fail.json', folder + '/queue.json')
+  }
   fs.appendFileSync(folder + '/calls.jsonl', JSON.stringify({ operation, ...input }) + '\\n')
   console.log('{}')
 } else {

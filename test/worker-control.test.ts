@@ -191,12 +191,27 @@ describe('a worker that a person watches', { concurrency: 4 }, () => {
     assert.deepEqual(attemptsOf(worker).map(({ result }) => result), ['returned', 'done'])
   })
 
+  test('a start returns no ticket of a worker that is alive', async () => {
+    const worker = createWorker({ tickets: [{ id: 'T-1', run: 'sleep 4' }] })
+    const first = startInBackground(worker)
+    await first.runWith('the command', ({ ticket }) => ticket?.activity.recent.length === 1)
+    // The same folder and the same identity.
+    await worker.start()
+    assert.equal(await first.ended, 0)
+    assert.deepEqual(worker.calls().map(({ operation, ticket }) => [operation, ticket]), [['complete', 'T-1']])
+  })
+
   test('while a person is in the conversation, the agent gets no reminder and the time limit waits. Then the agent continues alone', async () => {
     const worker = createWorker({ worker: 'ticket_timeout: 4s\n', tickets: [{ id: 'T-1', prompt: 'QUESTION-ONCE Which color W-attended?' }] })
     const { runWith, ended } = startInBackground(worker)
     // The lock must exist before the agent stops, so the person comes during the setup.
     const { folder } = await runWith('the ticket', ({ ticket }) => ticket !== undefined)
-    await folder.watch(() => sleep(7000))
+    const hasQuestion = () => model.requests.some((request) => JSON.stringify(request.messages).includes('W-attended'))
+    await folder.watch(async () => {
+      await until('the question of the agent', hasQuestion)
+      // Longer than "ticket_timeout".
+      await sleep(5000)
+    })
     assert.equal(await ended, 0)
     const texts = model.requests.map((request) => JSON.stringify(request.messages)).filter((text) => text.includes('W-attended'))
     assert.ok(texts.some((text) => text.includes('The person left the conversation')))

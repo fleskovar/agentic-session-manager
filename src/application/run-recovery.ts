@@ -18,12 +18,12 @@ export class RunRecovery {
     this.#history = new TicketHistory(project)
   }
 
-  /** "returned": the ticket goes back to the queue. "killed": it waits for a person. A second call continues after an error of the provider. */
-  async recover(folder: RunFolder, result: 'returned' | 'killed'): Promise<void> {
+  /** "returned": the ticket goes back to the queue. "killed": it waits for a person. `text` is for the next agent. A second call continues after an error of the provider. */
+  async recover(folder: RunFolder, result: 'returned' | 'killed', text?: string): Promise<void> {
     const run = folder.read()
     const { ticket, queue, cost, has_price } = run
     if (ticket && queue) {
-      const message = MESSAGES[result]
+      const message = [MESSAGES[result], ...(text ? [`Message from a person: ${text}`] : [])].join('\n\n')
       const repository = new Repository(run.folder)
       if (!ticket.saved) {
         repository.unlock()

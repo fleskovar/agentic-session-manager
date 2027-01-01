@@ -329,7 +329,6 @@ export class Worker {
       this.#updateStart(start)
       const session = await runSession({ observer: this.#run, continueWork: () => this.#continueWork(ticket), project, ticket: ticket.id, prompt: ticket.prompt + WORKER_RULES, tools, index, keepFolder: false, signal, sessionType: { ...sessionType, setup: [] }, guardrails })
       this.#cost += session.cost
-      this.#run.addCost(session.cost, session.hasPrice)
       if (this.#worker.max_cost !== undefined && session.cost === 0) {
         log(`${ticket.id}: the session reported no cost, so "max_cost" cannot limit it. OpenCode possibly has no price for the model.`)
       }

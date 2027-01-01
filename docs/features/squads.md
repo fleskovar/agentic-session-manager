@@ -17,23 +17,25 @@ A person defines a team of agents in one file and starts them all with one comma
 - All agents work on one branch for each feature. `feature_branches: true` in `provider` turns this on. See [Branch of a ticket](worker.md#branch-of-a-ticket).
 - `provider` can have only `options`. The command is then `asm provider lpm`.
 - Each agent is an independent process with its own OpenCode. An agent has no terminal, so the command does the logins and the installations for it.
-- Each line of the output starts with the name of the agent.
-- Ctrl+C stops all agents. Each one saves its changes and returns its ticket.
-- An agent that stops with an error does not stop the others. The exit code is then 1.
+- The agents run in the background, and the command opens the [cockpit](cockpit.md). An agent that runs already does not start a second time.
+- `asm squad down <name>` stops all agents. Each one saves its changes and returns its ticket.
+- Without a terminal, or with `--yes`, the command prints the lines of the agents and waits. Each line starts with the name of the agent. Ctrl+C then stops all agents, and the exit code is 1 when one of them stopped with an error.
+- An agent that stops with an error does not stop the others.
+- Each run of an agent has a log file. `asm` keeps the last 10 runs of each agent.
 - An unknown key, session type, flavor or helper stops the command before the board changes.
 - An agent and a role cannot have the same name. The board ignores the case.
 - An agent stops after 8 hours without a ticket (`idle_timeout`), and agents can take one ticket 3 times (`max_turns`).
 - `asm run <squad>/<agent>` runs one agent in the present folder.
-- The command stays in the terminal. It does not start a stopped agent again.
+- `asm` does not start a stopped agent again by itself.
 - An agent that you remove from the file stays on the board.
 
 ## Code
 
 - `src/infrastructure/tickets/squad-file.ts`, `SquadFile`: reads and checks the file, and makes the settings of a worker.
-- `src/application/squad-runner.ts`, `SquadRunner`: puts the agents on the board and runs their processes.
+- `src/application/squad-runner.ts`, `SquadRunner`: puts the agents on the board, and starts and stops their processes.
 - `src/infrastructure/tickets/roster.ts`, `Roster`: the people and the roles of the board.
 - `src/entry/cli.ts`, `loadSquadWorker`: starts one agent.
-- Tests: `test/squad.test.ts`, `test/without-lpm.test.ts`
+- Tests: `test/squad.test.ts`, `test/squad-control.test.ts`, `test/without-lpm.test.ts`
 
 ## Rules
 
@@ -46,6 +48,7 @@ A person defines a team of agents in one file and starts them all with one comma
 ## Related
 
 - [Skills for agents](agent-skills.md): the skills with which the supervisor and the senior developer do their work.
+- [Cockpit](cockpit.md): see and control the agents.
 - [Project setup](project-setup.md): `asm squad new` writes the file.
 - [Squad board](squad-board.md): the board, the steps of a feature and its merge.
 - [Worker](worker.md): what each agent does with a ticket.

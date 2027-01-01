@@ -10,7 +10,7 @@ import { SessionModels, type AgentSettings } from '../domain/session-models.ts'
 import type { Activity, PermissionRule, SessionResult, SessionType } from '../domain/session.ts'
 import { UserError } from '../domain/user-error.ts'
 import type { ConversationIndex } from '../infrastructure/conversation-index.ts'
-import { hasPrice, readActivity, totalUsage } from '../infrastructure/opencode/activity.ts'
+import { readActivity, totalUsage } from '../infrastructure/opencode/activity.ts'
 import type { AgentConversation } from '../infrastructure/opencode/agent-conversation.ts'
 import { toOpenCodeAgent } from '../infrastructure/opencode/agent-file.ts'
 import { ConversationLog } from '../infrastructure/opencode/conversation-log.ts'
@@ -126,7 +126,7 @@ export async function runSession({ project, sessionType: selectedType, guardrail
     } catch (error) {
       console.error(`Warning: cannot add the session to the index of the conversations. ${error instanceof Error ? error.message : error}`)
     }
-    return { exitCode, failures, declaration, report: activity.report, cost: totalUsage(activity, 'cost'), hasPrice: hasPrice(activity), messages: activity.messages, conversations: conversations.map(({ id }) => id) }
+    return { exitCode, failures, declaration, report: activity.report, cost: totalUsage(activity, 'cost'), messages: activity.messages, conversations: conversations.map(({ id }) => id) }
   } finally {
     if (keepFolder) console.error(`Session folder: ${folder}`)
     else rmSync(folder, { recursive: true, force: true })
