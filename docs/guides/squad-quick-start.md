@@ -598,7 +598,7 @@ A worker does not start with the modes `manual` and `plan`. They are for a sessi
 | Symptom | Cause and solution |
 | --- | --- |
 | `needs the account ... Connect it in a terminal` | The command ran without a terminal, or with `--yes`. Run the command `asm login <provider>` that the message contains. |
-| `does not offer the model` | The account is connected, but its list does not contain the model. Add credit, or correct the name. If you start anyway, a session in the terminal can use a different model, also a free one. To use a different account, answer no to `Start anyway?`, and the command offers the login. |
+| `Model unavailable` | The account does not offer the model, and nothing started. `asm` never uses a different model. Add credit, or correct the name in the session type or in `.asm/models.yml`. To use a different account, run `asm login <provider>` |
 | The session starts, and the model refuses the key | OpenCode accepts a wrong key at the login. Replace it with `asm login <provider>`. |
 | `This needs the program "lpm"` | Run `npm install --global light-plan`. |
 | `There is no light-plan board` | Run `asm lpm init` in the project. |

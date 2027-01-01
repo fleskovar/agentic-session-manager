@@ -99,11 +99,14 @@ describe('accounts without a terminal', { concurrency: 4 }, () => {
     assert.doesNotMatch(stderr, /asm login|does not offer/)
   })
 
-  test('a model that the account does not offer gives a warning, and the session starts', async () => {
-    const { env } = createHome()
-    const project = createProject(`model: anthropic/no-such-model\n${STOP}`)
-    const { stderr } = await runAgent(project, ['session', 'new', 'dev', '--prompt', 'x'], { ...env, ANTHROPIC_API_KEY: 'fake' })
-    assert.match(stderr, /anthropic\/no-such-model[^]*exit code 7/)
+  test('a model that the account does not offer stops the session before the packages', async () => {
+    const { env, home } = createHome()
+    const project = createProject(`model: anthropic/no-such-model\napm_commands: ["touch ${home}/installed"]\n${STOP}`)
+    const { code, stderr } = await runAgent(project, ['session', 'new', 'dev', '--prompt', 'x'], { ...env, ANTHROPIC_API_KEY: 'fake' })
+    assert.equal(code, 1)
+    assert.match(stderr, /Model unavailable: anthropic\/no-such-model/)
+    assert.ok(!existsSync(join(home, 'installed')))
+    assert.doesNotMatch(stderr, /exit code 7/)
   })
 
   test('a free model of OpenCode needs no account', async () => {
@@ -210,29 +213,21 @@ describe('accounts with a person at the terminal', () => {
     assert.equal(process.env.ANTHROPIC_API_KEY, undefined)
   })
 
-  test('the person decides if a session starts with a model that the account does not offer', async () => {
+  test('a model that the account does not offer stops the start without a question, also for a sub-agent', async () => {
     process.env.ANTHROPIC_API_KEY = 'fake'
-    const [yes, no] = [createPerson(true), createPerson(false)]
-    await access('model: anthropic/no-such-model', yes).prepare()
-    assert.equal(yes.questions.length, 1)
-    assert.match(yes.questions[0]!, /anthropic\/no-such-model[^]*different model[^]*Start anyway\?/)
-    await assert.rejects(access('model: anthropic/no-such-model', no).prepare(), /anthropic\/no-such-model[^]*same command/)
-  })
-
-  test('for a model that the account does not offer, the person can log in with a different account', async () => {
-    let starts = 0
-    const person = createPerson((question) => !question.endsWith('Start anyway?') || ++starts === 2)
-    await access('model: claude-agent/no-such-model', person).prepare()
-    assert.deepEqual(person.questions.map((question) => question.split('\n').at(-1)), ['Start anyway?', 'Log in to "claude-agent" with a different account now?', 'Start anyway?'])
-    assert.equal(logins().length, 2)
+    const person = createPerson(true)
+    await assert.rejects(access('model: anthropic/no-such-model', person).prepare(), /Model unavailable: anthropic\/no-such-model/)
+    await assert.rejects(access('model: anthropic/claude-fable-5-2\nopencode: { agents: { explore: { model: anthropic/no-such-model } } }', person).prepare(), /Model unavailable: anthropic\/no-such-model/)
+    assert.deepEqual(person.questions, [])
   })
 
   test('a squad asks each question one time, and it changes nothing before all accounts are ready', { skip: NO_LPM }, async () => {
     process.env.ANTHROPIC_API_KEY = 'fake'
     writeFileSync(join(home.home, 'refuse'), '')
-    const project = createProject('model: anthropic/no-such-model', {
+    const project = createProject('model: anthropic/claude-fable-5-2', {
       [sessionFile('senior')]: 'model: claude-agent/opus\n',
-      '.asm/squads/shop.squad.yml': 'agents: { ada: { session_type: dev }, bob: { session_type: dev }, sue: { session_type: senior } }\n',
+      [sessionFile('odd')]: 'model: anthropic/no-such-model\n',
+      '.asm/squads/shop.squad.yml': 'agents: { ada: { session_type: dev }, bob: { session_type: dev }, sue: { session_type: senior }, tom: { session_type: odd } }\n',
     })
     initBoard(project)
     let attempts = 0
@@ -240,7 +235,9 @@ describe('accounts with a person at the terminal', () => {
     const squad = new SquadFile(project, 'shop', project)
     await assert.rejects(new SquadRunner(squad).start(['ada', 'bob', 'sue'], person), /"claude-agent" is not connected/)
     assert.deepEqual(new Roster(project).members(), [])
-    assert.equal(person.questions.filter((question) => question.endsWith('Start anyway?')).length, 1)
     assert.equal(attempts, 3, 'an earlier answer does not repeat a login')
+
+    await assert.rejects(new SquadRunner(squad).start(['ada', 'tom'], person), /Model unavailable: anthropic\/no-such-model/)
+    assert.deepEqual(new Roster(project).members(), [])
   })
 })

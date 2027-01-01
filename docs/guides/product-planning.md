@@ -200,7 +200,7 @@ You also need [Claude Code](https://claude.com/claude-code). `claude-agent/fable
 | Problem | Solution |
 | --- | --- |
 | `"planning" is not an alias` | The file must be `.asm/models.yml`, in the same `.asm` folder as the session type |
-| `does not offer the model` | Your account does not have this model, or it has no credit. Look at your account in the Console |
+| `Model unavailable` | Your account does not have this model, or it has no credit. Look at your account in the Console |
 | The agent writes a document too early | Write: "Stop. Ask your questions first." |
 | The agent asks too many questions | Write: "Accept your recommendations for the small decisions. Ask me only what changes the scope, the cost or the risk." |
 | The answers become worse in a long session | Ask for a summary in `docs`, then start a new session that reads it |

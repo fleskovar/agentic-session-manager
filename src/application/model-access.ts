@@ -41,7 +41,7 @@ export class ModelAccess {
     // Both lists take about one second, so OpenCode makes them at the same time.
     await Promise.all([openCode.connectedProviders(), openCode.models()])
     for (const model of this.#models) await this.#connect(model, openCode)
-    for (const model of this.#models) await this.#checkModel(model, openCode)
+    for (const model of this.#models) await this.#requireModel(model, openCode)
   }
 
   /** Removes ANTHROPIC_API_KEY for each program that this program starts, if the session uses the Claude subscription. */
@@ -76,19 +76,11 @@ export class ModelAccess {
     }
   }
 
-  /** The list of OpenCode can be incomplete, so the person decides. */
-  async #checkModel(model: string, openCode: OpenCode): Promise<void> {
+  /** OpenCode can use a different model when this one is not available, so nothing starts without it. */
+  async #requireModel(model: string, openCode: OpenCode): Promise<void> {
+    if ((await openCode.models()).includes(model)) return
     const provider = ModelAccess.#providerOf(model)
-    const problem = `The account "${provider}" does not offer the model ${model}. It possibly has no credit, or the name is wrong.`
-    // A login clears the list of the models.
-    while (!(await openCode.models()).includes(model)) {
-      if (!this.#person.isPresent) return console.error(`Warning: ${problem}`)
-      if (await this.#person.confirm(`${problem}\nIn the terminal, OpenCode can then use a different model, also a free one.\nStart anyway?`)) return
-      if (!await this.#person.confirm(`Log in to "${provider}" with a different account now?`)) {
-        throw new UserError(`Nothing started, because the model ${model} is not available. Change the model in the settings, or add credit. Then run the same command again.`)
-      }
-      await this.#login(ModelAccount.for(provider, openCode))
-    }
+    throw new UserError(`Model unavailable: ${model}\nThe account "${provider}" does not offer it. It possibly has no credit, or the name is wrong.\nNothing started. To use a different account, run: asm login ${provider}`)
   }
 
   static #providerOf(model: string): string {

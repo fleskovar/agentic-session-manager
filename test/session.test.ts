@@ -209,6 +209,15 @@ flavors:
     assert.ok(!model.requests.some((request) => JSON.stringify(request).includes('prompt-absent')))
   })
 
+  // S8: in the terminal, OpenCode would use the model "fake" of the same provider.
+  test('a session in the terminal stops when its provider does not have the model', async () => {
+    const { agent, temporary } = createProject('', 'fake/typo')
+    const { code, stderr } = await agent('session', 'new', 'dev')
+    assert.equal(code, 1)
+    assert.match(stderr, /Model unavailable: fake\/typo/)
+    assert.deepEqual(sessionFolders(temporary), [])
+  })
+
   // S8: an agent can select its own model, and the session must not use a different provider for it.
   test('a session uses a free model of OpenCode, also for a sub-agent', async () => {
     const { run } = createProject('opencode_agents: { explore: { model: opencode/deepseek-v4.1-flash-free } }\n', 'opencode/big-pickle')

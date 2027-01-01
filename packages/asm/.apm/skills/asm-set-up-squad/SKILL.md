@@ -28,7 +28,7 @@ asm login anthropic        # asks for the API key
 
 - **Do not read or print a key.** OpenCode and Claude Code store it.
 - **The agents with Opus use the subscription.** `asm` removes the variable `ANTHROPIC_API_KEY` from their sessions, because Claude Code would use the key first.
-- **The OpenCode models are not free.** The account needs credit. If the account does not offer a model, `asm` asks if it must start. With an OpenCode Go plan, write `opencode-go/` in place of `opencode/`.
+- **Most OpenCode models need credit.** If the account does not offer a model, `asm` stops with `Model unavailable`. It never uses a different model. The free models need no account, but some of their providers keep or use the code. Let the user decide, and do not select a free model without a question. With an OpenCode Go plan, write `opencode-go/` in place of `opencode/`.
 - **`opus` is a name for the newest Opus** that your Claude Code knows. In December 2026, it is Claude Opus 5.6. An update of Claude Code can change it.
 - **A subscription has a usage limit.** At the limit, the agent returns its ticket and stops. Start it again later.
 

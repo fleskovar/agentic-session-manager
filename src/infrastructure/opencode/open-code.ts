@@ -57,11 +57,16 @@ export class OpenCode {
 
   /** A session in the terminal of the person. With a prompt, the agent does one task and OpenCode ends. Returns the exit code. */
   static async run({ project, sessionType, configFolder }: SessionStart, prompt?: string): Promise<number> {
+    const env = OpenCode.#environmentOf(sessionType, configFolder)
+    // Only a session in the terminal replaces a model that is not available. The list comes from the configuration of this session.
+    if (prompt === undefined && !(await OpenCode.#listModels(env, project)).includes(sessionType.model)) {
+      throw new UserError(`Model unavailable: ${sessionType.model}\nIts provider does not have this model. Correct the name in the session type.`)
+    }
     // "--auto" allows each tool call that no rule denies. In the other permission modes, the gate in the plugin decides.
     const args = prompt === undefined
       ? ['--standalone']
       : ['run', '--standalone', ...(sessionType.permission_mode === 'allow_all' ? ['--auto'] : []), '--model', new SessionModels(sessionType).reference(), '--', prompt]
-    const child = spawn(OpenCode.#path, args, { cwd: project, env: OpenCode.#environmentOf(sessionType, configFolder), stdio: 'inherit' })
+    const child = spawn(OpenCode.#path, args, { cwd: project, env, stdio: 'inherit' })
     return OpenCode.#waitInTerminal(child)
   }
 
@@ -123,14 +128,14 @@ export class OpenCode {
 
   /** The providers with an account or an environment variable. An account that needs a new login is not in the list. */
   connectedProviders(): Promise<string[]> {
-    this.#connected ??= this.#read('auth', 'list', '--format', 'json').then((output) =>
+    this.#connected ??= OpenCode.#read(['auth', 'list', '--format', 'json'], this.environment).then((output) =>
       (JSON.parse(output) as Integration[]).filter(({ connections }) => connections.some(({ status }) => !status)).map(({ id }) => id))
     return this.#connected
   }
 
   /** The models that the accounts offer. */
   models(): Promise<string[]> {
-    this.#models ??= this.#read('models').then((output) => output.split('\n').map((line) => line.trim()))
+    this.#models ??= OpenCode.#listModels(this.environment)
     return this.#models
   }
 
@@ -141,9 +146,14 @@ export class OpenCode {
     return spawnSync(OpenCode.#path, ['auth', 'login', '--standalone', provider], { env: this.environment, stdio: 'inherit' }).status === 0
   }
 
-  async #read(...args: string[]): Promise<string> {
+  static async #listModels(env: NodeJS.ProcessEnv, folder?: string): Promise<string[]> {
+    const output = await OpenCode.#read(['models'], env, folder)
+    return output.split('\n').map((line) => line.trim())
+  }
+
+  static async #read(args: string[], env: NodeJS.ProcessEnv, folder?: string): Promise<string> {
     try {
-      const { stdout } = await promisify(execFile)(OpenCode.#path, [...args, '--standalone'], { env: this.environment, maxBuffer: 64 * 1024 * 1024 })
+      const { stdout } = await promisify(execFile)(OpenCode.#path, [...args, '--standalone'], { cwd: folder, env, maxBuffer: 64 * 1024 * 1024 })
       return stdout
     } catch (error) {
       throw new UserError(`OpenCode cannot list the accounts and the models.\n${error instanceof Error ? error.message : error}`, { cause: error })
