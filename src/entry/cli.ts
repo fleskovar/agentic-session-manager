@@ -9,7 +9,7 @@ import { HUMAN_SUPERVISOR, ProjectSetup } from '../application/project-setup.ts'
 import { runSession } from '../application/session.ts'
 import { SkillPackage } from '../application/skill-package.ts'
 import { SquadRunner } from '../application/squad-runner.ts'
-import { runWorker } from '../application/worker.ts'
+import { Worker } from '../application/worker.ts'
 import { createWorktree, findSettings, findWorktree, mainProjectFolder, workspaceFolder } from '../application/worktree.ts'
 import type { Interviewer, Person } from '../domain/interviewer.ts'
 import type { SessionResult, SessionType } from '../domain/session.ts'
@@ -289,7 +289,7 @@ async function startWorker(nameOrFile: string, values: Values, person: Person, s
   const config = loadProjectConfig(project)
   const changedWorker = { ...worker, guardrails }
   await new GuardrailPackages(GuardrailPackages.guardrailsOf(project, sessionType, changedWorker), config, workspace, person).prepare()
-  return runWorker({
+  return new Worker({
     project: workspace,
     settingsFolder: project,
     boardFolder,
@@ -298,7 +298,7 @@ async function startWorker(nameOrFile: string, values: Values, person: Person, s
     control,
     tools: config.tools,
     index: conversationIndex(project),
-  })
+  }).run()
 }
 
 /** All worktrees use the index of the main checkout, because a worktree can go away. */

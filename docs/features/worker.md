@@ -121,7 +121,7 @@ Both settings are optional. Without them, the worker has no limit.
 
 ## Code
 
-- `src/application/worker.ts`, `runWorker`: the loop and the result of each ticket.
+- `src/application/worker.ts`, `Worker`: the loop and the result of each ticket.
 - `src/application/ticket-declaration.ts`, `TicketDeclaration`: the declared result and the reminders. `src/entry/plugin.ts` adds the two tools.
 - `src/infrastructure/repository.ts`, `Repository`: select a branch, commit, save and restore.
 - `src/infrastructure/tickets/provider.ts`, `Provider`: the JSON contract with a provider command.

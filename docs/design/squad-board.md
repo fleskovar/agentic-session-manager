@@ -216,7 +216,7 @@ New squads get the new files. A project with a squad keeps its copies.
 | `Ticket` in `src/domain/ticket.ts` | No branch | An optional `branch` | A provider for a different queue can use it too |
 | `Board` in `src/infrastructure/tickets/lpm.ts` | Returns the ticket | Also returns the branch of its feature. An option turns this on | Only the provider knows the parent of a ticket |
 | `Repository` in `src/infrastructure/repository.ts` | Commits on the present branch | Enters a branch before a ticket and leaves it after | Git permits a branch in only one worktree |
-| `runWorker` in `src/application/worker.ts` | Denies `git commit` | Permits it, and uses the branch | The worker already joins commits |
+| `Worker` in `src/application/worker.ts` | Denies `git commit` | Permits it, and uses the branch | The worker already joins commits |
 | `ProjectSetup` in `src/application/project-setup.ts` | Adds developers, a senior and a supervisor | Adds the two new agents | |
 | `src/entry/cli.ts` | No group `lpm` | The two new commands | |
 | `templates/.asm` | Uses `origin` | Uses the local `main`. `review-done` does the merge | A guardrail keeps the names of `lpm` out of the code |

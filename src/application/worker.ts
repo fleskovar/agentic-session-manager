@@ -122,69 +122,86 @@ interface StopSignals {
   isLate: boolean
 }
 
-/** Does tickets until there is no ticket for `idle_timeout`, or until a signal. Returns the exit code. */
-export async function runWorker(options: WorkerOptions): Promise<number> {
-  const { project, boardFolder, worker } = options
-  // Read all files now, so that a ticket cannot change the rules of the next ticket.
-  const prepare = prepareSessions(options)
-  const repository = new Repository(project)
-  repository.requireClean()
-  const provider = new Provider(boardFolder, worker)
-
+/** Does the tickets of one queue, one after the other. */
+export class Worker {
+  readonly #options: WorkerOptions
+  readonly #worker: WorkerConfig
+  /** Makes the session settings of a ticket. */
+  readonly #prepare: (ticket: Ticket) => SessionSetup
+  readonly #provider: Provider
+  readonly #repository: Repository
+  readonly #interrupt = new AbortController()
   /** In US dollars, for all sessions of this run. */
-  let cost = 0
-  const interrupt = new AbortController()
-  const onSignal = () => {
-    if (!interrupt.signal.aborted) log('Stopping. The worker saves the changes first.')
-    interrupt.abort()
+  #cost = 0
+
+  constructor(options: WorkerOptions) {
+    this.#options = options
+    this.#worker = options.worker
+    // Read all files now, so that a ticket cannot change the rules of the next ticket.
+    this.#prepare = prepareSessions(options)
+    this.#repository = new Repository(options.project)
+    this.#provider = new Provider(options.boardFolder, options.worker)
   }
-  process.on('SIGINT', onSignal).on('SIGTERM', onSignal)
-  try {
+
+  /** Does tickets until there is no ticket for `idle_timeout`, or until a signal. Returns the exit code. */
+  async run(): Promise<number> {
+    this.#repository.requireClean()
+    const onSignal = () => {
+      if (!this.#interrupt.signal.aborted) log('Stopping. The worker saves the changes first.')
+      this.#interrupt.abort()
+    }
+    process.on('SIGINT', onSignal).on('SIGTERM', onSignal)
+    try {
+      return await this.#doTickets()
+    } finally {
+      process.off('SIGINT', onSignal).off('SIGTERM', onSignal)
+    }
+  }
+
+  async #doTickets(): Promise<number> {
     let idleSince = Date.now()
     let isFirst = true
-    while (!interrupt.signal.aborted) {
-      const ticket = isFirst ? await firstTicket(provider) : await nextTicket(provider)
+    while (!this.#interrupt.signal.aborted) {
+      const ticket = isFirst ? await firstTicket(this.#provider) : await nextTicket(this.#provider)
       isFirst = false
       if (!ticket) {
-        const remaining = idleSince + worker.idle_timeout - Date.now()
+        const remaining = idleSince + this.#worker.idle_timeout - Date.now()
         if (remaining <= 0) {
           log('No ticket during the idle timeout.')
           return 0
         }
-        await pause(remaining)
+        await this.#pause(remaining)
         continue
       }
-      const exitCode = await doTicket(ticket)
+      const exitCode = await this.#doTicket(ticket)
       if (exitCode !== undefined) return exitCode
-      if (worker.max_cost !== undefined && cost >= worker.max_cost) {
-        log(`The worker stops, because its sessions cost ${cost.toFixed(2)} USD and "max_cost" is ${worker.max_cost}.`)
+      if (this.#worker.max_cost !== undefined && this.#cost >= this.#worker.max_cost) {
+        log(`The worker stops, because its sessions cost ${this.#cost.toFixed(2)} USD and "max_cost" is ${this.#worker.max_cost}.`)
         return 0
       }
       idleSince = Date.now()
     }
     return 0
-  } finally {
-    process.off('SIGINT', onSignal).off('SIGTERM', onSignal)
   }
 
   /** Returns an exit code when the worker must stop. */
-  async function doTicket(ticket: Ticket): Promise<number | undefined> {
+  async #doTicket(ticket: Ticket): Promise<number | undefined> {
     log(`${ticket.id}: ${ticket.title}`)
-    if (worker.max_turns !== undefined) {
+    if (this.#worker.max_turns !== undefined) {
       if (ticket.turns === undefined) {
-        return giveBack(ticket, { start: repository.state(), report: '', conversations: [] }, new Retry('The worker has "max_turns", but the provider returned a ticket without "turns".', 1))
+        return this.#giveBack(ticket, { start: this.#repository.state(), report: '', conversations: [] }, new Retry('The worker has "max_turns", but the provider returned a ticket without "turns".', 1))
       }
-      if (ticket.turns > worker.max_turns) return askPerson(ticket, ticket.turns - 1)
+      if (ticket.turns > this.#worker.max_turns) return this.#askPerson(ticket, ticket.turns - 1)
     }
-    const home = repository.state()
+    const home = this.#repository.state()
     try {
-      const obstacle = ticket.branch && await enterBranch(ticket, ticket.branch)
-      if (obstacle) return await giveBack(ticket, { start: home, report: '', conversations: [] }, obstacle)
-      const outcome = await workOn(ticket)
-      return outcome.failure ? await giveBack(ticket, outcome, outcome.failure) : await finish(ticket, outcome)
+      const obstacle = ticket.branch && await this.#enterBranch(ticket, ticket.branch)
+      if (obstacle) return await this.#giveBack(ticket, { start: home, report: '', conversations: [] }, obstacle)
+      const outcome = await this.#workOn(ticket)
+      return outcome.failure ? await this.#giveBack(ticket, outcome, outcome.failure) : await this.#finish(ticket, outcome)
     } finally {
       // With "commit: false", the changes stay where a person can review them.
-      if (ticket.branch && repository.changes() === '') repository.goTo(home)
+      if (ticket.branch && this.#repository.changes() === '') this.#repository.goTo(home)
     }
   }
 
@@ -192,17 +209,17 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
    * Waits while a different worktree uses the branch. A returned ticket would count as a turn. Returns why the worker
    * cannot use the branch, or nothing after it selected the branch.
    */
-  async function enterBranch({ id }: Ticket, branch: TicketBranch): Promise<Unfinished | undefined> {
-    const end = Date.now() + worker.idle_timeout
+  async #enterBranch({ id }: Ticket, branch: TicketBranch): Promise<Unfinished | undefined> {
+    const end = Date.now() + this.#worker.idle_timeout
     let hasLog = false
     try {
-      while (!repository.enter(branch)) {
-        if (interrupt.signal.aborted) return new Retry(INTERRUPTED, 0)
+      while (!this.#repository.enter(branch)) {
+        if (this.#interrupt.signal.aborted) return new Retry(INTERRUPTED, 0)
         const remaining = end - Date.now()
         if (remaining <= 0) return new Retry(`A different worktree uses the branch "${branch.name}". "git worktree list" shows its folder. To release the branch, run "git switch --detach" there.`, 1)
         if (!hasLog) log(`${id}: the worker waits, because a different worktree uses the branch "${branch.name}".`)
         hasLog = true
-        await pause(remaining)
+        await this.#pause(remaining)
       }
       return undefined
     } catch (error) {
@@ -211,65 +228,66 @@ export async function runWorker(options: WorkerOptions): Promise<number> {
   }
 
   /** Waits for `poll_interval`, but not longer than `limit`. A signal ends the pause. */
-  async function pause(limit: number): Promise<void> {
-    await sleep(Math.min(worker.poll_interval, limit), undefined, { signal: interrupt.signal }).catch(() => {})
+  async #pause(limit: number): Promise<void> {
+    await sleep(Math.min(this.#worker.poll_interval, limit), undefined, { signal: this.#interrupt.signal }).catch(() => {})
   }
 
   /** Without a next owner, the ticket waits for a person. A different agent would only take another turn. */
-  async function askPerson(ticket: Ticket, turns: number): Promise<undefined> {
+  async #askPerson(ticket: Ticket, turns: number): Promise<undefined> {
     const message = `This ticket reached the limit "max_turns" of the worker. Agents took it ${turns} times and did not complete it. A person must decide how to continue. The count starts again when the person clears the flag.`
-    await callUntilDone(`fail ${ticket.id}`, () => provider.fail({ ticket: ticket.id, message, report: '', conversations: [], action: 'escalate' }))
+    await callUntilDone(`fail ${ticket.id}`, () => this.#provider.fail({ ticket: ticket.id, message, report: '', conversations: [], action: 'escalate' }))
     log(`${ticket.id}: no session, because the ticket reached "max_turns".`)
   }
 
-  async function workOn(ticket: Ticket): Promise<TicketOutcome> {
-    const timeout = AbortSignal.timeout(worker.ticket_timeout)
-    const signal = AbortSignal.any([interrupt.signal, timeout])
-    let start = repository.state()
+  async #workOn(ticket: Ticket): Promise<TicketOutcome> {
+    const { project, tools, index } = this.#options
+    const timeout = AbortSignal.timeout(this.#worker.ticket_timeout)
+    const signal = AbortSignal.any([this.#interrupt.signal, timeout])
+    let start = this.#repository.state()
     // For the setup commands and the guardrails. Only a session of a worker has a ticket.
     process.env.ASM_TICKET = ticket.id
     try {
-      const { sessionType, guardrails } = prepare(ticket)
+      const { sessionType, guardrails } = this.#prepare(ticket)
       runSetupCommands(sessionType.setup, project)
       // A setup command can update the branch, and those commits are not the work of this ticket.
-      start = repository.state()
-      const session = await runSession({ project, ticket: ticket.id, prompt: ticket.prompt + WORKER_RULES, tools: options.tools, index: options.index, keepFolder: false, signal, sessionType: { ...sessionType, setup: [] }, guardrails })
-      cost += session.cost
-      if (worker.max_cost !== undefined && session.cost === 0) {
+      start = this.#repository.state()
+      const session = await runSession({ project, ticket: ticket.id, prompt: ticket.prompt + WORKER_RULES, tools, index, keepFolder: false, signal, sessionType: { ...sessionType, setup: [] }, guardrails })
+      this.#cost += session.cost
+      if (this.#worker.max_cost !== undefined && session.cost === 0) {
         log(`${ticket.id}: the session reported no cost, so "max_cost" cannot limit it. OpenCode possibly has no price for the model.`)
       }
-      return { failure: findFailure(session, sessionType.autonomy, { isInterrupted: interrupt.signal.aborted, isLate: timeout.aborted }), report: reportOf(session), start, conversations: session.conversations }
+      return { failure: findFailure(session, sessionType.autonomy, { isInterrupted: this.#interrupt.signal.aborted, isLate: timeout.aborted }), report: reportOf(session), start, conversations: session.conversations }
     } catch (error) {
       if (!(error instanceof UserError)) log(String(error instanceof Error ? error.stack : error))
       const message = `The session did not start: ${error instanceof Error ? error.message : error}`
-      return { failure: new Retry(message, interrupt.signal.aborted ? 0 : 1), report: '', start, conversations: [] }
+      return { failure: new Retry(message, this.#interrupt.signal.aborted ? 0 : 1), report: '', start, conversations: [] }
     }
   }
 
-  async function finish(ticket: Ticket, outcome: TicketOutcome): Promise<number | undefined> {
+  async #finish(ticket: Ticket, outcome: TicketOutcome): Promise<number | undefined> {
     const { start, report, conversations } = outcome
     let commit: string | undefined
-    if (worker.commit) {
+    if (this.#worker.commit) {
       try {
-        commit = repository.commit(start, `${ticket.id}: ${ticket.title}`)
+        commit = this.#repository.commit(start, `${ticket.id}: ${ticket.title}`)
       } catch (error) {
         const message = `The worker cannot commit the changes. ${error instanceof Error ? error.message : error}`
-        return giveBack(ticket, outcome, new Escalate(message))
+        return this.#giveBack(ticket, outcome, new Escalate(message))
       }
     }
-    const hasChanges = worker.commit ? commit !== undefined : repository.changes() !== ''
-    await callUntilDone(`complete ${ticket.id}`, () => provider.complete({ ticket: ticket.id, report: hasChanges ? report : `${report}\n\nNo file changed.`, conversations, commit }))
+    const hasChanges = this.#worker.commit ? commit !== undefined : this.#repository.changes() !== ''
+    await callUntilDone(`complete ${ticket.id}`, () => this.#provider.complete({ ticket: ticket.id, report: hasChanges ? report : `${report}\n\nNo file changed.`, conversations, commit }))
     log(`${ticket.id}: complete${commit ? `, commit ${commit.slice(0, 10)}` : ''}`)
-    if (worker.commit || !hasChanges) return undefined
+    if (this.#worker.commit || !hasChanges) return undefined
     log('The worker stops, because "commit" is false and the folder has changes to review.')
     return 0
   }
 
-  async function giveBack(ticket: Ticket, { start, report, conversations }: TicketOutcome, unfinished: Unfinished): Promise<number | undefined> {
+  async #giveBack(ticket: Ticket, { start, report, conversations }: TicketOutcome, unfinished: Unfinished): Promise<number | undefined> {
     const { message, action, exitCode } = unfinished
-    const branch = repository.saveAndRestore(start, ticket.id, `${ticket.id}: unfinished work`)
+    const branch = this.#repository.saveAndRestore(start, ticket.id, `${ticket.id}: unfinished work`)
     await callUntilDone(`fail ${ticket.id}`, () =>
-      provider.fail({ ticket: ticket.id, message, report, conversations, branch, action, escalate: unfinished.nextOwner(worker.escalate) }))
+      this.#provider.fail({ ticket: ticket.id, message, report, conversations, branch, action, escalate: unfinished.nextOwner(this.#worker.escalate) }))
     log(`${ticket.id}: not complete${branch ? `, changes in ${branch}` : ''}. ${message}`)
     return exitCode
   }
